@@ -1180,7 +1180,20 @@ export class Directory {
    * only as wide as the list of repositories it was made for, and one made
    * for somebody's own repositories cannot so much as read this one.
    */
-  tokenRefused = false;
+  get tokenRefused(): boolean { return this.refusedToken; }
+  set tokenRefused(v: boolean) {
+    const news = v && !this.refusedToken;
+    this.refusedToken = v;
+    if (news) this.onTokenRefused?.();
+  }
+  private refusedToken = false;
+  /**
+   * Told the first time this token is refused, by a read or by a write. A
+   * token that can read a public repository but not write to it is only
+   * found out when it writes, and whoever made this reader for one action
+   * needs to hear about it as much as the list does.
+   */
+  onTokenRefused?: () => void;
 
   /** Can write anything — create, start, publish. Only a token can. */
   get canWrite(): boolean { return !!this.token && !this.tokenRefused; }

@@ -436,6 +436,36 @@ describe('a token the repository will not have', () => {
     expect(d.canAct).toBe(true);
   });
 
+  it('finds out from a write, for a token that may read but not write', async () => {
+    /* Fine-grained, read-only on public repositories: every GET with it
+       works, and only the comment is refused. */
+    const seen: string[] = [];
+    const fetcher: FetchLike = (url, init = {}) => {
+      const method = init.method ?? 'GET';
+      const authed = !!(init.headers as Record<string, string> | undefined)?.Authorization;
+      seen.push(`${method} ${authed ? 'token' : 'bare'} ${url.replace(/^https:\/\/[^/]+/, '')}`);
+      const reply = (status: number, body: unknown) => Promise.resolve({
+        ok: status < 400, status, json: async () => body, headers: { get: () => null } });
+      if (url.includes('/act')) return reply(200, { ok: true });
+      if (method !== 'GET') return reply(403, { message: 'Resource not accessible by personal access token' });
+      return reply(200, []);
+    };
+    const d = new Directory('club/bridge', 'tok', fetcher,
+      { url: 'https://relay.test', login: 'bot', key: 'k', name: 'Ida' });
+    let told = 0;
+    d.onTokenRefused = () => { told++; };
+    await d.list();
+    expect(d.tokenRefused).toBe(false);
+    await d.register(7, 'Ida Millet');
+    expect(seen.slice(-2)).toEqual(['POST token /repos/club/bridge/issues/7/comments', 'POST bare /act']);
+    expect(d.tokenRefused).toBe(true);
+    expect(told).toBe(1);
+    /* And the next one goes straight to the relay, told once only. */
+    await d.withdraw(7);
+    expect(seen.at(-1)).toBe('POST bare /act');
+    expect(told).toBe(1);
+  });
+
   it('says what to do about it', async () => {
     const { fetcher } = refusing();
     const d = new Directory('club/bridge', 'tok', fetcher);

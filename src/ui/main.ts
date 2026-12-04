@@ -243,6 +243,9 @@ const directory = (): Directory | null => {
        GitHub has refused and pays for the refusal before reading as a
        stranger. Cleared when the token or the list changes, in Settings. */
     d.tokenRefused = tokenRefused;
+    /* A refusal found by any reader, for any action, is news for the page:
+       it changes who this player is (see myId). */
+    d.onTokenRefused = () => { noteRefusal(d); render(); };
     return d;
   } catch { return null; }
 };
@@ -1207,7 +1210,7 @@ function detailView(l: Listing): HTMLElement {
             // Unregistering breaks the partnership too, so the ex-partner's own browser
             // stops treating us as accepted-and-should-auto-register, and sees we split up.
             if (myPartnerLogin) await d.unpair(l.number, myPartnerLogin);
-            iJustLeft(l, myLogin);
+            iJustLeft(l, myId());
           }, 'You have unregistered.', { key: 'withdraw', label: 'Unregistering…' }) }, 'Unregister'))
         : waiting('register', h('button.primary', { title: PARTNERING_NOTE, disabled: full || !settings.name.trim(), onclick: (e: Event) => {
           const btn = e.currentTarget;
@@ -1223,7 +1226,7 @@ function detailView(l: Listing): HTMLElement {
                   throw x;
                 }
                 if (password) rememberPassword(password, l.number);
-                iJustJoined(l, myLogin);
+                iJustJoined(l, myId());
               }, 'You are registered.', { key: 'register', label: 'Registering…' })();
             };
             /* A token is no way past this: the password is what the relay
