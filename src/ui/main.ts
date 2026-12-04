@@ -56,6 +56,16 @@ let relayUp = false;
  */
 let tokenRefused = false;
 
+/*
+ * Remembered across visits, for this list and this token. A token that may
+ * read but not post is only found out when it posts, and a page that forgot
+ * it on the next visit would take the player for their GitHub login again —
+ * and not recognise their own entry, posted under their key.
+ */
+const REFUSED_KEY = 'bridge-p2p:token-refused';
+const refusalStamp = (): string => `${settings.repo.trim().toLowerCase()}|${settings.token.trim().slice(-8)}`;
+try { tokenRefused = !!settings.token && localStorage.getItem(REFUSED_KEY) === refusalStamp(); } catch { /* no storage */ }
+
 async function probeRelay(): Promise<void> {
   if (!RELAY_URL) return;
   try {
@@ -71,9 +81,9 @@ void playerTag(settings.playerKey).then((t) => { myTag = t; render(); }).catch((
  */
 function myId(): string {
   const login = settings.githubLogin.trim().toLowerCase();
-  /* Whichever way this player's actions are posted is who they are. A token
-     the repository will not take posts nothing, so it names nobody. */
-  const viaRelay = (!settings.token || tokenRefused) && relayUp;
+  /* Whichever way this player's actions are posted is who they are, and
+     where the relay serves this list it posts every player's, token or no. */
+  const viaRelay = relayUp && settings.repo.trim().toLowerCase() === DEFAULT_REPO.toLowerCase();
   if (login && !viaRelay) return login;
   return myTag ? `~${myTag}` : login;
 }
@@ -664,6 +674,7 @@ function noteRefusal(d: Directory): void {
   if (!d.tokenRefused || tokenRefused) return;
   tokenRefused = true;
   justDid = null;
+  try { localStorage.setItem(REFUSED_KEY, refusalStamp()); } catch { /* no storage */ }
 }
 
 /**
@@ -2092,6 +2103,7 @@ function openSettings(): void {
       /* A different token deserves a fresh hearing, and so does the same one
          after the player has widened it on GitHub. */
       tokenRefused = false;
+      try { localStorage.removeItem(REFUSED_KEY); } catch { /* no storage */ }
       /* The GitHub username comes from the token itself; without one there is none. */
       if (!settings.token) settings.githubLogin = '';
       if (settings.token && settings.repo) {
@@ -2144,7 +2156,7 @@ function openSettings(): void {
             /* Said here rather than only in the banner: this is the field the
                player has to change, and the fix is on GitHub, not here. */
             ...(settings.token && tokenRefused
-              ? [h('small.warn', 'This token does not reach ', h('b', settings.repo), '. On GitHub, '
+              ? [h('small.warn', 'This token cannot post to ', h('b', settings.repo), '. On GitHub, '
                 + 'under Developer settings → Personal access tokens, add that repository under '
                 + '"Repository access" and give it Issues: Read and write — or clear the field, '
                 + 'since reading needs no token.')]
@@ -2379,7 +2391,7 @@ const DIRECTOR_NOTE = 'To create tournaments, expand the Tournament Creator sect
 
 /* A token is set, but not one this list will take. Nothing to generate here:
    the repository has to be added to the token, on GitHub. */
-const REFUSED_NOTE = 'Your token does not reach this tournament list. Open Settings → '
+const REFUSED_NOTE = 'Your token cannot post to this tournament list. Open Settings → '
   + 'Tournament Creator to see what to change on GitHub.';
 
 /**

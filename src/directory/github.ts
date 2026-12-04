@@ -1706,28 +1706,19 @@ export class Directory {
   }
 
   /**
-   * Something a player does on a tournament's page. With a token it is posted
-   * as written; without, the relay posts it, building the same line itself
-   * from the fields given here.
+   * Something a player does on a tournament's page. Where there is a relay it
+   * posts it, for every player alike, building the same line itself from the
+   * fields given here; a token of the player's own is not tried first. One
+   * way of posting means one name per player — the one their key signs as —
+   * and nothing to fall back from: a token that may read this repository but
+   * not write to it is never asked to. Only with no relay does a token post
+   * as written.
    */
-  private async playerAct(number: number, line: string, act: string, fields: Record<string, unknown> = {}, viaRelay = false): Promise<unknown> {
-    /* A password is checked by the relay, so a password goes through it —
-       even for a browser holding a token, which would otherwise write
-       straight to the page and be asked nothing. */
-    if (this.token && !viaRelay && !this.tokenRefused) {
-      try { return await this.comment(number, line); } catch (e) {
-        /*
-         * A token the repository will not accept is no use, but the relay
-         * posts for players who have no token at all and can post for this
-         * one — better than stopping at a refusal the player cannot act on
-         * in the middle of registering.
-         */
-        const status = e instanceof GitHubError ? e.status : 0;
-        if (!this.relay || (status !== 401 && status !== 403)) throw e;
-        if (e instanceof GitHubError && e.message === TOKEN_REFUSED) this.tokenRefused = true;
-      }
+  private async playerAct(number: number, line: string, act: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+    if (!this.relay) {
+      if (!this.token) throw new Error('A token is needed to do this from here.');
+      return this.comment(number, line);
     }
-    if (!this.relay) throw new Error('A token is needed to do this from here.');
     const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
       body: JSON.stringify({ issue: number, key: this.relay.key, name: this.relay.name, act, ...fields }),
@@ -1767,7 +1758,7 @@ export class Directory {
     const sys = systemToken(systems ?? '');
     return this.playerAct(number, `/register ${clean}${code ? ` pair:${code}` : ''}${level}${sys ? ` sys:${sys}` : ''}`, 'register',
       { name: clean, ...(code ? { pair: code } : {}), ...(skill ? { level: skill } : {}), ...(sys ? { sys } : {}),
-        ...(password ? { pw: password } : {}) }, !!password);
+        ...(password ? { pw: password } : {}) });
   }
 
   withdraw(number: number): Promise<unknown> { return this.playerAct(number, '/withdraw', 'withdraw'); }

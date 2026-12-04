@@ -238,12 +238,24 @@ describe('the app talking to the relay', () => {
     expect(calls[0]!.url.startsWith('https://api.bridgebreak.org/repos/ixm7/BTO/issues?')).toBe(true);
   });
 
-  it('uses a token of the player\'s own when there is one', async () => {
+  it('posts a player\'s actions through the relay even when they have a token', async () => {
+    /* One way of posting, one name per player: the token is not tried first,
+       so a token that may not write here is never refused. */
     const { calls, fetcher } = recorder();
     const d = new Directory('ixm7/BTO', 'tok', fetcher, relay);
     await d.register(7, 'Ann');
+    expect(calls.map((c) => c.url)).toEqual([`${relay.url}/act`]);
+    expect(calls[0]!.auth).toBeFalsy();
+    /* Reading is still the token's: it has the larger allowance. */
     await d.list();
-    expect(calls.every((c) => c.url.startsWith('https://api.github.com/'))).toBe(true);
+    expect(calls.slice(1).every((c) => c.url.startsWith('https://api.github.com/') && c.auth === 'Bearer tok')).toBe(true);
+  });
+
+  it('posts with the token when there is no relay', async () => {
+    const { calls, fetcher } = recorder();
+    const d = new Directory('ixm7/BTO', 'tok', fetcher);
+    await d.register(7, 'Ann');
+    expect(calls[0]!.url).toBe('https://api.github.com/repos/ixm7/BTO/issues/7/comments');
     expect(calls[0]!.auth).toBe('Bearer tok');
   });
 
