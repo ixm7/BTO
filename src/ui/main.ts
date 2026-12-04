@@ -849,7 +849,7 @@ function listTable(rows: Listing[]): HTMLElement {
     h('tbody', rows.map((l) => h('tr',
       h('td', h(`button.open${l.status === 'starting' ? '.starting' : ''}${l.meta.lock ? '.locked' : ''}`, {
         title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`,
-        onclick: () => { location.hash = `t=${l.number}`; },
+        onclick: () => { openTournament(l.number); },
       }, l.meta.lock ? `\u{1F512} ${l.meta.name}` : l.meta.name)),
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
@@ -2452,7 +2452,7 @@ function openCreate(from?: Listing): void {
             made++;
             /* The director does not have to type their own password back. */
             if (password) rememberPassword(password, number);
-            if (!first) { first = number; location.hash = `t=${number}`; }
+            if (!first) { first = number; openTournament(number); }
             /* Gently, so GitHub does not take a run of new issues for a flood. */
             if (i + 1 < metas.length) await new Promise((r) => setTimeout(r, 1200));
           }
@@ -3742,6 +3742,16 @@ function takeScannedKit(): boolean {
   return true;
 }
 
+/**
+ * Go to a tournament's page. Setting the address is how that is done, but an
+ * address that already names it changes nothing and so tells nobody: route
+ * by hand then, or the press is simply lost.
+ */
+function openTournament(number: number): void {
+  if (location.hash === `#t=${number}`) { if (!node) void route(); }
+  else location.hash = `t=${number}`;
+}
+
 async function route(): Promise<void> {
   if (takeScannedKit()) { openSettings(); return; }
   const m = /^#t=(\d+)$/.exec(location.hash);
@@ -3764,6 +3774,12 @@ async function route(): Promise<void> {
     try {
       let l = await d.get(number);
       l = await applyAutoRegister(d, l);
+      /* The page was asked for this one: open it, even if the list had not
+         got it yet. syncListing only refreshes a page already open, so
+         without this the address names a tournament while the list sits on
+         screen, and pressing that tournament changes nothing about the
+         address — so nothing happens at all. */
+      if (location.hash === `#t=${number}` && !node) detail = l;
       syncListing(l);
     } catch (e) { fail(e); }
   }
