@@ -46,6 +46,16 @@ let myTag = '';
  * relay can be switched on, or fall over, without taking anything else down.
  */
 let relayUp = false;
+
+/**
+ * True once this repository has refused the saved token (see `directory()`).
+ * A refused token writes nothing, so the player's own entries are posted by
+ * the relay and signed with their key — which is to say they are somebody
+ * else on the page than their GitHub login. `myId` has to agree, or the page
+ * looks for an entry that will never be there.
+ */
+let tokenRefused = false;
+
 async function probeRelay(): Promise<void> {
   if (!RELAY_URL) return;
   try {
@@ -61,8 +71,9 @@ void playerTag(settings.playerKey).then((t) => { myTag = t; render(); }).catch((
  */
 function myId(): string {
   const login = settings.githubLogin.trim().toLowerCase();
-  /* Whichever way this player's actions are posted is who they are. */
-  const viaRelay = !settings.token && relayUp;
+  /* Whichever way this player's actions are posted is who they are. A token
+     the repository will not take posts nothing, so it names nobody. */
+  const viaRelay = (!settings.token || tokenRefused) && relayUp;
   if (login && !viaRelay) return login;
   return myTag ? `~${myTag}` : login;
 }
@@ -235,9 +246,6 @@ const directory = (): Directory | null => {
     return d;
   } catch { return null; }
 };
-
-/** True once this repository has refused the saved token. See `directory()`. */
-let tokenRefused = false;
 
 /** One brain for every robot this device plays for. */
 const robot = makeRobot();
@@ -644,6 +652,18 @@ function autoSeat(): void {
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 
 /**
+ * Remember that the repository has refused the token, the first time a read
+ * finds out. It changes who this player is on a page — see `myId` — so
+ * anything half-done under the old name is dropped rather than left to wait
+ * for an entry that will never arrive.
+ */
+function noteRefusal(d: Directory): void {
+  if (!d.tokenRefused || tokenRefused) return;
+  tokenRefused = true;
+  justDid = null;
+}
+
+/**
  * Reload the tournament list. `expect` is the number of a tournament just
  * created: the list takes a moment to catch up with a brand new one, so
  * rather than showing a list without it, wait and ask again.
@@ -661,6 +681,9 @@ async function refresh(expect?: number): Promise<void> {
       loading = false;
       render();
     });
+    /* Before anything in this refresh asks who I am: a refusal found by that
+       read changes the answer, and auto-registering is right below. */
+    noteRefusal(d);
     for (let tries = 0; expect !== undefined && tries < 8; tries++) {
       if (listings.some((l) => l.number === expect)) break;
       await sleep(900);
@@ -687,7 +710,7 @@ async function refresh(expect?: number): Promise<void> {
     const until = e instanceof GitHubError ? e.resetAt : null;
     if (until) quietUntil = until.getTime() + 2000;
   }
-  if (d.tokenRefused) tokenRefused = true;
+  noteRefusal(d);
   loading = false; render();
   notePartnershipChanges();
   autoSeat();
