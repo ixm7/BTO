@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
+  byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
 import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
 
 const base = { name: 'Friday Pairs', director: 'Ido', start: '2026-11-20T19:30', timeZone: 'America/New_York', levels: ['Intermediate', 'Advanced'] as const, capacity: 16, boardsPerRound: 2, rounds: 4 };
@@ -391,6 +391,57 @@ function fakeGitHub({ canDelete = true }: { canDelete?: boolean } = {}) {
   };
   return { fetcher, issues, calls };
 }
+
+describe('a token the repository will not have', () => {
+  /*
+   * A fine-grained token is a list of repositories, and one it was not made
+   * for is invisible to it rather than public: GitHub answers 403 "Resource
+   * not accessible by personal access token" even to a read anybody could
+   * have made with no token at all.
+   */
+  const refusing = (): { fetcher: FetchLike; seen: string[] } => {
+    const seen: string[] = [];
+    const reply = (status: number, body: unknown) => Promise.resolve({
+      ok: status < 400, status, json: async () => body, headers: { get: () => null },
+    });
+    const fetcher: FetchLike = (url, init = {}) => {
+      const authed = !!(init.headers as Record<string, string> | undefined)?.Authorization;
+      seen.push(`${init.method ?? 'GET'} ${authed ? 'token' : 'bare'} ${url.replace(/^https:\/\/[^/]+/, '')}`);
+      if (url.includes('/act')) return reply(200, { ok: true });
+      if (authed) return reply(403, { message: 'Resource not accessible by personal access token' });
+      if ((init.method ?? 'GET') !== 'GET') return reply(404, {});
+      return reply(200, []);
+    };
+    return { fetcher, seen };
+  };
+
+  it('reads the list without the token rather than failing', async () => {
+    const { fetcher, seen } = refusing();
+    const d = new Directory('club/bridge', 'tok', fetcher);
+    expect(await d.list()).toEqual([]);
+    expect(seen).toEqual(['GET token /repos/club/bridge/issues?state=all&per_page=100&sort=created&direction=desc',
+      'GET bare /repos/club/bridge/issues?state=all&per_page=100&sort=created&direction=desc']);
+    /* And it stops offering what the token cannot do. */
+    expect(d.tokenRefused).toBe(true);
+    expect(d.canWrite).toBe(false);
+  });
+
+  it('registers through the relay when the token is refused', async () => {
+    const { fetcher, seen } = refusing();
+    const d = new Directory('club/bridge', 'tok', fetcher,
+      { url: 'https://relay.test', login: 'bot', key: 'k', name: 'Ida' });
+    await d.register(7, 'Ida Millet');
+    expect(seen).toEqual(['POST token /repos/club/bridge/issues/7/comments', 'POST bare /act']);
+    expect(d.tokenRefused).toBe(true);
+    expect(d.canAct).toBe(true);
+  });
+
+  it('says what to do about it', async () => {
+    const { fetcher } = refusing();
+    const d = new Directory('club/bridge', 'tok', fetcher);
+    await expect(d.create(makeMeta(base))).rejects.toThrow(/fine-grained token/i);
+  });
+});
 
 describe('GitHub directory', () => {
   it('creates, lists, registers, withdraws and publishes results', async () => {

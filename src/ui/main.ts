@@ -225,8 +225,19 @@ const directory = (): Directory | null => {
   const relay = relayUp && settings.repo.trim().toLowerCase() === DEFAULT_REPO.toLowerCase()
     ? { url: RELAY_URL, login: RELAY_LOGIN, key: settings.playerKey, name: settings.name.trim() }
     : null;
-  try { return new Directory(settings.repo, settings.token || null, undefined, relay); } catch { return null; }
+  try {
+    const d = new Directory(settings.repo, settings.token || null, undefined, relay);
+    /* A fresh reader each time, but what the repository has already said about
+       this token is worth carrying over: otherwise every poll offers a token
+       GitHub has refused and pays for the refusal before reading as a
+       stranger. Cleared when the token or the list changes, in Settings. */
+    d.tokenRefused = tokenRefused;
+    return d;
+  } catch { return null; }
 };
+
+/** True once this repository has refused the saved token. See `directory()`. */
+let tokenRefused = false;
 
 /** One brain for every robot this device plays for. */
 const robot = makeRobot();
@@ -676,6 +687,7 @@ async function refresh(expect?: number): Promise<void> {
     const until = e instanceof GitHubError ? e.resetAt : null;
     if (until) quietUntil = until.getTime() + 2000;
   }
+  if (d.tokenRefused) tokenRefused = true;
   loading = false; render();
   notePartnershipChanges();
   autoSeat();
@@ -875,7 +887,8 @@ function directoryView(): HTMLElement {
         ? h('button.primary', { onclick: openCreate }, 'New Tournament')
         /* Only a token can write a tournament into the list. The tooltip hangs
            on a wrapper, since a disabled button is sent no mouse events. */
-        : h('span.tip', { title: DIRECTOR_NOTE }, h('button.primary', { disabled: true }, 'New Tournament'))),
+        : h('span.tip', { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE },
+          h('button.primary', { disabled: true }, 'New Tournament'))),
     body);
 }
 
@@ -2050,6 +2063,9 @@ function openSettings(): void {
         partnerNote: val(f, 'note').replace(/\s*\n\s*/g, ' '),
         systems: systemsOf(val(f, 'systems')),
         token: val(f, 'token') });
+      /* A different token deserves a fresh hearing, and so does the same one
+         after the player has widened it on GitHub. */
+      tokenRefused = false;
       /* The GitHub username comes from the token itself; without one there is none. */
       if (!settings.token) settings.githubLogin = '';
       if (settings.token && settings.repo) {
@@ -2098,7 +2114,15 @@ function openSettings(): void {
             h('input.masked', { name: 'token', type: 'text', value: settings.token, autocomplete: 'off', spellcheck: false, placeholder: 'optional' }),
             h('small', settings.token && settings.githubLogin
               ? `Lets you create tournaments. This token belongs to GitHub user @${settings.githubLogin}.`
-              : 'Lets you create tournaments.')),
+              : 'Lets you create tournaments.'),
+            /* Said here rather than only in the banner: this is the field the
+               player has to change, and the fix is on GitHub, not here. */
+            ...(settings.token && tokenRefused
+              ? [h('small.warn', 'This token does not reach ', h('b', settings.repo), '. On GitHub, '
+                + 'under Developer settings → Personal access tokens, add that repository under '
+                + '"Repository access" and give it Issues: Read and write — or clear the field, '
+                + 'since reading needs no token.')]
+              : [])),
           helpPanel)),
 
       err,
@@ -2326,6 +2350,11 @@ function deviceSection(): HTMLElement {
 
 const DIRECTOR_NOTE = 'To create tournaments, expand the Tournament Creator section in Settings '
   + 'and follow the instructions to generate a token.';
+
+/* A token is set, but not one this list will take. Nothing to generate here:
+   the repository has to be added to the token, on GitHub. */
+const REFUSED_NOTE = 'Your token does not reach this tournament list. Open Settings → '
+  + 'Tournament Creator to see what to change on GitHub.';
 
 /**
  * The form that makes a tournament, empty or filled in from one that exists.

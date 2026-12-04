@@ -1128,7 +1128,7 @@ export function deriveStatus(
 
 /* -------------------------------------------------------------------- API */
 
-type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; cache?: RequestCache }) => Promise<{
+export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; cache?: RequestCache }) => Promise<{
   ok: boolean; status: number; json(): Promise<unknown>; text?(): Promise<string>; headers: { get(name: string): string | null };
 }>;
 
@@ -1144,6 +1144,17 @@ export class GitHubError extends Error {
   /** Nothing is wrong except that we have asked too often. */
   get rateLimited(): boolean { return this.resetAt !== null; }
 }
+
+/**
+ * What to tell somebody whose token the repository will not accept. It is the
+ * commonest way to be shut out of a list that is otherwise open to everybody,
+ * and the remedy is on GitHub rather than here.
+ */
+export const TOKEN_REFUSED = 'Your GitHub token does not reach this tournament list. '
+  + 'A fine-grained token only works on the repositories it was made for: on GitHub, under '
+  + 'Developer settings \u2192 Personal access tokens, give it this repository under '
+  + '"Repository access" and Issues: Read and write. Clearing the token in Settings also works '
+  + '\u2014 reading needs none, and the relay registers you.';
 
 /** 'in 12 minutes', for telling somebody when the list will answer again. */
 function inWords(until: Date): string {
@@ -1164,10 +1175,17 @@ export class Directory {
     this.repo = typeof repo === 'string' ? parseRepo(repo) : repo;
   }
 
+  /**
+   * True once GitHub has refused this token for this repository. A token is
+   * only as wide as the list of repositories it was made for, and one made
+   * for somebody's own repositories cannot so much as read this one.
+   */
+  tokenRefused = false;
+
   /** Can write anything — create, start, publish. Only a token can. */
-  get canWrite(): boolean { return !!this.token; }
+  get canWrite(): boolean { return !!this.token && !this.tokenRefused; }
   /** Can do what a player does — register, withdraw, find a partner. A token or the relay. */
-  get canAct(): boolean { return !!this.token || !!this.relay; }
+  get canAct(): boolean { return (!!this.token && !this.tokenRefused) || !!this.relay; }
   /** A token of one's own is used for everything; otherwise the relay, where there is one. */
   private get viaRelay(): boolean { return !this.token && !!this.relay; }
   get slug(): string { return `${this.repo.owner}/${this.repo.repo}`; }
@@ -1177,9 +1195,13 @@ export class Directory {
   }
   roomId(number: number): string { return `${this.slug}#${number}`; }
 
-  private async req<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
+  private async req<T>(url: string, method = 'GET', body?: unknown, bare = false): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    /* Once the repository has refused this token there is nothing to gain by
+       offering it again, and a refusal costs a whole extra round trip; the
+       token is still sent to GitHub's own /user, which every token reaches. */
+    const hold = bare || (this.tokenRefused && url.includes('/repos/'));
+    if (this.token && !hold) headers.Authorization = `Bearer ${this.token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     // GitHub's API responses are often cacheable for ~60s; without this, a refresh
     // run right after a write (e.g. registering) can be served a stale listing
@@ -1196,12 +1218,26 @@ export class Directory {
         const j = (await res.json()) as { message?: string; error?: string };
         detail = String(j.message ?? j.error ?? '');
       } catch { /* no body */ }
+      /*
+       * A token that does not cover this repository is refused even for a
+       * read that anybody could have made without one: a fine-grained token
+       * is a list of repositories, and a repository not on it is invisible
+       * rather than public. So the token is dropped and the question asked
+       * again as a stranger, which is how a player with no token reads the
+       * list in the first place.
+       */
+      const refused = (res.status === 403 || res.status === 401) && !limited
+        && (method === 'GET' || /not accessible by personal access token/i.test(detail));
+      if (bare !== true && this.token && method === 'GET' && refused) {
+        this.tokenRefused = true;
+        return this.req<T>(url, method, body, true);
+      }
       /* These reach the player as-is, so they say what to do rather than
          naming the service the tournament list happens to be kept on. */
       throw new GitHubError(
         limited ? `The tournament list has been asked for too often from this network${resetAt ? ` — it will answer again ${inWords(resetAt)}` : ''}. `
           + 'Without a token everyone sharing your connection shares one small allowance; adding your own in Settings raises it a long way.'
-          : res.status === 401 ? 'That token was rejected.'
+          : refused ? TOKEN_REFUSED
           : res.status === 404 ? `Tournament list not found (${this.slug}). Check the name in Settings, and that the list is public.`
           : `Could not reach the tournament list (error ${res.status})${detail ? `: ${detail}` : ''}`,
         res.status, resetAt,
@@ -1665,7 +1701,19 @@ export class Directory {
     /* A password is checked by the relay, so a password goes through it —
        even for a browser holding a token, which would otherwise write
        straight to the page and be asked nothing. */
-    if (this.token && !viaRelay) return this.comment(number, line);
+    if (this.token && !viaRelay && !this.tokenRefused) {
+      try { return await this.comment(number, line); } catch (e) {
+        /*
+         * A token the repository will not accept is no use, but the relay
+         * posts for players who have no token at all and can post for this
+         * one — better than stopping at a refusal the player cannot act on
+         * in the middle of registering.
+         */
+        const status = e instanceof GitHubError ? e.status : 0;
+        if (!this.relay || (status !== 401 && status !== 403)) throw e;
+        if (e instanceof GitHubError && e.message === TOKEN_REFUSED) this.tokenRefused = true;
+      }
+    }
     if (!this.relay) throw new Error('A token is needed to do this from here.');
     const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',

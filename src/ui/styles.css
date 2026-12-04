@@ -229,6 +229,8 @@ details.device-section > .grid, details.director-section > .grid { display: grid
 details.device-section > .grid label, details.director-section > .grid label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
 details.director-section > .grid input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); width: 100%; }
 details.director-section > .grid small { color: var(--muted); }
+/* A token the list will not take: the one thing in this form that is wrong. */
+form.grid small.warn, details.director-section > .grid small.warn { color: var(--red); line-height: 1.35; }
 input.masked { -webkit-text-security: disc; text-security: disc; }
 .help-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: .75rem; font-weight: 700; padding: 0; margin-left: 4px; vertical-align: middle; border: 1px solid var(--accent); color: var(--accent); background: transparent; cursor: pointer; }
 .help-icon:hover { background: var(--accent); color: #fff; }
