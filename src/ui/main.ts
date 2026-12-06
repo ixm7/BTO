@@ -3074,7 +3074,8 @@ function myCardPanel(state: TState, meId: string, onBoard?: (board: number) => v
    * which board came back first, and it reads as a verdict.
    */
   const total = byImps ? `${impText(cardImps(rows))} IMPs` : `${Math.round(cardTotal(rows).we)}%`;
-  const place = state.finished && us && us.boardsPlayed
+  const final = !!(state.finished && us && us.boardsPlayed);
+  const place = final && us
     ? `${ordinal(us.rank)} of ${table.length} \u00b7 ${total}`
     : rows.length === 0 ? 'Nothing scored yet'
       : `${rows.length} board${rows.length === 1 ? '' : 's'} scored \u00b7 ${total} so far`;
@@ -3108,7 +3109,8 @@ function myCardPanel(state: TState, meId: string, onBoard?: (board: number) => v
   };
   return h('div.panel',
     h('h3', 'Your Card'),
-    h('div.muted', place),
+    /* The final standing is the line a player looks for first: it stands out. */
+    final ? h('div.final-place', place) : h('div.muted', place),
     h('div.table-scroll', { style: 'margin-top:8px' }, h('table.list.card',
       h('thead', h('tr', h('th.num', '#'), h('th', 'Contract'), h('th.num', 'Score'), h('th.num', byImps ? 'IMPs' : '%'))),
       h('tbody', Array.from({ length: boards }, (_, i) => line(i + 1))))),
