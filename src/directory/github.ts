@@ -896,9 +896,10 @@ export const MIN_PLAYERS = 8;
 /** Fewest tables a field is dealt into, so every board is played twice and there is something to compare. */
 export const MIN_TABLES = 2;
 /** How long past the start time to wait for a full two tables of people. */
-export const MIN_WAIT_MS = 2 * 60 * 1000;
-/** What that wait was before it was shortened; see `rulesAt`. */
+export const MIN_WAIT_MS = 60 * 1000;
+/** What that wait was before each time it was shortened; see `rulesAt`. */
 const MIN_WAIT_WAS = 5 * 60 * 1000;
+const MIN_WAIT_TWO = 2 * 60 * 1000;
 /** Short of a full field, entries stay open this much longer, again each time somebody joins. */
 export const EXTEND_MS = 60 * 1000;
 export const MAX_EXTENSIONS = 3;
@@ -930,6 +931,9 @@ export const SHORTER_WAIT_FROM = Date.parse('2026-11-14T17:10:00Z');
 /** When the wait for a full field was cut from five minutes to two. */
 export const SHORTER_GATHER_FROM = Date.parse('2026-11-15T20:15:00Z');
 
+/** When it was cut again, from two minutes to one. */
+export const SHORTEST_GATHER_FROM = Date.parse('2026-12-09T22:15:00Z');
+
 /**
  * The rules a tournament is judged by: those in force when it was due to
  * start. Nothing about a start is written down — every browser works it out
@@ -940,7 +944,8 @@ export function rulesAt(startUtc: number): { fewest: number; extensions: number;
   return {
     fewest: startUtc >= ROBOT_FILL_FROM ? 1 : MIN_PLAYERS,
     extensions: startUtc >= SHORTER_WAIT_FROM ? MAX_EXTENSIONS : MAX_EXTENSIONS_WAS,
-    wait: startUtc >= SHORTER_GATHER_FROM ? MIN_WAIT_MS : MIN_WAIT_WAS,
+    wait: startUtc >= SHORTEST_GATHER_FROM ? MIN_WAIT_MS
+      : startUtc >= SHORTER_GATHER_FROM ? MIN_WAIT_TWO : MIN_WAIT_WAS,
   };
 }
 

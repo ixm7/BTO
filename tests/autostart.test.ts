@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
+import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, SHORTEST_GATHER_FROM, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
 
 const meta: TournamentMeta = makeMeta({
   name: 'Auto', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC',
@@ -24,8 +24,8 @@ describe('automatic start', () => {
     expect(planStart(meta, cs, later(T0))).toEqual({ kind: 'start', at: T0 });
   });
 
-  it('2. with fewer than eight, waits a couple of minutes, then plays with robots in the empty seats', () => {
-    expect(MIN_WAIT_MS).toBe(2 * M);
+  it('2. with fewer than eight, waits a minute, then plays with robots in the empty seats', () => {
+    expect(MIN_WAIT_MS).toBe(M);
     expect(planStart(meta, [], T0 + M)).toEqual({ kind: 'wait', until: T0 + MIN_WAIT_MS, extensions: 0 });
     /* Nobody is sent away for being too few — one player is enough to play. */
     for (const n of [1, 2, MIN_PLAYERS - 1]) {
@@ -39,14 +39,14 @@ describe('automatic start', () => {
   });
 
   it('2→3. reaching the minimum starts it at once when the tables come out even', () => {
-    const eighth = T0 + 1.5 * M;
+    const eighth = T0 + 30 * S;
     const cs = [...players(7, T0 - M), reg('late', eighth)];
     expect(planStart(meta, cs, eighth + 10 * S).kind).toBe('wait');       // still settling
     expect(planStart(meta, cs, later(eighth))).toEqual({ kind: 'start', at: eighth });
   });
 
   it('2→3. reaching it with an odd number opens the one-minute window from then', () => {
-    const when = T0 + 1.5 * M;
+    const when = T0 + 30 * S;
     /* Two arrive together: nine players, so a table would need robots. */
     const cs = [...players(7, T0 - M), reg('x', when), reg('y', when)];
     expect(planStart(meta, cs, when + 30 * S)).toEqual({ kind: 'wait', until: when + EXTEND_MS, extensions: 0 });
@@ -281,7 +281,14 @@ describe('a rule that changed', () => {
     const now = makeMeta({ ...old, start: '2026-11-20T19:30' } as never);
     const N = Date.parse(now.startUtc);
     expect(N).toBeGreaterThan(ROBOT_FILL_FROM);
-    expect(planStart(now, players(2, N - M), later(N + MIN_WAIT_MS))).toEqual({ kind: 'start', at: N + MIN_WAIT_MS });
+    expect(rulesAt(N).wait).toBe(2 * M);
+    expect(planStart(now, players(2, N - M), later(N + 2 * M))).toEqual({ kind: 'start', at: N + 2 * M });
+    expect(planStart(now, players(2, N - M), later(N + M)).kind).toBe('wait');
+  });
+
+  it('waits one minute for tournaments due from the second cut on, two before it', () => {
+    expect(rulesAt(SHORTEST_GATHER_FROM - 1).wait).toBe(2 * M);
+    expect(rulesAt(SHORTEST_GATHER_FROM).wait).toBe(M);
   });
 });
 
