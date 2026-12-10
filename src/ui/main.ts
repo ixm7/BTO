@@ -1,5 +1,5 @@
 import { BoardError, readBoards } from '../engine/boards';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, formatInZone, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -977,76 +977,6 @@ function countdownCue(l: Listing | null | undefined, mine: boolean): void {
   say(note);
 }
 
-/**
- * When entries closed, for a tournament that is between closing its entries
- * and starting: every browser gives the final list half a minute to reach it
- * before the tables are drawn. Null at any other time.
- */
-function entriesClosedAt(l: Listing | null | undefined): number | null {
-  const plan = l?.plan;
-  if (!l || l.status !== 'starting' || plan?.kind !== 'wait') return null;
-  return Date.now() >= plan.until ? plan.until : null;
-}
-
-/*
- * The half minute after entries close, and the moments after it while the
- * player is brought to a table, used to be one line that did not move, and a
- * page that does not move looks like a page that has stopped. These are the
- * things actually happening, ticked off as they go, with something always
- * moving. The element keeps itself up to date: redrawing the page every
- * second for it would cost clicks landing on buttons that are replaced.
- */
-const START_STEPS: Array<{ label: string; from: number }> = [
-  { label: 'Entries closed', from: 0 },
-  { label: 'Agreeing the final list of players with every browser', from: 0 },
-  { label: 'Seating players at their tables', from: SETTLE_MS },
-  { label: 'Dealing the boards', from: SETTLE_MS + 3000 },
-  { label: 'Taking you to your table', from: SETTLE_MS + 6000 },
-];
-
-function startSteps(closedAt: number, joining = false): HTMLElement {
-  const bar = h('span.fill');
-  const items = START_STEPS.map((st) => h('li', h('span.mark'), h('span', st.label)));
-  const el = h('div.start-steps', { role: 'status', 'aria-live': 'polite' },
-    h('div.start-head', h('span.spinner', { 'aria-hidden': 'true' }), h('b', 'Starting')),
-    h('ol', items),
-    h('div.bar', bar));
-  const paint = (): boolean => {
-    if (!el.isConnected && el.dataset.painted) return false;
-    el.dataset.painted = '1';
-    /* Once this browser is joining its table the list is settled, whatever the clock says. */
-    const t = Math.max(Date.now() - closedAt, joining ? SETTLE_MS : 0);
-    let active = 0;
-    START_STEPS.forEach((st, i) => { if (t >= st.from) active = i; });
-    /* The first step is over as soon as it is shown. */
-    if (active === 0) active = 1;
-    items.forEach((li, i) => { li.className = i < active ? 'done' : i === active ? 'active' : ''; });
-    bar.style.width = `${Math.min(100, (t / (SETTLE_MS + 9000)) * 100).toFixed(1)}%`;
-    return true;
-  };
-  paint();
-  const tick = setInterval(() => { if (!paint()) clearInterval(tick); }, 500);
-  return el;
-}
-
-/**
- * Look again the moment the half minute is up. The start is worked out from
- * the clock, not from anything new on the list, so there is nothing to wait
- * for once it has passed — but the regular look comes round only every ten or
- * fifteen seconds, and that was dead time on top of the half minute.
- */
-const startWakes = new Map<number, ReturnType<typeof setTimeout>>();
-function wakeAtStart(l: Listing | null | undefined): void {
-  const closed = entriesClosedAt(l);
-  if (!l || closed === null || startWakes.has(l.number)) return;
-  const due = closed + SETTLE_MS + 400 - Date.now();
-  startWakes.set(l.number, setTimeout(() => {
-    startWakes.delete(l.number);
-    if (room?.listing?.number === l.number && awaitingStart) void lookForStart();
-    else if (!node && !room) void refresh();
-  }, Math.max(0, due)));
-}
-
 const weekdayOf = (l: Listing): string =>
   new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: l.meta.timeZone }).format(new Date(l.meta.startUtc));
 
@@ -1397,12 +1327,7 @@ function detailView(l: Listing): HTMLElement {
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
          that button, and a line to itself was a line of the page spent. */
-      ((note) => {
-        const closed = entriesClosedAt(l);
-        if (closed !== null) { wakeAtStart(l); actions.append(startSteps(closed)); }
-        else if (note) actions.append(h('span.startnote.muted', note));
-        return null;
-      })(startNote(l)),
+      ((note) => { if (note) actions.append(h('span.startnote.muted', note)); return null; })(startNote(l)),
       actions,
       /* Said once, in full, where it can be read and reported. */
       l.readError ? h('div.error', { style: 'margin-top:10px' },
@@ -3236,11 +3161,6 @@ function waitingRoom(info: RoomInfo): HTMLElement {
         + 'Where a player has dropped out and left a robot playing their cards, you can take that seat over: '
         + 'this looks at one table after another until it finds one.')));
   }
-  if (session && !session.moving && !session.round && l) {
-    /* Joining the first table: the last steps of starting, still moving. */
-    return h('div', head, h('div.panel', h('h3', 'Round 1'),
-      startSteps(Date.parse(l.meta.startUtc), true)));
-  }
   if (session?.moving || session) {
     return h('div', head, h('div.panel',
       h('h3', `Round ${(session.round ?? 0) + 1}`),
@@ -3257,11 +3177,7 @@ function waitingRoom(info: RoomInfo): HTMLElement {
     h('div.table-scroll', h('table.list', h('tbody', entries.map((r, i) => h(`tr${r.login.toLowerCase() === myId() ? '.me' : ''}`,
       h('td.num', i + 1), h('td', r.name), h('td.muted', r.pairCode ? `pair: ${r.pairCode}` : '')))))),
     h('p', `Starting now would make ${Math.max(MIN_TABLES, tables)} tables; robots fill any empty seats.`),
-    ((closed) => {
-      if (closed === null) return l && startNote(l) ? h('p.muted', startNote(l)) : null;
-      wakeAtStart(l);
-      return startSteps(closed);
-    })(entriesClosedAt(l)),
+    l && startNote(l) ? h('p.muted', startNote(l)) : null,
     h('p.muted', 'This page moves you to your table by itself once the tournament starts.')));
 }
 
