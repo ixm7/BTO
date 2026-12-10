@@ -761,8 +761,45 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 /** The countdown as an element, for wherever a tournament is named. */
 const untilTag = (startUtc: string): HTMLElement | null => {
   const t = countdown(startUtc);
-  return t ? h('span.until', { 'data-tip': 'Hours and minutes until this tournament starts', 'aria-label': `starts in ${t}` }, t) : null;
+  if (!t) return null;
+  const el = h('span.until', { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
+  /* It keeps its own time, so the last minute can count in seconds without
+     the whole page being redrawn every second, which would lose clicks. */
+  let attached = false, waited = 0;
+  const tick = setInterval(() => {
+    /* Gone from the page, or built for a redraw that never showed it. */
+    if (!el.isConnected) { if (attached || ++waited > 3) clearInterval(tick); return; }
+    attached = true;
+    const now = countdown(startUtc);
+    if (now === null) {
+      clearInterval(tick);
+      el.hidden = true;
+      startReached();
+      return;
+    }
+    if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
+  }, 1000);
+  return el;
 };
+
+/**
+ * The moment a countdown reaches zero, look at the list again, so what comes
+ * after the start (entries closing, the steps) shows at once rather than at
+ * the next regular look ten or more seconds later. Whether a tournament has
+ * begun is worked out when the list is read, so a redraw alone would not do
+ * it. Several countdowns on the page reach zero together; one look does for
+ * all of them.
+ */
+let startLook: ReturnType<typeof setTimeout> | null = null;
+function startReached(): void {
+  if (startLook) return;
+  startLook = setTimeout(() => {
+    startLook = null;
+    if (room?.listing && awaitingStart) void lookForStart();
+    else if (!node && !room) void refresh();
+    else render();
+  }, 300);
+}
 
 function when(l: Listing): HTMLElement {
   const d = new Date(l.meta.startUtc);

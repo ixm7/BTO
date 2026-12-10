@@ -62,7 +62,9 @@ export function allTimeZones(): string[] {
 }
 
 /**
- * How long until a tournament starts, as [hh:mm]. A clock means different
+ * How long until a tournament starts, as [hh:mm], and in the last minute as
+ * seconds, [45s]: whole minutes rounded down left [00:00] standing for a full
+ * minute, which looked like a start that had stalled. A clock means different
  * things in different places; this means the same everywhere, so a player
  * need not work out what 7:30 PM Eastern is where they are. Only within a
  * day, since beyond that the date is the useful thing.
@@ -70,6 +72,7 @@ export function allTimeZones(): string[] {
 export function countdown(startUtc: string, now: number = Date.now()): string | null {
   const left = Date.parse(startUtc) - now;
   if (!Number.isFinite(left) || left < 0 || left >= 24 * 3600_000) return null;
+  if (left < 60_000) return `[${Math.max(1, Math.ceil(left / 1000))}s]`;
   const minutes = Math.floor(left / 60_000);
   return `[${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}]`;
 }
