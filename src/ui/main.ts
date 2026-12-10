@@ -21,6 +21,7 @@ import { armSound, cardSwoosh, say, setSound, startFanfare, turnChime } from './
 import { TEST_USERS, h, loadSettings, markBusy, saveSettings, testMode, testUser, type Settings } from './dom';
 import { renderTable } from './tableView';
 import { resultToString } from '../engine/scoring';
+import { BUILD, newerBuild } from './version';
 
 const DEFAULT_REPO = (import.meta.env.VITE_DIRECTORY_REPO as string | undefined) ?? '';
 const root = document.getElementById('app') as HTMLElement;
@@ -1739,6 +1740,9 @@ function openAbout(): void {
       h('a', { href: `https://${SITE}`, target: '_blank', rel: 'noopener' }, SITE), ').'),
     h('p', 'Please email feedback and suggestions to ',
       h('a', { href: `mailto:${MAIL}` }, MAIL), '.'),
+    /* So a player can say which code they were running when something looked wrong. */
+    h('p.muted', { style: 'font-size:.85rem' }, `Version ${BUILD === 'dev' ? 'dev'
+      : new Date(BUILD).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`),
     ), undefined, 'Close');
 }
 
@@ -2608,6 +2612,8 @@ function leaveRoom(ending = false): void {
   node = null; session = null; awaitingStart = false; room = null; published = false; watchTable = 0;
   forgetReveals();
   render();
+  /* A newer build that turned up while this player was at a table waited for this. */
+  reloadIfIdle();
 }
 
 function closeSpares(): void {
@@ -3735,6 +3741,7 @@ function render(): void {
       h('button', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
       h('button', { onclick: openSettings }, 'Settings')),
     errorMsg ? h('div.error', { role: 'alert' }, errorMsg) : null,
+    staleBanner(),
     onDetail ? null : noticeTag(),
     inviteBanner(),
     view));
@@ -3757,6 +3764,50 @@ function takeScannedKit(): boolean {
   scanned = m[1] as string;
   history.replaceState(null, '', `${location.pathname}${location.search}`);
   return true;
+}
+
+/* ------------------------------------------------- keeping the code current */
+
+/**
+ * The build the site serves, when it is newer than this page's. Rules such as
+ * how long a tournament waits for players are worked out in every browser on
+ * its own, so a page on old code disagrees with everyone else's. It reloads
+ * itself as soon as that loses nothing: never at a table or in a waiting
+ * room, never with a dialog open or a field being typed in.
+ */
+let staleFor: string | null = null;
+const RELOADED_KEY = 'bridge-p2p:reloaded-for';
+
+async function checkBuild(): Promise<void> {
+  const newer = await newerBuild();
+  if (!newer) return;
+  staleFor = newer;
+  reloadIfIdle();
+}
+
+function reloadIfIdle(): void {
+  if (!staleFor || node || room) return;
+  if (document.querySelector('dialog[open]')) return;
+  const typing = document.activeElement;
+  if (typing && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName)) return;
+  /* Once per build. A reload that comes back on the same old code means a
+     cache in the way: say so rather than reload in a loop. */
+  let tried: string | null = null;
+  try { tried = sessionStorage.getItem(RELOADED_KEY); } catch { /* no storage */ }
+  if (tried === staleFor) { render(); return; }
+  try { sessionStorage.setItem(RELOADED_KEY, staleFor); } catch { /* no storage */ }
+  location.reload();
+}
+
+/** Shown only when reloading did not bring the new code. */
+function staleBanner(): HTMLElement | null {
+  if (!staleFor) return null;
+  let tried: string | null = null;
+  try { tried = sessionStorage.getItem(RELOADED_KEY); } catch { /* no storage */ }
+  if (tried !== staleFor) return null;
+  return h('div.error', { role: 'alert' },
+    'A newer version of Bridge Break is out, but this tab is still on the old one. '
+    + 'Close the tab and open bridgebreak.org again.');
 }
 
 /**
@@ -3825,6 +3876,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   /* Coming back to the tab is the moment a timed-out player is here again. */
   noteActivity();
+  /* And a good moment to find the site has moved on since this tab loaded. */
+  void checkBuild();
   if (node) { timeoutCue(node); render(); }
 });
 installHoverTips();
@@ -3840,4 +3893,8 @@ const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
 watchOnline(() => render(), settings.transport !== 'local');
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
+/* On opening — a tab Chrome restored from its cache is old from the start —
+   and every few minutes after, for a tab that stays open across a deploy. */
+void checkBuild();
+setInterval(() => { void checkBuild(); }, 5 * 60_000);
 if (!settings.name) openSettings();
