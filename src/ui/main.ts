@@ -1035,16 +1035,30 @@ function startSteps(closedAt: number, joining = false): HTMLElement {
  * for once it has passed — but the regular look comes round only every ten or
  * fifteen seconds, and that was dead time on top of the half minute.
  */
+/*
+ * Each look redraws the page, and the redraw calls this again. If what came
+ * back still says "waiting" (the relay caches reads for fifteen seconds), a
+ * wake that is already overdue must not fire at once, or the page looks and
+ * redraws as fast as the browser can go and never settles. So: the first look
+ * on time, a few more a little apart to get past the cache, and then it is
+ * left to the regular round.
+ */
+const WAKE_GAP_MS = 4000;
+const WAKE_TRIES = 5;
 const startWakes = new Map<number, ReturnType<typeof setTimeout>>();
+const startWoken = new Map<number, { last: number; tries: number }>();
 function wakeAtStart(l: Listing | null | undefined): void {
   const closed = entriesClosedAt(l);
   if (!l || closed === null || startWakes.has(l.number)) return;
-  const due = closed + SETTLE_MS + 400 - Date.now();
+  const woken = startWoken.get(l.number) ?? { last: 0, tries: 0 };
+  if (woken.tries >= WAKE_TRIES) return;
+  const at = Math.max(closed + SETTLE_MS + 400, woken.last + WAKE_GAP_MS);
   startWakes.set(l.number, setTimeout(() => {
     startWakes.delete(l.number);
+    startWoken.set(l.number, { last: Date.now(), tries: woken.tries + 1 });
     if (room?.listing?.number === l.number && awaitingStart) void lookForStart();
     else if (!node && !room) void refresh();
-  }, Math.max(0, due)));
+  }, Math.max(0, at - Date.now())));
 }
 
 const weekdayOf = (l: Listing): string =>
