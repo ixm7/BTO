@@ -1192,6 +1192,51 @@ function inWords(until: Date): string {
   return `in about ${hours} hour${hours === 1 ? '' : 's'}`;
 }
 
+/*
+ * A guard in front of every request. A reader is made fresh for every call,
+ * but the allowance belongs to the network, so what the guard knows is kept
+ * here, once for the page.
+ *
+ * Two things it will not let happen again. Once GitHub has said the
+ * allowance is spent, nothing more is sent until it resets: asking again
+ * only gets the same refusal. And a burst far beyond anything the page asks
+ * in ordinary use, which can only be a mistake going round in a loop, stops
+ * everything for a minute instead of emptying the allowance for an hour. A
+ * full read of even a very long list is about sixty requests; a loop is
+ * hundreds within seconds.
+ */
+export const BURST_LIMIT = 150;
+export const BURST_WINDOW_MS = 10_000;
+export const BRAKE_MS = 60_000;
+const guard = { spentUntil: 0, brakeUntil: 0, recent: [] as number[] };
+
+/** For tests: forget everything the guard has seen. */
+export function resetRequestGuard(): void { guard.spentUntil = 0; guard.brakeUntil = 0; guard.recent = []; }
+
+const SPENT = (resetAt: Date): string => `The tournament list has been asked for too often from this network \u2014 it will answer again ${inWords(resetAt)}. `
+  + 'Without a token everyone sharing your connection shares one small allowance; adding your own in Settings raises it a long way.';
+
+/** Throws instead of sending when a request must not go out; otherwise counts it. */
+function admit(now: number): void {
+  if (now < guard.spentUntil) {
+    const at = new Date(guard.spentUntil);
+    throw new GitHubError(SPENT(at), 403, at);
+  }
+  if (now < guard.brakeUntil) {
+    const at = new Date(guard.brakeUntil);
+    throw new GitHubError(`This page was asking for the tournament list far too fast, so it has paused for a moment. It will try again ${inWords(at)}.`, 429, at);
+  }
+  guard.recent = guard.recent.filter((t) => now - t < BURST_WINDOW_MS);
+  if (guard.recent.length >= BURST_LIMIT) {
+    guard.brakeUntil = now + BRAKE_MS;
+    guard.recent = [];
+    console.warn(`Bridge Break: ${BURST_LIMIT} requests in ${BURST_WINDOW_MS / 1000}s \u2014 pausing all requests for ${BRAKE_MS / 1000}s. This is a bug: please report it.`);
+    const at = new Date(guard.brakeUntil);
+    throw new GitHubError(`This page was asking for the tournament list far too fast, so it has paused for a moment. It will try again ${inWords(at)}.`, 429, at);
+  }
+  guard.recent.push(now);
+}
+
 export class Directory {
   readonly repo: Repo;
   constructor(
@@ -1247,6 +1292,7 @@ export class Directory {
     // GitHub's API responses are often cacheable for ~60s; without this, a refresh
     // run right after a write (e.g. registering) can be served a stale listing
     // straight from the browser's HTTP cache instead of hitting the network.
+    admit(Date.now());
     const res = await this.fetcher(url, { method, headers, cache: 'no-store', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     if (!res.ok) {
       const limited = res.status === 403 || res.status === 429 ? res.headers.get('x-ratelimit-remaining') === '0' : false;
@@ -1254,6 +1300,7 @@ export class Directory {
       /* When the count starts again, so the player is told rather than left
          to guess. A missing header means we simply do not know. */
       const resetAt = limited && Number.isFinite(stamp) && stamp > 0 ? new Date(stamp * 1000) : null;
+      if (resetAt) guard.spentUntil = Math.max(guard.spentUntil, resetAt.getTime());
       let detail = '';
       try {
         const j = (await res.json()) as { message?: string; error?: string };
@@ -1276,8 +1323,8 @@ export class Directory {
       /* These reach the player as-is, so they say what to do rather than
          naming the service the tournament list happens to be kept on. */
       throw new GitHubError(
-        limited ? `The tournament list has been asked for too often from this network${resetAt ? ` — it will answer again ${inWords(resetAt)}` : ''}. `
-          + 'Without a token everyone sharing your connection shares one small allowance; adding your own in Settings raises it a long way.'
+        limited ? (resetAt ? SPENT(resetAt) : 'The tournament list has been asked for too often from this network. '
+          + 'Without a token everyone sharing your connection shares one small allowance; adding your own in Settings raises it a long way.')
           : refused ? TOKEN_REFUSED
           : res.status === 404 ? `Tournament list not found (${this.slug}). Check the name in Settings, and that the list is public.`
           : `Could not reach the tournament list (error ${res.status})${detail ? `: ${detail}` : ''}`,

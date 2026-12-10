@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
+  byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, BURST_LIMIT, BRAKE_MS, resetRequestGuard, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
 import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
 
 const base = { name: 'Friday Pairs', director: 'Ido', start: '2026-11-20T19:30', timeZone: 'America/New_York', levels: ['Intermediate', 'Advanced'] as const, capacity: 16, boardsPerRound: 2, rounds: 4 };
@@ -582,14 +582,64 @@ describe('GitHub directory', () => {
     await expect(at(reset).list()).rejects.not.toThrow(/github/i);
 
     /* The reset time is the service's to give; without it, say the rest. */
+    resetRequestGuard();
     await expect(at(null).list()).rejects.toThrow(/asked for too often/i);
     await expect(at(null).list()).rejects.not.toThrow(/answer again/i);
 
     /* And the error carries that time, so the page can stop asking until then. */
+    resetRequestGuard();
     const err = await at(reset).list().catch((e: unknown) => e as GitHubError);
     expect(err).toBeInstanceOf(GitHubError);
     expect((err as GitHubError).rateLimited).toBe(true);
     expect(Math.round(((err as GitHubError).resetAt!.getTime() - Date.now()) / 60000)).toBe(17);
+  });
+});
+
+describe('the guard in front of every request', () => {
+  const issue = { number: 1, title: 't', body: '', html_url: '', state: 'open', comments: 0, user: { login: 'a' } };
+  const counting = () => {
+    const sent = { n: 0 };
+    const fetcher = async () => { sent.n++; return { ok: true, status: 200, json: async () => issue, headers: { get: () => null } }; };
+    return { sent, fetcher };
+  };
+
+  it('sends nothing more once the allowance is spent, until it resets', async () => {
+    let sent = 0;
+    const reset = Math.floor(Date.now() / 1000) + 20 * 60;
+    const d = new Directory('club/bridge', null, async () => {
+      sent++;
+      return { ok: false, status: 403, json: async () => ({}), headers: { get: (k: string) => (k === 'x-ratelimit-remaining' ? '0' : String(reset)) } };
+    });
+    await expect(d.get(1)).rejects.toThrow(/answer again in 20 minutes/i);
+    const before = sent;
+    /* Even a fresh reader: the allowance is the network's, not the reader's. */
+    const err = await new Directory('club/bridge', null, async () => { sent++; throw new Error('sent'); }).get(1).catch((e: unknown) => e as GitHubError);
+    expect(sent).toBe(before);
+    expect(err).toBeInstanceOf(GitHubError);
+    expect((err as GitHubError).rateLimited).toBe(true);
+  });
+
+  it('stops a loop for a minute rather than letting it empty the allowance', async () => {
+    const { sent, fetcher } = counting();
+    const d = new Directory('club/bridge', 'tok', fetcher);
+    let caught: unknown = null;
+    for (let i = 0; i < BURST_LIMIT * 3 && !caught; i++) {
+      await (d as unknown as { req(u: string): Promise<unknown> }).req('https://api.github.com/repos/club/bridge/issues/1').catch((e: unknown) => { caught = e; });
+    }
+    expect(sent.n).toBe(BURST_LIMIT);
+    expect(caught).toBeInstanceOf(GitHubError);
+    expect((caught as GitHubError).rateLimited).toBe(true);
+    expect(Math.round(((caught as GitHubError).resetAt!.getTime() - Date.now()) / 1000)).toBe(BRAKE_MS / 1000);
+    /* And it holds for the whole pause. */
+    await expect((d as unknown as { req(u: string): Promise<unknown> }).req('https://api.github.com/x')).rejects.toThrow(/paused/i);
+    expect(sent.n).toBe(BURST_LIMIT);
+  });
+
+  it('lets ordinary use through untouched', async () => {
+    const { sent, fetcher } = counting();
+    const d = new Directory('club/bridge', 'tok', fetcher);
+    for (let i = 0; i < BURST_LIMIT - 1; i++) await (d as unknown as { req(u: string): Promise<unknown> }).req('https://api.github.com/x');
+    expect(sent.n).toBe(BURST_LIMIT - 1);
   });
 });
 
