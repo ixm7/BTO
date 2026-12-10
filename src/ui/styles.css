@@ -898,3 +898,47 @@ button.done:disabled { opacity: 1; cursor: default; }
   background: #f3cf63; color: #1d2a24; border-radius: 6px;
   font-size: 1.3rem; font-weight: 700; letter-spacing: .01em;
 }
+
+/* ---------------------------------------------------------------- starting
+   Between entries closing and the first card: the steps actually under way,
+   ticked off as they go, with something always moving so the page is never
+   mistaken for one that has stopped. */
+.badge.starting { animation: badge-pulse 1.4s ease-in-out infinite; }
+@keyframes badge-pulse { 50% { background: #c5dbf3; border-color: #6f9bcc; } }
+.start-steps {
+  flex: 1 1 100%; margin-top: 10px; padding: 10px 14px;
+  background: #f2f6fb; border: 1px solid #c4d6ea; border-radius: var(--radius);
+}
+.start-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--nav-dark); }
+.start-steps .spinner {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid #c4d6ea; border-top-color: var(--nav);
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.start-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.start-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.start-steps li .mark {
+  flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #c4d6ea;
+  display: inline-grid; place-items: center; font-size: 10px; line-height: 1;
+}
+.start-steps li.done { color: var(--ink); }
+.start-steps li.done .mark { background: var(--accent); border-color: var(--accent); color: #fff; }
+.start-steps li.done .mark::before { content: '\2713'; }
+.start-steps li.active { color: var(--ink); font-weight: 600; }
+.start-steps li.active .mark { border-color: var(--nav); animation: blink 1s ease-in-out infinite; }
+.start-steps li.active span:last-child::after { content: ''; animation: dots 1.2s steps(4, end) infinite; }
+@keyframes blink { 50% { background: var(--nav); } }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+.start-steps .bar { margin-top: 8px; height: 5px; border-radius: 3px; background: #dbe6f2; overflow: hidden; }
+.start-steps .bar .fill {
+  display: block; height: 100%; width: 0; border-radius: 3px; transition: width .5s linear;
+  background: linear-gradient(90deg, var(--nav), #4f8fb8, var(--nav)); background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .badge.starting, .start-steps .spinner, .start-steps li.active .mark,
+  .start-steps .bar .fill, .start-steps li.active span:last-child::after { animation: none; }
+  .start-steps li.active .mark { background: var(--nav); }
+}
