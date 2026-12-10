@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, SHORTEST_GATHER_FROM, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
+import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, SHORTEST_GATHER_FROM, NO_EXTENSIONS_FROM, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
 
+/* Due before the extra minutes went, so the extension rule these tests set out
+   is the one it is judged by; see the block on starting on time below. */
 const meta: TournamentMeta = makeMeta({
-  name: 'Auto', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC',
+  name: 'Auto', director: 'Ido', start: '2026-12-10T00:00', timeZone: 'UTC',
   capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'World Class'],
 } as never);
 const T0 = Date.parse(meta.startUtc);
@@ -390,5 +392,45 @@ describe('the numbers on finished tournaments', () => {
     const reads = asked.filter((u) => /\/comments/.test(u));
     expect(reads.length).toBeLessThanOrEqual(READ_PAST);
     expect(reads.length).toBeGreaterThan(0);
+  });
+});
+
+describe('starting on time, without extra minutes', () => {
+  /* Due after the extensions went. */
+  const now = makeMeta({
+    name: 'On time', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC',
+    capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'World Class'],
+  } as never);
+  const N = Date.parse(now.startUtc);
+
+  it('is the rule for tournaments due from the cut on', () => {
+    expect(rulesAt(NO_EXTENSIONS_FROM - 1).extend).toBe(true);
+    expect(rulesAt(NO_EXTENSIONS_FROM).extend).toBe(false);
+  });
+
+  it('two tables of people, even or not: starts at the start time', () => {
+    for (const n of [9, 10, 11]) {
+      const cs = players(n, N - M);
+      expect(planStart(now, cs, N + 1).kind).toBe('wait');            // settling, not extending
+      expect(planStart(now, cs, later(N))).toEqual({ kind: 'start', at: N });
+    }
+  });
+
+  it('a newcomer in the first minute does not hold it open', () => {
+    const cs = [...players(10, N - M), reg('late', N + 20 * S)];
+    expect(planStart(now, cs, later(N))).toEqual({ kind: 'start', at: N });
+  });
+
+  it('fewer: waits the minute, ending early if the tables come out even, then plays with robots', () => {
+    expect(planStart(now, players(5, N - M), N + 30 * S)).toEqual({ kind: 'wait', until: N + M, extensions: 0 });
+    expect(planStart(now, players(5, N - M), later(N + M))).toEqual({ kind: 'start', at: N + M });
+    /* Reaching nine in the minute is not a reason to wait any longer. */
+    const nine = [...players(7, N - M), reg('x', N + 20 * S), reg('y', N + 20 * S)];
+    expect(planStart(now, nine, later(N + M))).toEqual({ kind: 'start', at: N + M });
+    /* Reaching eight starts it there and then. */
+    const eight = [...players(7, N - M), reg('x', N + 20 * S)];
+    expect(planStart(now, eight, later(N + 20 * S))).toEqual({ kind: 'start', at: N + 20 * S });
+    /* And nobody at all is still nothing to play. */
+    expect(planStart(now, [], later(N + M))).toEqual({ kind: 'cancel', at: N + M });
   });
 });

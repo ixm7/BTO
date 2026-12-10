@@ -935,13 +935,21 @@ export const SHORTER_GATHER_FROM = Date.parse('2026-11-15T20:15:00Z');
 export const SHORTEST_GATHER_FROM = Date.parse('2026-12-09T22:15:00Z');
 
 /**
+ * When the extra minutes went: from here a tournament starts on time, or at
+ * the end of its one-minute wait for a full two tables, and does not hold
+ * entries open longer for newcomers. Robots fill whatever seats are left.
+ */
+export const NO_EXTENSIONS_FROM = Date.parse('2026-12-10T11:45:00Z');
+
+/**
  * The rules a tournament is judged by: those in force when it was due to
  * start. Nothing about a start is written down — every browser works it out
  * from the comments, every time it looks — so a rule changed today would
  * otherwise rewrite what happened yesterday.
  */
-export function rulesAt(startUtc: number): { fewest: number; extensions: number; wait: number } {
+export function rulesAt(startUtc: number): { fewest: number; extensions: number; wait: number; extend: boolean } {
   return {
+    extend: startUtc < NO_EXTENSIONS_FROM,
     fewest: startUtc >= ROBOT_FILL_FROM ? 1 : MIN_PLAYERS,
     extensions: startUtc >= SHORTER_WAIT_FROM ? MAX_EXTENSIONS : MAX_EXTENSIONS_WAS,
     wait: startUtc >= SHORTEST_GATHER_FROM ? MIN_WAIT_MS
@@ -975,6 +983,9 @@ export type StartPlan =
  *     registered fill whole tables of four, the waiting ends at once — there
  *     is nobody left to wait for.
  *
+ * Tournaments due from NO_EXTENSIONS_FROM skip 3: with two tables of people
+ * at the start time they start then, and the wait in 2 is the only one.
+ *
  * Times are GitHub's own comment times, not anybody's clock, so all agree.
  */
 export function planStart(meta: TournamentMeta, comments: readonly RawComment[], now: number): StartPlan {
@@ -996,10 +1007,22 @@ export function planStart(meta: TournamentMeta, comments: readonly RawComment[],
    * and have robots make up the numbers.
    */
   const ready = (n: number): boolean => n >= cap || (n >= MIN_PLAYERS && n % 4 === 0);
-  const { fewest, extensions, wait } = rulesAt(T0);
+  const { fewest, extensions, wait, extend } = rulesAt(T0);
 
   if (now < T0) return { kind: 'wait', until: T0, extensions: 0 };
   if (ready(count(T0))) return settled({ kind: 'start', at: T0 });
+
+  if (!extend) {
+    /* Two tables of people at the start time: it starts then, robots making
+       up any table short. Fewer: entries stay open for the one-minute wait,
+       ending early if the tables come out even, then it starts with whoever
+       is there. Nobody is waited for beyond that. */
+    const close = count(T0) >= MIN_PLAYERS ? T0 : T0 + wait;
+    const done = firstIn(T0, close, ready);
+    if (done !== null) return settled({ kind: 'start', at: done });
+    if (now < close) return { kind: 'wait', until: close, extensions: 0 };
+    return settled(count(close) >= fewest ? { kind: 'start', at: close } : { kind: 'cancel', at: close });
+  }
 
   let from = T0;
   if (count(T0) < MIN_PLAYERS) {
