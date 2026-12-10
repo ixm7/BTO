@@ -761,7 +761,23 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 /** The countdown as an element, for wherever a tournament is named. */
 const untilTag = (startUtc: string): HTMLElement | null => {
   const t = countdown(startUtc);
-  return t ? h('span.until', { 'data-tip': 'Hours and minutes until this tournament starts', 'aria-label': `starts in ${t}` }, t) : null;
+  if (!t) return null;
+  const el = h('span.until', { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
+  /*
+   * It keeps its own time, so the last minute can count in seconds. Only its
+   * own text changes: nothing is asked of the tournament list and the page is
+   * not redrawn, so it costs no requests and loses no clicks.
+   */
+  let shown = false, waited = 0;
+  const tick = setInterval(() => {
+    /* Gone from the page, or built for a redraw that never showed it. */
+    if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
+    shown = true;
+    const now = countdown(startUtc);
+    if (now === null) { clearInterval(tick); el.hidden = true; return; }
+    if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
+  }, 1000);
+  return el;
 };
 
 function when(l: Listing): HTMLElement {

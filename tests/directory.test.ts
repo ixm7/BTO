@@ -774,7 +774,10 @@ describe('the countdown to a start', () => {
     expect(countdown(at(2 * 3600_000 + 15 * 60_000), now)).toBe('[02:15]');
     expect(countdown(at(45 * 60_000), now)).toBe('[00:45]');
     expect(countdown(at(90_000), now)).toBe('[00:01]');
-    expect(countdown(at(30_000), now)).toBe('[00:00]');          // under way in seconds
+    expect(countdown(at(60_000), now)).toBe('[00:01]');
+    expect(countdown(at(59_999), now)).toBe('[60s]');            // the last minute, in seconds
+    expect(countdown(at(30_000), now)).toBe('[30s]');
+    expect(countdown(at(400), now)).toBe('[1s]');
     expect(countdown(at(23 * 3600_000 + 59 * 60_000), now)).toBe('[23:59]');
   });
 
