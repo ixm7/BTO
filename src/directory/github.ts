@@ -944,6 +944,14 @@ export const SHORTEST_GATHER_FROM = Date.parse('2026-12-09T22:15:00Z');
 export const NO_EXTENSIONS_FROM = Date.parse('2026-12-10T11:45:00Z');
 
 /**
+ * When the last minute went too: from here entries close at the start time
+ * whatever the field, and robots fill every seat nobody took. The one-minute
+ * wait for a second table of people kept a lone player waiting, with a voice
+ * counting it down, for players who in practice did not come.
+ */
+export const NO_WAIT_FROM = Date.parse('2026-12-11T21:45:00Z');
+
+/**
  * The rules a tournament is judged by: those in force when it was due to
  * start. Nothing about a start is written down — every browser works it out
  * from the comments, every time it looks — so a rule changed today would
@@ -954,7 +962,8 @@ export function rulesAt(startUtc: number): { fewest: number; extensions: number;
     extend: startUtc < NO_EXTENSIONS_FROM,
     fewest: startUtc >= ROBOT_FILL_FROM ? 1 : MIN_PLAYERS,
     extensions: startUtc >= SHORTER_WAIT_FROM ? MAX_EXTENSIONS : MAX_EXTENSIONS_WAS,
-    wait: startUtc >= SHORTEST_GATHER_FROM ? MIN_WAIT_MS
+    wait: startUtc >= NO_WAIT_FROM ? 0
+      : startUtc >= SHORTEST_GATHER_FROM ? MIN_WAIT_MS
       : startUtc >= SHORTER_GATHER_FROM ? MIN_WAIT_TWO : MIN_WAIT_WAS,
   };
 }
@@ -1018,7 +1027,8 @@ export function planStart(meta: TournamentMeta, comments: readonly RawComment[],
     /* Two tables of people at the start time: it starts then, robots making
        up any table short. Fewer: entries stay open for the one-minute wait,
        ending early if the tables come out even, then it starts with whoever
-       is there. Nobody is waited for beyond that. */
+       is there. Nobody is waited for beyond that. From NO_WAIT_FROM there is
+       no wait at all: the close is the start time for every field. */
     const close = count(T0) >= MIN_PLAYERS ? T0 : T0 + wait;
     const done = firstIn(T0, close, ready);
     if (done !== null) return settled({ kind: 'start', at: done });

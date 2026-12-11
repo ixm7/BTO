@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, SHORTEST_GATHER_FROM, NO_EXTENSIONS_FROM, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
+import { EXTEND_MS, READ_AHEAD_MS, rulesAt, MAX_EXTENSIONS, MIN_PLAYERS, MIN_WAIT_MS, ROBOT_FILL_FROM, SETTLE_MS, SHORTEST_GATHER_FROM, NO_EXTENSIONS_FROM, NO_WAIT_FROM, Directory, makeMeta, issueBody, pinnedRoster, planStart, type RawComment, type TournamentMeta } from '../src/directory/github';
 
 /* Due before the extra minutes went, so the extension rule these tests set out
    is the one it is judged by; see the block on starting on time below. */
@@ -396,9 +396,9 @@ describe('the numbers on finished tournaments', () => {
 });
 
 describe('starting on time, without extra minutes', () => {
-  /* Due after the extensions went. */
+  /* Due after the extensions went, and before the last minute did. */
   const now = makeMeta({
-    name: 'On time', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC',
+    name: 'On time', director: 'Ido', start: '2026-12-11T19:00', timeZone: 'UTC',
     capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'World Class'],
   } as never);
   const N = Date.parse(now.startUtc);
@@ -432,5 +432,39 @@ describe('starting on time, without extra minutes', () => {
     expect(planStart(now, eight, later(N + 20 * S))).toEqual({ kind: 'start', at: N + 20 * S });
     /* And nobody at all is still nothing to play. */
     expect(planStart(now, [], later(N + M))).toEqual({ kind: 'cancel', at: N + M });
+  });
+});
+
+describe('starting at the start time, whatever the field', () => {
+  /* Due after the last minute went. */
+  const now = makeMeta({
+    name: 'No wait', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC',
+    capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'World Class'],
+  } as never);
+  const N = Date.parse(now.startUtc);
+
+  it('is the rule for tournaments due from the cut on, and earlier ones keep their minute', () => {
+    expect(rulesAt(NO_WAIT_FROM - 1).wait).toBe(MIN_WAIT_MS);
+    expect(rulesAt(NO_WAIT_FROM).wait).toBe(0);
+  });
+
+  it('one player, or a few: entries close at the start time and robots fill the rest', () => {
+    for (const n of [1, 3, 5, 7]) {
+      const cs = players(n, N - M);
+      /* Before then nothing is decided; just after, it is only settling. */
+      expect(planStart(now, cs, N - 1)).toEqual({ kind: 'wait', until: N, extensions: 0 });
+      expect(planStart(now, cs, N + 1)).toEqual({ kind: 'wait', until: N, extensions: 0 });
+      expect(planStart(now, cs, later(N))).toEqual({ kind: 'start', at: N });
+    }
+  });
+
+  it('somebody arriving after the start time is not in it', () => {
+    const cs = [...players(1, N - M), reg('late', N + 10 * S)];
+    expect(planStart(now, cs, later(N + M))).toEqual({ kind: 'start', at: N });
+    expect(pinnedRoster({ meta: now, comments: cs } as never).length).toBeLessThanOrEqual(1);
+  });
+
+  it('nobody at all is still nothing to play', () => {
+    expect(planStart(now, [], later(N))).toEqual({ kind: 'cancel', at: N });
   });
 });

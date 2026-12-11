@@ -201,7 +201,15 @@ function makeCtx(a: AuctionState, me: Seat, know: Record<Seat, Shape>, told: Tol
 
 /* ================================================================ OPENING */
 
-/** Which suit to open at the one level. */
+/**
+ * Which suit to open at the one level.
+ *
+ * Without a five-card major, 1♦ promises four or more diamonds, so the one
+ * hand with only three diamonds and no longer clubs — four spades, four
+ * hearts, three diamonds, two clubs — opens 1♣, which can therefore be as
+ * short as two cards and is alerted as such. That is the usual modern way;
+ * it used to open 1♦ on the three.
+ */
 function openingSuit(v: View): Suit {
   const { S, H, D, C } = v.len;
   if (S >= 5 || H >= 5) {
@@ -209,7 +217,7 @@ function openingSuit(v: View): Suit {
     const minor: Suit = D >= C ? 'D' : 'C';
     return v.len[minor] > v.len[major] ? minor : major;
   }
-  if (D > C) return 'D';
+  if (D > C) return D >= 4 ? 'D' : 'C';
   if (C > D) return 'C';
   return D >= 4 ? 'D' : 'C';
 }
@@ -222,9 +230,11 @@ function opening(c: Ctx): Rule[] {
     { call: B(1, 'N'), says: '15–17 points, balanced', hcp: R(15, 17), when: (v) => v.balanced },
   ];
   for (const s of ['S', 'H', 'D', 'C'] as Suit[]) {
-    const min = isMajor(s) ? 5 : 3;
+    const min = isMajor(s) ? 5 : s === 'D' ? 4 : 2;
+    const says = s === 'C' ? 'Can be short: two or more clubs, 12–21 points'
+      : `${isMajor(s) ? 'Five or more' : 'Four or more'} ${NAME[s]}, 12–21 points`;
     out.push({
-      call: B(1, s), says: `${isMajor(s) ? 'Five or more' : 'Three or more'} ${NAME[s]}, 12–21 points`,
+      call: B(1, s), says, ...(s === 'C' ? { alert: true } : {}),
       hcp: R(10, 21), read: R(12, 21), len: { [s]: [min, 13] },
       when: (v) => openingSuit(v) === s && (v.hcp >= 12 || (v.hcp >= 10 && v.hcp + twoLongest(v) >= 20))
         && (!fourth || v.hcp >= 12 || v.hcp + v.len.S >= 15),

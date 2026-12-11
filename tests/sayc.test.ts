@@ -37,6 +37,10 @@ describe('SAYC: opening', () => {
     ['AK52.Q4.K62.J932', '1C', 'no five-card major: longer minor'],
     ['AK52.QJ4.K62.J93', '1C', '3-3 in the minors'],
     ['AK5.Q94.K862.J93', '1D', 'four diamonds'],
+    ['AK52.QJ54.K62.93', '1C', '4-4-3-2 with three diamonds: 1♦ promises four, so 1♣ on two'],
+    ['AK52.QJ54.K6.932', '1C', '4-4-2-3: clubs, as always'],
+    ['AK52.QJ5.K652.93', '1D', 'four diamonds and two clubs'],
+    ['AK52.QJ54.K652.9', '1D', '4-4-4-1: diamonds'],
     ['AKQJ5.AK4.AQ2.93', '2C', '23 points'],
     ['AK5.KQ4.AJ62.KJ3', '2N', '21, balanced'],
     ['KQJ952.84.762.93', '2S', 'weak two'],
@@ -45,6 +49,15 @@ describe('SAYC: opening', () => {
     ['A52.Q84.K762.Q32', 'Pass', 'eleven, flat'],
   ])('%s opens %s (%s)', (cards, call) => {
     expect(bid(cards, '')).toBe(call);
+  });
+  it('alerts 1♣ as possibly short, and 1♦ promises four', () => {
+    const open = (cards: string) => chooseSayc(hand(cards), newAuction('N'), 'N');
+    expect(open('AK52.QJ54.K62.93')).toMatchObject({ alert: true, says: expect.stringMatching(/^Can be short/) });
+    expect(open('AK52.QJ4.K62.J93')).toMatchObject({ alert: true, says: expect.stringMatching(/^Can be short/) });
+    expect(open('AK5.Q94.K862.J93')).toMatchObject({ alert: false, says: expect.stringMatching(/^Four or more diamonds/) });
+    /* And the others at the table read it that way. */
+    expect(readAuction(auction('1C')).know.N.len.C[0]).toBe(2);
+    expect(readAuction(auction('1D')).know.N.len.D[0]).toBe(4);
   });
 });
 
