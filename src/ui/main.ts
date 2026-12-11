@@ -1751,36 +1751,122 @@ function robotConventions(sys: 'sayc' | '2/1'): string {
     + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.';
 }
 
-/** How the robots bid, for players who want to know what to expect from them. */
+/** How the robots bid: the system in full, convention by convention. */
 function openRobotBidding(): void {
+  const item = (name: string, ...what: (string | Node)[]): HTMLElement => h('li', h('b', name), ' — ', ...what);
   dialog('How Robots Bid', () => h('div.about',
-    h('p', 'Robots bid the system the tournament\u2019s director chose for them, shown on the tournament page: ',
-      h('b', 'SAYC'), ' (Standard American Yellow Card) or ', h('b', '2/1'), ' (two-over-one game forcing).'),
-    h('h3', 'What They Play'),
+    h('div.callout', { style: 'border-left:4px solid var(--accent);background:rgba(31,92,69,.07);padding:8px 12px;margin:0 0 14px;border-radius:4px' },
+      h('b', 'Robots explain every bid they make. '),
+      'Each bid and double a robot makes carries its meaning in plain words, artificial or not — point at the call in '
+      + 'the auction (or tap it) to read it, for example “Control bid: the ace or a void in clubs”. Your own calls '
+      + 'show the alert text you type.'),
+    h('p', 'Robots bid the system the tournament’s director chose for them, shown on the tournament page: ',
+      h('b', 'SAYC'), ' (Standard American Yellow Card) or ', h('b', '2/1'), ' (two-over-one game forcing). '
+      + 'Everything below applies to both, except where 2/1 is named. Robots read every call at the table, yours included, '
+      + 'by the same rules, so a robot partner answers your conventions; a call outside the system is read as natural.'),
+
+    h('h3', 'Openings'),
     h('ul',
-      h('li', h('b', 'SAYC: '), robotConventions('sayc')),
-      h('li', h('b', '2/1: '), 'the same, with two changes: a new suit at the two level over an opening forces to game, '
-        + 'and 1NT over a major is forcing.')),
-    h('h3', 'How They Decide'),
+      item('1♠ / 1♥', 'five or more cards, 12–21 points (a little lighter with two long suits).'),
+      item('1♦', 'four or more diamonds, 12–21.'),
+      item('1♣', 'can be short: two or more clubs. Without a five-card major the longer minor is opened; with 3-3 in '
+        + 'the minors, and with four spades, four hearts, three diamonds and two clubs, it is 1♣. Alerted.'),
+      item('1NT', '15–17, balanced.'),
+      item('2NT', '20–21, balanced.'),
+      item('Strong 2♣', '22 or more, artificial and forcing. 2♦ is the waiting answer; opener’s 2NT rebid '
+        + 'shows 22–24 balanced and is answered like a no-trump opening (Stayman, transfers).'),
+      item('Weak twos', '2♦, 2♥, 2♠: six cards, 5–10 points, two of the top three honours or three of '
+        + 'the top five, no four-card major on the side.'),
+      item('Pre-empts', 'three level: seven cards, 5–10; four of a major: eight cards. Not made in fourth seat.')),
+
+    h('h3', 'After a No-Trump Opening (1NT and 2NT)'),
     h('ul',
-      h('li', 'For every situation the system lists the calls that fit it, in order of preference, each with what it shows: '
-        + 'a range of points and of lengths in each suit. A robot makes the first call its hand fits.'),
-      h('li', 'Points are high-card points, plus a point for each card over four in a suit. Once a fit is found, '
-        + 'shortness counts as well.'),
-      h('li', 'Later in the auction a robot works from what the partnership has shown: an eight-card fit to play in, '
-        + 'about 25 points for game and 33 for slam.'),
-      h('li', 'Once a suit is agreed, a new suit is never passed: below three of the agreed major it is a game try, '
-        + 'above it a control bid showing the ace or a void.')),
-    h('h3', 'Reading Your Bids'),
+      item('Stayman', '2♣ (3♣ over 2NT) asks for a four-card major; 8 or more points over 1NT. '
+        + 'Opener answers hearts first, 2♦ with neither.'),
+      item('Jacoby transfers', '2♦ for hearts, 2♥ for spades, five or more cards; opener completes the transfer.'),
+      item('Quantitative 4NT', 'invites 6NT; opener accepts with a maximum.'),
+      item('After their overcall', 'transfers still apply, and a double of the suit that took the transfer or Stayman away '
+        + 'makes it instead (“stolen bid”); otherwise natural, to play.')),
+
+    h('h3', 'Responding to One of a Suit'),
     h('ul',
-      h('li', 'Robots read every call at the table, yours included, by the same rules, so a robot partner knows what you '
-        + 'have shown and answers your conventions.'),
-      h('li', 'Every artificial call a robot makes is alerted with its meaning. Point at any call in the auction to see what it showed.'),
-      h('li', 'A call outside the system is read as natural.')),
-    h('h3', 'What They Don\u2019t Do'),
+      item('Single raise', '2 of a major: three or more cards, 6–10 (counting shortness).'),
+      item('Jacoby 2NT', 'over a major: four or more cards, game values (13+), forcing. Opener: 3 of the major with 18+, '
+        + '3NT with 15–17, 4 of the major with a minimum.'),
+      item('Splinters', 'over a major, a double jump in a new suit (1♥–3♠, 4♣, 4♦; '
+        + '1♠–4♣, 4♦, 4♥): four or more trumps, 12–16 points, a singleton or void in the suit '
+        + 'named. Opener discounts kings, queens and jacks opposite the shortness, then signs off in game, makes a control '
+        + 'bid, or asks for aces.'),
+      item('Weak jump raise', 'four or more cards, fewer than 6 points.'),
+      item('Pre-emptive 4 of a major', 'five or more cards, a weak hand with shortness.'),
+      item('No limit raise in SAYC', 'an invitational hand with support bids a new suit first and raises next time.'),
+      item('New suits', 'one level: four or more cards, 6+, forcing. Two level: 10+ in SAYC, forcing one round.'),
+      item('2/1 game force', '(2/1 only) a new suit at the two level over 1♥/1♠ forces to game (12–13+); '
+        + '1NT over a major is forcing for one round, 6–12.'),
+      item('1NT / 2NT / 3NT', '6–10 with nothing else to bid; 2NT over a minor 13–15 forcing to game; '
+        + '3NT 16–18 balanced.')),
+
+    h('h3', 'Opener’s Rebid'),
     h('ul',
-      h('li', 'They never psych, and they don\u2019t show second-round controls (kings or singletons) in control bidding.'),
-      h('li', 'Competitive judgment is simple: they compete to the level their fit allows, and double when their side holds the balance of the points.')),
+      item('Reverses', 'opener only: a new suit at the two level ranking above the first (1♦–1♠–2♥): '
+        + '17 or more, the first suit longer, forcing. Responder’s 2NT is the weak relay (Ingberman): up to 6 points, '
+        + 'asks opener to bid 3♣, after which responder passes or picks the part-score. Every other answer is natural '
+        + 'and forces to game. Opener with 19 or more bids 3NT over the relay instead.'),
+      item('Jump shift', 'a jump in a new suit: 19 or more, forcing (to game in 2/1).'),
+      item('Raises of responder’s major', 'single raise a minimum with four (or three) cards, jump raise 16–18, '
+        + 'game 19+.'),
+      item('Help-suit game tries', 'after 1♥–2♥ or 1♠–2♠, opener with 16–18 bids a new suit '
+        + 'below three of the major, in a weak suit of three or more cards. Responder bids game with help there (at most one '
+        + 'loser in its first three cards) or a maximum, and otherwise signs off at the three level. Never passed.')),
+
+    h('h3', 'Later in the Auction'),
+    h('ul',
+      item('Fourth suit forcing', 'when opener has bid two suits and responder one, responder’s bid of the fourth suit '
+        + 'asks opener to say more. It says nothing about that suit, is forcing for one round only, and robots make it with '
+        + '13 or more. Opener shows, in order: three-card support for responder’s suit, a stopper (no-trump), a sixth '
+        + 'card in the first suit, a fifth in the second.'),
+      item('Once a suit is agreed', 'a new suit (one our side has not yet bid) is never passed and never a place to play: '
+        + 'below three of an agreed major (three no-trump for a minor) it is a game try; above it, a control bid. A suit '
+        + 'already bid keeps its natural meaning.'),
+      item('Placing the contract', 'robots add up what the partnership has shown: an eight-card fit to play in, majors first, '
+        + 'about 25 points for game, 33 for slam. Points are high-card points plus one for each card over four in a suit; '
+        + 'once a fit is found, shortness counts too.')),
+
+    h('h3', 'Slam'),
+    h('ul',
+      item('Control (cue) bids', 'show first-round control only: the ace or a void, cheapest first. A robot with slam '
+        + 'values starts them once a major is agreed; partner shows its own cheapest ace or void below five of the major, '
+        + 'signs off in the major, or uses Blackwood. Forcing for one round. Kings and singletons are not shown.'),
+      item('Blackwood', '4NT asks for aces: 5♣ none or four, 5♦ one, 5♥ two, 5♠ three. Robots ask with '
+        + 'about 33 points between the hands and a fit, bid six with three aces between the hands, and stop at five when '
+        + 'two are missing. 4NT directly over partner’s '
+        + 'no-trump is quantitative instead.')),
+
+    h('h3', 'When They Open'),
+    h('ul',
+      item('Overcalls', 'one level: five or more cards, 8–16; two level: six cards or a good five, 11–16; '
+        + 'three level: a good six-card suit and opening values. Weak jump overcalls: six cards (seven at the three level).'),
+      item('1NT overcall', '15–18, balanced, their suit stopped.'),
+      item('Take-out double', 'support for the unbid suits with opening values, or any strong hand (17+). The doubler’s '
+        + 'partner must bid; a cue bid of their suit is strong and asks the doubler to choose.'),
+      item('Michaels', 'a cue bid of their minor: five hearts and five spades.'),
+      item('Unusual 2NT', 'five or more cards in each of the two lowest unbid suits.'),
+      item('Over their 1NT', 'double is for penalty, 16 or more; a two-level suit is natural, six cards or a good five.'),
+      item('Penalty doubles later', 'at the three level and above, when our side holds the balance of the points.')),
+
+    h('h3', 'When They Interfere'),
+    h('ul',
+      item('Negative double', 'through 2♠: four cards in the unbid major or majors, 6+ at the one level, 8+ higher.'),
+      item('Cue raise', 'a bid of their suit: limit values or better with support for partner, forcing.'),
+      item('Western cue', 'asks for a stopper in their suit for 3NT, with game values.'),
+      item('Redouble', 'after their take-out double: 10 or more, usually without a fit.')),
+
+    h('h3', 'What They Don’t Do'),
+    h('ul',
+      h('li', 'No psychs, no second-round controls in cue bidding, no responder’s reverses, no Drury, no inverted minors, '
+        + 'no new minor forcing.'),
+      h('li', 'Competitive judgment is simple: they compete as high as their fit allows and double when their side holds '
+        + 'the balance of the points.')),
   ), undefined, 'Close');
 }
 
@@ -1800,8 +1886,7 @@ function openRobotPlay(): void {
         + 'if everyone then played perfectly with all the cards in view.'),
       h('li', 'It plays the card that does best on average across the layouts, leaning towards the cards that make or '
         + 'defeat the contract. Between cards that do equally well, common sense breaks the tie.'),
-      h('li', 'This is the method made standard by GIB, the robots on Bridge Base Online. Tables with only robots '
-        + 'play faster, with fewer layouts.')),
+      h('li', 'This is the method made standard by GIB, the robots on Bridge Base Online.')),
     h('h3', 'What That Means at the Table'),
     h('ul',
       h('li', 'It is not double dummy: the robot can guess wrong, just as a person can, when the layouts it deals mislead it.'),
@@ -1820,10 +1905,13 @@ function openPlayerInfo(
     dialog(playerTitle(p), () => h('div.about',
       h('ul',
         h('li', h('b', robots === '2/1' ? '2/1:' : 'SAYC:'), ' ', robotConventions(robots ?? 'sayc')),
-        h('li', 'Explains own bids via alert.'),
+        h('li', h('b', 'Explains every bid it makes'), ' via alert: point at a robot’s call in the auction to read it.'),
         h('li', 'For each card play, the robot solves multiple random hands that match the visible information. '
           + 'It plays the card that does best on average. The random hands respect the cards played, who has shown out of a suit, '
-          + 'and what each player\u2019s bidding showed. The robot only uses what a player in its seat could see (Fair Play).')),
+          + 'and what each player\u2019s bidding showed. The robot only uses what a player in its seat could see (Fair Play).'),
+        h('li', 'Full details: ',
+          h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotBidding(); } }, 'How Robots Bid'), ' · ',
+          h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'How Robots Play'))),
       ), undefined, 'Close');
     return;
   }
