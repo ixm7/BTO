@@ -8,7 +8,7 @@
  * shown out of which suit; from the auction it knows roughly what each hidden
  * hand must look like. Every picture it deals respects all of that.
  */
-import { SEATS, SUITS, cardRank, cardSuit, hcp, legalPlays, nextSeat, sideOf, type Card, type Seat, type Suit } from './cards';
+import { SEATS, SUITS, cardRank, cardSuit, hcp, legalPlays, nextSeat, partnerOf, sideOf, type Card, type Seat, type Suit } from './cards';
 import { controllerOf, isDummyVisible, trickWinner, type PlayState, type TrickCard } from './play';
 import { chooseCard as simpleCard } from './bot';
 import type { Solve } from './dds';
@@ -109,6 +109,88 @@ function dealHidden(
   return fallback;
 }
 
+/**
+ * Standard carding, for a defender choosing between cards that do equally
+ * well. The layouts cannot tell such cards apart, so whichever is played
+ * costs nothing — and the choice can tell partner something:
+ *
+ *  - Leading an unbid suit: a small card from a suit with an honour (ace,
+ *    king, queen or jack) asks for it back; the highest spot card from a suit
+ *    without one is "top of nothing".
+ *  - Following to partner's lead: attitude. High encourages (an honour left
+ *    in the suit, or a doubleton to ruff in a trump contract); low discourages.
+ *  - Following to declarer's lead: count, the first time in the suit. High
+ *    then low shows an even number of cards; low shows an odd number.
+ *  - The first discard: attitude. A high spot card in a suit with the ace or
+ *    king-queen asks for it; otherwise the lowest card of a suit not wanted.
+ *
+ * Trumps are not signalled with, and declarer does not signal. Returns null
+ * where there is no signal to give, leaving the usual choice.
+ */
+export function carding(play: PlayState, seat: Seat, close: readonly Card[], know?: Record<Seat, Shape>): Card | null {
+  const declarer = play.contract.declarer;
+  if (sideOf(seat) === sideOf(declarer) || close.length < 2) return null;
+  const trump = play.contract.strain === 'N' ? null : play.contract.strain as Suit;
+  const hand = play.hands[seat];
+  const partner = partnerOf(seat);
+  const inSuit = (s: Suit): Card[] => hand.filter((c) => cardSuit(c) === s);
+  const has = (s: Suit, ...ranks: number[]): boolean => inSuit(s).some((c) => ranks.includes(cardRank(c)));
+  const low = (cs: readonly Card[]): Card => [...cs].sort((a, b) => cardRank(a) - cardRank(b))[0] as Card;
+  const high = (cs: readonly Card[]): Card => [...cs].sort((a, b) => cardRank(b) - cardRank(a))[0] as Card;
+  const spots = (cs: readonly Card[]): Card[] => cs.filter((c) => cardRank(c) <= 10);
+  const history = playHistory(play);
+
+  /* Leading. */
+  if (play.trick.length === 0) {
+    /* The suit is the layouts' choice; only the card within it is ours. */
+    const s = cardSuit(close[0] as Card);
+    const same = close.filter((c) => cardSuit(c) === s);
+    if (same.length < 2 || s === trump) return null;
+    /* Only a suit nobody has bid: in a bid suit other leads apply. */
+    if (know && SEATS.some((x) => (know[x]?.len[s][0] ?? 0) >= 4)) return null;
+    const honour = has(s, 14, 13, 12, 11);
+    if (honour) return low(same);
+    const nothing = spots(same);
+    return nothing.length ? high(nothing) : null;
+  }
+
+  const led = cardSuit((play.trick[0] as TrickCard).card);
+  const following = close.every((c) => cardSuit(c) === led);
+  if (following) {
+    if (led === trump) return null;
+    const leader = (play.trick[0] as TrickCard).seat;
+    if (leader === partner) {
+      /* Attitude, the first time partner leads the suit. */
+      const before = history.slice(0, history.length - play.trick.length);
+      if (before.some((t) => t.seat === seat && cardSuit(t.card) === led)) return low(close);
+      const ruff = trump !== null && inSuit(led).length === 2 && inSuit(trump).length > 0;
+      const encourage = has(led, 14, 13, 12) || ruff;
+      const pool = spots(close).length ? spots(close) : [...close];
+      return encourage ? high(pool) : low(pool);
+    }
+    /* Count, the first time declarer's side leads the suit. */
+    const before = history.slice(0, history.length - play.trick.length);
+    if (before.some((t) => t.seat === seat && cardSuit(t.card) === led)) return low(close);
+    const pool = spots(close).length ? spots(close) : [...close];
+    return inSuit(led).length % 2 === 0 ? high(pool) : low(pool);
+  }
+
+  /* Discarding (not ruffing). */
+  if (close.some((c) => cardSuit(c) === trump)) return null;
+  const discardedBefore = history.some((t, i) => {
+    if (t.seat !== seat) return false;
+    const lead = history[i - (i % 4)] as TrickCard;
+    return cardSuit(t.card) !== cardSuit(lead.card);
+  });
+  const wanted = (s: Suit): boolean => has(s, 14) || (has(s, 13) && has(s, 12));
+  if (!discardedBefore) {
+    const ask = spots(close).filter((c) => wanted(cardSuit(c)) && cardRank(c) >= 6);
+    if (ask.length) return high(ask);
+  }
+  const unwanted = close.filter((c) => !wanted(cardSuit(c)));
+  return low(unwanted.length ? unwanted : close);
+}
+
 /** The card to play, chosen by sampling the unseen hands. */
 export function thinkCard(play: PlayState, seat: Seat, o: ThinkOptions): Thought {
   const now = o.now ?? (() => Date.now());
@@ -185,8 +267,11 @@ export function thinkCard(play: PlayState, seat: Seat, o: ThinkOptions): Thought
   const score = (c: Card): number => (sum.get(c) as number) / samples + 0.75 * (made.get(c) as number) / samples;
   const top = Math.max(...legal.map(score));
   const close = legal.filter((c) => score(c) >= top - 0.04);
-  /* Between plays the layouts cannot separate, common sense breaks the tie:
-     the simple robot's choice if it is among them, else the cheapest card. */
+  /* Between plays the layouts cannot separate, a defender signals; otherwise
+     common sense breaks the tie: the simple robot's choice if it is among
+     them, else the cheapest card. */
+  const signal = carding(play, seat, [...close].sort((a, b) => score(b) - score(a)), o.know);
+  if (signal !== null) return done(signal, samples);
   const habit = simpleCard(play, seat);
   if (close.includes(habit)) return done(habit, samples);
   return done(close.sort((a, b) => cardRank(a) - cardRank(b))[0] as Card, samples);

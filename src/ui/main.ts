@@ -1885,14 +1885,28 @@ function openRobotPlay(): void {
       h('li', 'For each layout a double-dummy solver works out how many tricks every card it could play would take, '
         + 'if everyone then played perfectly with all the cards in view.'),
       h('li', 'It plays the card that does best on average across the layouts, leaning towards the cards that make or '
-        + 'defeat the contract. Between cards that do equally well, common sense breaks the tie.'),
+        + 'defeat the contract. Between cards that do equally well, a defending robot chooses the one that signals '
+        + '(below); otherwise common sense breaks the tie.'),
       h('li', 'This is the method made standard by GIB, the robots on Bridge Base Online.')),
     h('h3', 'What That Means at the Table'),
     h('ul',
       h('li', 'It is not double dummy: the robot can guess wrong, just as a person can, when the layouts it deals mislead it.'),
       h('li', 'Each layout assumes perfect play from then on, so a robot rarely plays for an opponent\u2019s mistake, '
         + 'and it does not set out to deceive.'),
-      h('li', 'Robots don\u2019t give or read defensive signals (attitude, count, suit preference).')),
+      h('li', 'Robots give signals but do not yet read them: a robot partner does not change its play because of the card you chose.')),
+    h('h3', 'Leads and Signals (Standard Carding)'),
+    h('p', 'Defending robots signal only with cards that do no worse than any other, so a signal never costs them a trick. '
+      + 'Declarer does not signal, and trumps are not used to signal.'),
+    h('ul',
+      h('li', h('b', 'Leads'), ' \u2014 in a suit nobody has bid, a small card from a suit with an honour (ace, king, queen or jack) '
+        + 'shows interest and asks for a return; the highest spot card from a suit without one is \u201ctop of nothing\u201d.'),
+      h('li', h('b', 'Attitude'), ' \u2014 following to partner\u2019s lead, high encourages (an honour in the suit, or a doubleton '
+        + 'to ruff in a trump contract) and low discourages.'),
+      h('li', h('b', 'Count'), ' \u2014 following to declarer\u2019s lead, the first time in a suit: high then low shows an even '
+        + 'number of cards, low an odd number.'),
+      h('li', h('b', 'Discards'), ' \u2014 the first discard is attitude: a high spot card in a suit with the ace or king-queen asks '
+        + 'for it; otherwise the lowest card of a suit not wanted.'),
+      h('li', h('b', 'Not played'), ' \u2014 suit-preference signals, and trump echoes.')),
   ), undefined, 'Close');
 }
 
@@ -1909,6 +1923,8 @@ function openPlayerInfo(
         h('li', 'For each card play, the robot solves multiple random hands that match the visible information. '
           + 'It plays the card that does best on average. The random hands respect the cards played, who has shown out of a suit, '
           + 'and what each player\u2019s bidding showed. The robot only uses what a player in its seat could see (Fair Play).'),
+        h('li', h('b', 'Standard carding'), ' on defence: low from an honour and top of nothing on lead, attitude on '
+          + 'partner\u2019s lead, count on declarer\u2019s, attitude on the first discard.'),
         h('li', 'Full details: ',
           h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotBidding(); } }, 'How Robots Bid'), ' · ',
           h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'How Robots Play'))),
