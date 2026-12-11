@@ -814,6 +814,21 @@ function shownStatus(l: Listing, now = Date.now()): { word: string; cls: string 
 }
 
 /**
+ * The note before the start ("always play"), taken away on the second the
+ * start steps begin, without waiting for the page to be redrawn.
+ */
+function gone(el: HTMLElement, l: Listing): HTMLElement {
+  if (l.status !== 'upcoming') return el;
+  let shown = false, waited = 0;
+  const tick = setInterval(() => {
+    if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
+    shown = true;
+    if (shownStatus(l).cls === 'starting') { el.hidden = true; clearInterval(tick); }
+  }, 1000);
+  return el;
+}
+
+/**
  * The status badge, keeping its own time around the start: it turns from
  * upcoming to the start steps on the second, and moves through them, without
  * the page being redrawn or anything being asked of the tournament list.
@@ -999,6 +1014,8 @@ const clock = (t: number): string => new Date(t).toLocaleTimeString([], { hour: 
 /** How the tournament gets going, said in terms of this one's numbers. */
 function startNote(l: Listing): string | null {
   const plan = l.plan;
+  /* Once the start steps are showing, "always play" is past: it is playing. */
+  if (l.status === 'upcoming' && shownStatus(l).cls === 'starting') return null;
   if (l.status === 'upcoming') {
     /* The whole of the waiting rule used to be set out here, and it ran to
        four lines above a page whose point is the list of players. What a
@@ -1385,7 +1402,7 @@ function detailView(l: Listing): HTMLElement {
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
          that button, and a line to itself was a line of the page spent. */
-      ((note) => { if (note) actions.append(h('span.startnote.muted', note)); return null; })(startNote(l)),
+      ((note) => { if (note) actions.append(gone(h('span.startnote.muted', note), l)); return null; })(startNote(l)),
       actions,
       /* Said once, in full, where it can be read and reported. */
       l.readError ? h('div.error', { style: 'margin-top:10px' },
@@ -3255,7 +3272,7 @@ function waitingRoom(info: RoomInfo): HTMLElement {
     h('div.table-scroll', h('table.list', h('tbody', entries.map((r, i) => h(`tr${r.login.toLowerCase() === myId() ? '.me' : ''}`,
       h('td.num', i + 1), h('td', r.name), h('td.muted', r.pairCode ? `pair: ${r.pairCode}` : '')))))),
     h('p', `Starting now would make ${Math.max(MIN_TABLES, tables)} tables; robots fill any empty seats.`),
-    l && startNote(l) ? h('p.muted', startNote(l)) : null,
+    l && startNote(l) ? gone(h('p.muted', startNote(l)), l) : null,
     h('p.muted', 'This page moves you to your table by itself once the tournament starts.')));
 }
 
