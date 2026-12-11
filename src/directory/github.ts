@@ -908,9 +908,11 @@ const MAX_EXTENSIONS_WAS = 5;
 /**
  * A comment can take a few seconds to show up for everyone. Nobody acts on a
  * decision until it has been this long past its moment, so every browser has
- * seen the same comments by the time it does.
+ * seen the same comments by the time it does. Fifteen seconds: a player's
+ * entry posted through the relay clears its cache as it is written, so the
+ * rest see it on their next read; half a minute made the start feel stuck.
  */
-export const SETTLE_MS = 30 * 1000;
+export const SETTLE_MS = 15 * 1000;
 
 /**
  * When robots began making up the numbers instead of a short field being

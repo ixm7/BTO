@@ -1,5 +1,5 @@
 import { BoardError, readBoards } from '../engine/boards';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, formatInZone, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -796,7 +796,7 @@ const badge = (status: string): HTMLElement => h(`span.badge.${status.replace(' 
  * way. They mark time rather than report it: the point is that something is
  * visibly happening.
  */
-const START_STEPS: [number, string][] = [[0, 'Setting Tables'], [10_000, 'Assigning Players'], [20_000, 'Dealing Boards']];
+const START_STEPS: [number, string][] = [[0, 'Setting Tables'], [7_000, 'Assigning Players'], [14_000, 'Dealing Boards']];
 
 /** What the badge says: the list's word for it, except around the start. */
 function shownStatus(l: Listing, now = Date.now()): { word: string; cls: string } {
@@ -2656,6 +2656,8 @@ let startPoll: ReturnType<typeof setInterval> | null = null;
 
 function stopStartPoll(): void {
   if (startPoll) { clearInterval(startPoll); startPoll = null; }
+  for (const t of settledLooks) clearTimeout(t);
+  settledLooks = [];
 }
 
 function leaveRoom(ending = false): void {
@@ -3107,6 +3109,7 @@ async function enterRoom(info: RoomInfo): Promise<void> {
     /* Same allowance, same restraint: this one runs while somebody sits and
        waits, which is exactly when it could run all day. */
     startPoll = setInterval(() => { void lookForStart(); }, settings.token || relayUp ? 10000 : 45000);
+    lookWhenSettled(current);
     return;
   }
 
@@ -3120,6 +3123,25 @@ async function enterRoom(info: RoomInfo): Promise<void> {
     node = attach(transport, info, isDirector, ROBOT_DELAY_MS);
     render();
   } catch (e) { fail(e); }
+}
+
+/*
+ * The start can be decided the moment the settling wait is over, and the
+ * round of looks above can be most of ten seconds from that moment. So one
+ * look is set for it, and one more a few seconds on in case a clock was a
+ * little behind. They are set once, here, as the waiting begins, and never
+ * from drawing the page: a look redraws the page, and a look set from the
+ * drawing would set the next.
+ */
+let settledLooks: ReturnType<typeof setTimeout>[] = [];
+function lookWhenSettled(l: Listing): void {
+  for (const t of settledLooks) clearTimeout(t);
+  settledLooks = [];
+  const closes = Math.max(Date.parse(l.meta.startUtc), l.plan?.kind === 'wait' ? l.plan.until : 0);
+  for (const after of [500, 4000]) {
+    const due = closes + SETTLE_MS + after - Date.now();
+    if (due > 0) settledLooks.push(setTimeout(() => { if (awaitingStart && !session) void lookForStart(); }, due));
+  }
 }
 
 /** Has the director called the start yet? */
