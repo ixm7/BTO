@@ -1751,11 +1751,14 @@ function openPlayerInfo(
     dialog(playerTitle(p), () => h('div.about',
       h('ul',
         robots === '2/1'
-          ? h('li', h('b', '2/1:'), ' two-over-one game forcing, forcing 1NT over a major, 5-card majors, 15\u201317 1NT, Stayman, Jacoby transfers, '
-            + 'strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, take-out and negative doubles, '
-            + 'Michaels over a minor, unusual 2NT and Blackwood.')
-          : h('li', h('b', 'SAYC:'), ' 5-card majors, 15\u201317 1NT, Stayman, Jacoby transfers, strong 2\u2663, weak twos and pre-empts, '
-            + 'weak jump raises, Jacoby 2NT, take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.'),
+          ? h('li', h('b', '2/1:'), ' two-over-one game forcing, forcing 1NT over a major, 5-card majors, 1\u2666 promises four, 1\u2663 can be short, '
+            + '15\u201317 1NT, Stayman, Jacoby transfers, strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, '
+            + 'help-suit game tries, control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
+            + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.')
+          : h('li', h('b', 'SAYC:'), ' 5-card majors, 1\u2666 promises four, 1\u2663 can be short, 15\u201317 1NT, Stayman, Jacoby transfers, '
+            + 'strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, help-suit game tries, '
+            + 'control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
+            + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.'),
         h('li', 'Explains own bids via alert.'),
         h('li', 'For each card play, the robot solves multiple random hands that match the visible information. '
           + 'It plays the card that does best on average. The random hands respect the cards played, who has shown out of a suit, '

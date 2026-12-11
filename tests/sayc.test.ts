@@ -516,3 +516,89 @@ describe('transfers and stolen bids after they overcall our one no-trump', () =>
     expect(read.told.at(-1)?.forcing).toBe(true);
   });
 });
+
+/* ---------------------------------------------------------- after a fit */
+
+describe('SAYC: game tries, control bids, splinters, reverses, fourth suit', () => {
+  const told = (calls: string) => readAuction(auction(calls)).told.at(-1)!;
+  const said = (calls: string) => readAuction(auction(calls)).says.at(-1)!;
+
+  it('opener makes a help-suit game try in a weak suit with an invitational hand', () => {
+    /* 16 with three small clubs: asks for help there rather than 3♠. */
+    expect(bid('AKJ52.K4.A62.932', '1S P 2S P')).toBe('3C');
+    /* 19: just bids game. 13: passes. */
+    expect(bid('AKJ52.K4.AQ2.K93', '1S P 2S P')).toBe('4S');
+    expect(bid('AKJ52.84.Q62.932', '1S P 2S P')).toBe('Pass');
+  });
+
+  it('a new suit after a raise is read as a forcing game try, and answered', () => {
+    expect(told('1S P 2S P 3C')).toEqual({ tag: 'gametry', forcing: true });
+    expect(said('1S P 2S P 3C')).toMatch(/Game try/);
+    /* Help (the ace doubleton): accepts. */
+    expect(bid('Q83.J962.8754.A2', '1S P 2S P 3C P')).toBe('4S');
+    /* No help and a minimum: signs off, but never passes. */
+    expect(bid('Q83.J962.Q754.92', '1S P 2S P 3C P')).toBe('3S');
+    /* No help but a maximum: accepts. */
+    expect(bid('Q83.KJ62.K754.92', '1S P 2S P 3C P')).toBe('4S');
+  });
+
+  it('a new suit after a minor is agreed is also forcing, not a place to play', () => {
+    expect(told('1D P 2D P 2H').forcing).toBe(true);
+    expect(bid('Q83.J96.K8754.92', '1D P 2D P 2H P')).not.toBe('Pass');
+  });
+
+  it('starts control bidding below game with slam values, cheapest ace or void first', () => {
+    /* Jacoby, opener shows 18+, responder has 14 with the ace of clubs. */
+    expect(bid('KQ83.K62.Q54.A92', '1S P 2N P 3S P')).toBe('4C');
+  });
+
+  it('a new suit above an agreed major is a control bid, read and answered as one', () => {
+    expect(told('1S P 2N P 3S P 4C')).toEqual({ tag: 'control', forcing: true });
+    expect(said('1S P 2N P 3S P 4C')).toMatch(/ace or a void in clubs/);
+    /* With the ace of diamonds and some interest: shows it. */
+    expect(bid('AQJ52.KQ4.A62.93', '1S P 2N P 3S P 4C P')).toBe('4D');
+    /* Nothing to show and no extras: signs off. */
+    expect(bid('AQJ52.KQ4.Q62.93', '1S P 2N P 3S P 4C P')).toBe('4S');
+  });
+
+  it('a new suit at the five level over game in a major is never passed', () => {
+    expect(told('1S P 2N P 4S P 5C').tag).toBe('control');
+    expect(bid('AQJ52.K84.Q62.93', '1S P 2N P 4S P 5C P')).toBe('5S');
+  });
+
+  it('splinters with four trumps, game values and a singleton', () => {
+    expect(bid('KQ83.K762.A543.2', '1S P')).toBe('4C');
+    expect(bid('A.KQ83.K7652.954', '1H P')).toBe('3S');
+    expect(told('1S P 4C')).toEqual({ tag: 'splinter', forcing: true });
+    /* Partner sees the shortness: four trumps and a singleton club. */
+    const know = readAuction(auction('1S P 4C')).know.S;
+    expect(know.len.S[0]).toBe(4);
+    expect(know.len.C[1]).toBe(1);
+  });
+
+  it('opener values a splinter: no wasted honours and extras look for slam, wasted ones sign off', () => {
+    expect(bid('AKJ52.Q84.K62.93', '1S P 4C P')).toBe('4S');            // a minimum
+    expect(bid('AKJ52.A84.KQ2.93', '1S P 4C P')).toBe('4H');            // 17, nothing wasted: control bid
+    expect(bid('AKJ52.A8.K62.KQ3', '1S P 4C P')).toBe('4S');            // 20, but the KQ of clubs are wasted
+  });
+
+  it('after a reverse, 2NT is the weak relay to 3♣, then a part-score', () => {
+    expect(told('1D P 1S P 2H').tag).toBe('reverse');
+    expect(bid('KJ852.93.Q4.8532', '1D P 1S P 2H P')).toBe('2N');
+    expect(told('1D P 1S P 2H P 2N')).toEqual({ tag: 'ingberman', forcing: true });
+    expect(bid('A4.AKJ8.KQ8652.4', '1D P 1S P 2H P 2N P')).toBe('3C');
+    expect(bid('KJ852.93.Q4.8532', '1D P 1S P 2H P 2N P 3C P')).toBe('3D');
+    /* With values instead: forcing to game. */
+    expect(bid('KJ852.Q93.K4.853', '1D P 1S P 2H P')).toBe('2S');
+    expect(told('1D P 1S P 2H P 2S').forcing).toBe(true);
+  });
+
+  it('fourth suit forcing: asks for more, and opener describes the hand', () => {
+    expect(bid('AQ85.983.A4.KJ83', '1D P 1S P 2C P')).toBe('2H');
+    expect(told('1D P 1S P 2C P 2H')).toEqual({ tag: 'fsf', forcing: true });
+    expect(said('1D P 1S P 2C P 2H')).toMatch(/Fourth suit forcing/);
+    /* Opener: a heart stopper, no spade support: 2NT. Three spades: raises. */
+    expect(bid('K9.A5.AJ763.Q842', '1D P 1S P 2C P 2H P')).toBe('2N');
+    expect(bid('K94.A5.AJ76.Q842', '1D P 1S P 2C P 2H P')).toBe('2S');
+  });
+});
