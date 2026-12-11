@@ -426,6 +426,31 @@ describe('a token the repository will not have', () => {
     expect(d.canWrite).toBe(false);
   });
 
+  it('reads through the relay once the token is refused, not straight from GitHub', async () => {
+    const relay = { url: 'https://relay.test', login: 'bot', key: 'k', name: 'Ida' };
+    const hosts: string[] = [];
+    const { fetcher } = refusing();
+    const tracking: FetchLike = (url, init) => { hosts.push(new URL(url).host); return fetcher(url, init); };
+    const list = '/repos/club/bridge/issues?state=all&per_page=100&sort=created&direction=desc';
+
+    /* Found out on the first read: asked again through the relay. */
+    const d = new Directory('club/bridge', 'tok', tracking, relay);
+    expect(await d.list()).toEqual([]);
+    expect(hosts).toEqual(['api.github.com', 'relay.test']);
+    expect(d.tokenRefused).toBe(true);
+
+    /* Already known (the page remembers it): every read goes to the relay, without the token. */
+    hosts.length = 0;
+    const seen: string[] = [];
+    const known = new Directory('club/bridge', 'tok', (url, init = {}) => {
+      seen.push(`${(init.headers as Record<string, string>).Authorization ? 'token' : 'bare'} ${url}`);
+      return fetcher(url, init);
+    }, relay);
+    known.tokenRefused = true;
+    await known.list();
+    expect(seen).toEqual([`bare https://relay.test${list}`]);
+  });
+
   it('never offers the token for a player\'s own post when there is a relay', async () => {
     const { fetcher, seen } = refusing();
     const d = new Directory('club/bridge', 'tok', fetcher,

@@ -1227,8 +1227,14 @@ export class Directory {
   get canWrite(): boolean { return !!this.token && !this.tokenRefused; }
   /** Can do what a player does — register, withdraw, find a partner. A token or the relay. */
   get canAct(): boolean { return (!!this.token && !this.tokenRefused) || !!this.relay; }
-  /** A token of one's own is used for everything; otherwise the relay, where there is one. */
-  private get viaRelay(): boolean { return !this.token && !!this.relay; }
+  /**
+   * A token of one's own is used for everything; otherwise the relay, where
+   * there is one. A token the repository has refused counts as no token: it
+   * used to send reads straight to GitHub as a stranger, past the relay, where
+   * a whole connection shares sixty requests an hour and one look at a long
+   * list spends a third of them.
+   */
+  private get viaRelay(): boolean { return (!this.token || this.tokenRefused) && !!this.relay; }
   get slug(): string { return `${this.repo.owner}/${this.repo.repo}`; }
   private api(path: string): string {
     const base = this.viaRelay ? (this.relay as Relay).url.replace(/\/+$/, '') : 'https://api.github.com';
@@ -1271,7 +1277,10 @@ export class Directory {
         && (method === 'GET' || /not accessible by personal access token/i.test(detail));
       if (bare !== true && this.token && method === 'GET' && refused) {
         this.tokenRefused = true;
-        return this.req<T>(url, method, body, true);
+        /* Asked again without the token: through the relay where there is one. */
+        const gh = 'https://api.github.com/repos/';
+        const again = this.relay && url.startsWith(gh) ? `${this.relay.url.replace(/\/+$/, '')}/repos/${url.slice(gh.length)}` : url;
+        return this.req<T>(again, method, body, true);
       }
       /* These reach the player as-is, so they say what to do rather than
          naming the service the tournament list happens to be kept on. */
