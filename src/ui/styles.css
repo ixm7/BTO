@@ -158,6 +158,10 @@ table.list.card tr.round-start td { border-top: 2px solid var(--ink); }
 .badge.upcoming { background: #eef5f0; border-color: #c5dccf; }
 .badge.in-progress { background: #fff4d6; border-color: #e5cf8a; }
 .badge.starting { background: #e3eefa; border-color: #a9c4e2; }
+/* A start is a few seconds of waiting; the blink says it is moving. */
+.badge.starting { animation: badge-blink 1.1s ease-in-out infinite; }
+@keyframes badge-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .badge.starting { animation: none; } }
 .badge.finished { background: #ecebe6; }
 .badge.cancelled, .badge.abandoned { color: var(--muted); }
 /* Checkbox filter in a toolbar row. */

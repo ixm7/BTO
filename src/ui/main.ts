@@ -789,6 +789,48 @@ function when(l: Listing): HTMLElement {
 }
 
 const badge = (status: string): HTMLElement => h(`span.badge.${status.replace(' ', '-')}`, status);
+
+/*
+ * The steps a start goes through, in words a player reads at a glance, each
+ * shown for a few seconds from the start time until the tournament is under
+ * way. They mark time rather than report it: the point is that something is
+ * visibly happening.
+ */
+const START_STEPS: [number, string][] = [[0, 'Setting Tables'], [10_000, 'Assigning Players'], [20_000, 'Dealing Boards']];
+
+/** What the badge says: the list's word for it, except around the start. */
+function shownStatus(l: Listing, now = Date.now()): { word: string; cls: string } {
+  const start = Date.parse(l.meta.startUtc);
+  /* The list is read every so often, not every second, so at the start time
+     it can still say "upcoming". A tournament with anybody in it starts at
+     its time; the clock says so before the next read does. */
+  const begun = l.status === 'starting'
+    || (l.status === 'upcoming' && now >= start && (l.registrations?.length ?? 0) > 0);
+  if (!begun) return { word: l.status, cls: l.status.replace(' ', '-') };
+  if (now < start) return { word: 'Starting', cls: 'starting' };
+  let word = START_STEPS[0]![1];
+  for (const [at, label] of START_STEPS) if (now - start >= at) word = label;
+  return { word, cls: 'starting' };
+}
+
+/**
+ * The status badge, keeping its own time around the start: it turns from
+ * upcoming to the start steps on the second, and moves through them, without
+ * the page being redrawn or anything being asked of the tournament list.
+ */
+function statusBadge(l: Listing): HTMLElement {
+  const first = shownStatus(l);
+  const el = h(`span.badge.${first.cls}`, first.word);
+  if (l.status !== 'upcoming' && l.status !== 'starting') return el;
+  let shown = false, waited = 0;
+  const tick = setInterval(() => {
+    if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
+    shown = true;
+    const now = shownStatus(l);
+    if (el.textContent !== now.word) { el.textContent = now.word; el.className = `badge ${now.cls}`; }
+  }, 1000);
+  return el;
+}
 /*
  * How many are in it. While there is still room to join, the capacity is the
  * other half of the answer; once it is over, the number who played is the
@@ -1321,7 +1363,7 @@ function detailView(l: Listing): HTMLElement {
          read first: a page whose facts run down a column in ones pushes the
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
-      h('div.row.titlerow', h('h2', l.meta.name), badge(l.status),
+      h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
         h('span.startline', when(l), h('span.muted', ` ${l.meta.timeZone}`))),
       h('dl.facts.pairs',
         h('dt', 'Director'), h('dd', `${l.meta.director} (@${l.initiatorLogin})`),
