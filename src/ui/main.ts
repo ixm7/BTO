@@ -1988,7 +1988,7 @@ function openAbout(): void {
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
-    h('p', 'Bridge Break is written by Ido Millet, owner of Millet Software (',
+    h('p', 'Developer: Ido Millet, owner of Millet Software (',
       h('a', { href: `https://${SITE}`, target: '_blank', rel: 'noopener' }, SITE), ').',
       h('br'),
       'Please email feedback and suggestions to ',
