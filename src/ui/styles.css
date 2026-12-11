@@ -904,3 +904,10 @@ button.done:disabled { opacity: 1; cursor: default; }
   background: #f3cf63; color: #1d2a24; border-radius: 6px;
   font-size: 1.3rem; font-weight: 700; letter-spacing: .01em;
 }
+
+/* A link to more reading, in running text: bold and tinted so it is seen. */
+a.more {
+  font-weight: 700; color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px;
+  text-underline-offset: 3px; background: rgba(31, 92, 69, .09); padding: 0 4px; border-radius: 4px;
+}
+a.more:hover, a.more:focus-visible { background: rgba(31, 92, 69, .18); }
