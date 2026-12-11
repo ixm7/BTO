@@ -1742,6 +1742,75 @@ export interface TableInfo {
 const playerTitle = (p: { name: string; skill?: string }): string =>
   (p.skill ? `${p.name} [${p.skill}]` : p.name);
 
+/** What the robots play, in one sentence, for the player card and the How Robots Bid page alike. */
+function robotConventions(sys: 'sayc' | '2/1'): string {
+  return (sys === '2/1' ? 'two-over-one game forcing, forcing 1NT over a major, ' : '')
+    + '5-card majors, 1\u2666 promises four, 1\u2663 can be short, 15\u201317 1NT, Stayman, Jacoby transfers, '
+    + 'strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, help-suit game tries, '
+    + 'control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
+    + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.';
+}
+
+/** How the robots bid, for players who want to know what to expect from them. */
+function openRobotBidding(): void {
+  dialog('How Robots Bid', () => h('div.about',
+    h('p', 'Robots bid the system the tournament\u2019s director chose for them, shown on the tournament page: ',
+      h('b', 'SAYC'), ' (Standard American Yellow Card) or ', h('b', '2/1'), ' (two-over-one game forcing).'),
+    h('h3', 'What They Play'),
+    h('ul',
+      h('li', h('b', 'SAYC: '), robotConventions('sayc')),
+      h('li', h('b', '2/1: '), 'the same, with two changes: a new suit at the two level over an opening forces to game, '
+        + 'and 1NT over a major is forcing.')),
+    h('h3', 'How They Decide'),
+    h('ul',
+      h('li', 'For every situation the system lists the calls that fit it, in order of preference, each with what it shows: '
+        + 'a range of points and of lengths in each suit. A robot makes the first call its hand fits.'),
+      h('li', 'Points are high-card points, plus a point for each card over four in a suit. Once a fit is found, '
+        + 'shortness counts as well.'),
+      h('li', 'Later in the auction a robot works from what the partnership has shown: an eight-card fit to play in, '
+        + 'about 25 points for game and 33 for slam.'),
+      h('li', 'Once a suit is agreed, a new suit is never passed: below three of the agreed major it is a game try, '
+        + 'above it a control bid showing the ace or a void.')),
+    h('h3', 'Reading Your Bids'),
+    h('ul',
+      h('li', 'Robots read every call at the table, yours included, by the same rules, so a robot partner knows what you '
+        + 'have shown and answers your conventions.'),
+      h('li', 'Every artificial call a robot makes is alerted with its meaning. Point at any call in the auction to see what it showed.'),
+      h('li', 'A call outside the system is read as natural.')),
+    h('h3', 'What They Don\u2019t Do'),
+    h('ul',
+      h('li', 'They never psych, and they don\u2019t show second-round controls (kings or singletons) in control bidding.'),
+      h('li', 'Competitive judgment is simple: they compete to the level their fit allows, and double when their side holds the balance of the points.')),
+  ), undefined, 'Close');
+}
+
+/** How the robots play the cards. */
+function openRobotPlay(): void {
+  dialog('How Robots Play', () => h('div.about',
+    h('h3', 'No Peeking'),
+    h('p', 'A robot sees only what a person in its seat would see: its own cards, dummy once it is down, and every card played. '
+      + 'It never looks at the hidden hands.'),
+    h('h3', 'Simulation'),
+    h('ul',
+      h('li', 'Before each card, the robot deals the cards it cannot see at random, many times over: usually 24 to 60 '
+        + 'different layouts in two or three seconds.'),
+      h('li', 'Every layout respects what is known: the cards already played, who has shown out of which suit, '
+        + 'and what each player\u2019s bidding showed about points and suit lengths.'),
+      h('li', 'For each layout a double-dummy solver works out how many tricks every card it could play would take, '
+        + 'if everyone then played perfectly with all the cards in view.'),
+      h('li', 'It plays the card that does best on average across the layouts, leaning towards the cards that make or '
+        + 'defeat the contract. Between cards that do equally well, common sense breaks the tie.'),
+      h('li', 'This is the method made standard by GIB, the robots on Bridge Base Online. Tables with only robots '
+        + 'play faster, with fewer layouts.')),
+    h('h3', 'What That Means at the Table'),
+    h('ul',
+      h('li', 'It is not double dummy: the robot can guess wrong, just as a person can, when the layouts it deals mislead it.'),
+      h('li', 'Each layout assumes perfect play from then on, so a robot rarely plays for an opponent\u2019s mistake, '
+        + 'and it does not set out to deceive.'),
+      h('li', 'Robots don\u2019t give or read defensive signals (attitude, count, suit preference).')),
+  ), undefined, 'Close');
+}
+
 /** A player's name, level and description, with room to read them. */
 function openPlayerInfo(
   p: { name: string; robot: boolean; skill?: string; systems?: string; pairSystem?: string; pairVsNt?: string; pairNote?: string; pairCard?: boolean; note?: string; partner?: string },
@@ -1750,15 +1819,7 @@ function openPlayerInfo(
   if (p.robot) {
     dialog(playerTitle(p), () => h('div.about',
       h('ul',
-        robots === '2/1'
-          ? h('li', h('b', '2/1:'), ' two-over-one game forcing, forcing 1NT over a major, 5-card majors, 1\u2666 promises four, 1\u2663 can be short, '
-            + '15\u201317 1NT, Stayman, Jacoby transfers, strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, '
-            + 'help-suit game tries, control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
-            + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.')
-          : h('li', h('b', 'SAYC:'), ' 5-card majors, 1\u2666 promises four, 1\u2663 can be short, 15\u201317 1NT, Stayman, Jacoby transfers, '
-            + 'strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, help-suit game tries, '
-            + 'control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
-            + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.'),
+        h('li', h('b', robots === '2/1' ? '2/1:' : 'SAYC:'), ' ', robotConventions(robots ?? 'sayc')),
         h('li', 'Explains own bids via alert.'),
         h('li', 'For each card play, the robot solves multiple random hands that match the visible information. '
           + 'It plays the card that does best on average. The random hands respect the cards played, who has shown out of a suit, '
@@ -1802,7 +1863,9 @@ function openAbout(): void {
     h('ul',
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.'),
       h('li', h('b', 'Robots.'), ' They fill any empty, timed-out, or withdrawn seat. You can hand your seat '
-        + 'to a robot, and take it back later. Latecomers can take a robot\u2019s place.'),
+        + 'to a robot, and take it back later. Latecomers can take a robot\u2019s place. Robots ',
+        h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotBidding(); } }, 'Bidding'), ' & ',
+        h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'Play'), ' System.'),
       h('li', h('b', 'Rejoin after Timeouts.'), ' A button click allows you to replace the robot that replaced you.'),
       h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
