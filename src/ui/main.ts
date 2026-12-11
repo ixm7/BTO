@@ -1563,7 +1563,7 @@ function openPartners(initial: Listing): void {
 
 /* --------------------------------------------------------------- dialogs */
 
-function dialog(title: string, build: (close: () => void) => HTMLElement, onClose?: () => void,
+function dialog(title: string | Node, build: (close: () => void) => HTMLElement, onClose?: () => void,
   headButton?: string): void {
   const dlg = h('dialog') as HTMLDialogElement;
   const close = (): void => { dlg.close(); dlg.remove(); onClose?.(); };
@@ -1727,7 +1727,13 @@ function openPlayerInfo(
 }
 
 function openAbout(): void {
-  dialog('About Bridge Break', () => h('div.about',
+  /* The version sits in the heading, so the whole dialog fits without scrolling,
+     and a player can still say which code they were running when something
+     looked wrong. */
+  const version = `Version ${BUILD === 'dev' ? 'dev'
+    : new Date(BUILD).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
+  dialog(h('span', 'About Bridge Break ',
+    h('small.muted', { style: 'font-size:.8rem;font-weight:400;white-space:nowrap;margin-left:.4rem' }, version)), () => h('div.about',
     h('p', 'Bridge Break runs ', h('b', 'free duplicate bridge tournaments'), ' in your browser.'),
 
     h('h3', 'What It Does'),
@@ -1744,21 +1750,18 @@ function openAbout(): void {
     h('ol',
       h('li', 'Open ', h('b', 'Settings'), ' and enter a name, skill level, and a short description.'),
       h('li', 'Click ', h('b', 'Play a Demo vs Robots'), ' to learn how bidding, alerting, and playing works.'),
-      h('li', 'Pick a tournament from the list and ', h('b', 'Register'),
-        ' to be randomly paired or join/use the Partners List.'),
+      h('li', 'Pick a tournament and ', h('b', 'Register'),
+        ' to be randomly paired or use the Partners List.'),
       h('li', 'If you exceed the timeout limit set by the tournament director for each bid/play, '
         + 'you will be replaced by a Robot. ',
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
-    h('h3', 'Who Made It'),
     h('p', 'Bridge Break is written by Ido Millet, owner of Millet Software (',
-      h('a', { href: `https://${SITE}`, target: '_blank', rel: 'noopener' }, SITE), ').'),
-    h('p', 'Please email feedback and suggestions to ',
+      h('a', { href: `https://${SITE}`, target: '_blank', rel: 'noopener' }, SITE), ').',
+      h('br'),
+      'Please email feedback and suggestions to ',
       h('a', { href: `mailto:${MAIL}` }, MAIL), '.'),
-    /* So a player can say which code they were running when something looked wrong. */
-    h('p.muted', { style: 'font-size:.85rem' }, `Version ${BUILD === 'dev' ? 'dev'
-      : new Date(BUILD).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`),
     ), undefined, 'Close');
 }
 
