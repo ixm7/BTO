@@ -2850,6 +2850,20 @@ function pinnedPlan(l: Listing): TournamentConfig | null {
   });
 }
 
+/**
+ * Whether this page is on screen goes to the table. It only counts when the
+ * same player is in the room twice, a second tab or another device, and then
+ * it is the page in front of them that runs the table, not the one left open
+ * somewhere else. The session takes its player from this same object for
+ * every round, so the next round's room hears it too.
+ */
+let seatedMe: { visible?: boolean } | null = null;
+document.addEventListener('visibilitychange', () => {
+  const visible = !document.hidden;
+  if (seatedMe) seatedMe.visible = visible;
+  session?.node?.setVisible(visible);
+});
+
 /** Join the table we are sitting at, once there is a field to sit in. */
 async function openSession(l: Listing): Promise<void> {
   const config = pinnedPlan(l);
@@ -2871,7 +2885,10 @@ async function openSession(l: Listing): Promise<void> {
     note: settings.partnerNote || undefined,
     skill: settings.skill || undefined,
     systems: settings.systems || undefined,
+    visible: !document.hidden,
   };
+  /* Kept so the page coming on or off screen can be passed on (see below). */
+  seatedMe = me;
   const connect = async (roomName: string): Promise<Transport> => settings.transport === 'local'
     ? localTransport(roomName)
     : (await import('../net/trystero')).trysteroTransport(roomName);
@@ -3563,7 +3580,10 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         reviewing ? 'Back to the Table' : 'Hand Records')
       : null,
     state ? seatControls(n, state, info.demo) : null,
-    info.demo ? null : h('span.muted', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`));
+    info.demo ? null : h('span.muted', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
+    info.demo || !n.elsewhereToo ? null
+      : h('span.muted', { 'data-tip': 'The page you are looking at runs the table. Close the other one when you can.' },
+        'You are also at this table on another device or tab.'));
 
   /*
    * Watch my own table for a board ending. The state has already moved to the

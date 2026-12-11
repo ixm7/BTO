@@ -31,6 +31,11 @@ export interface Me {
   skill?: string;
   /** The bidding system or systems they prefer, as they chose in Settings. */
   systems?: string;
+  /**
+   * Whether this page is on screen. Only matters when the same player is in a
+   * room twice (see coordinatorId); left out, a page counts as on screen.
+   */
+  visible?: boolean;
 }
 
 /**
@@ -99,10 +104,12 @@ interface PeerInfo {
   joinedAt: number;
   seq: number;
   lastSeen: number;
+  /** Older pages do not say; they count as on screen, as they always did. */
+  visible: boolean;
 }
 
 type Msg =
-  | { k: 'hello'; playerId: string; name: string; deviceScore: number; isDirector: boolean; pairCode?: string; note?: string; skill?: string; systems?: string; joinedAt: number; seq: number }
+  | { k: 'hello'; playerId: string; name: string; deviceScore: number; isDirector: boolean; pairCode?: string; note?: string; skill?: string; systems?: string; joinedAt: number; seq: number; visible?: boolean }
   | { k: 'intent'; ev: TEvent }
   | { k: 'ev'; seq: number; ev: TEvent }
   | { k: 'syncreq'; have: number }
@@ -393,16 +400,57 @@ export class TournamentNode {
 
   /* ------------------------------------------------------------- election */
 
+  /**
+   * Who hosts: the director, else the most capable device, else the lowest
+   * peer id — worked out by every node alike from what each has said.
+   *
+   * One player can be in a room twice: a second tab, another computer they
+   * once carried their settings to, a page left open in the background. Every
+   * copy of them is a candidate, and the one that won used to be whichever
+   * ranked higher — quite possibly the copy nobody was looking at. It then
+   * held the table: the cards the person played on the page in front of them
+   * went to it and nothing came of them, and the clock it was meant to run
+   * did not run. So of the copies of one player only one is a candidate: the
+   * page on screen, and of two on screen the newer, since that is the one
+   * just opened. The rest stay in the room and are hosted like anybody else.
+   */
   private coordinatorId(): string {
-    let best = { id: this.transport.selfId, dir: this.me.isDirector, score: this.me.deviceScore };
-    for (const p of this.peerMap.values()) {
-      const better =
-        p.isDirector !== best.dir ? p.isDirector
-        : p.deviceScore !== best.score ? p.deviceScore > best.score
-        : p.peerId < best.id;
-      if (better) best = { id: p.peerId, dir: p.isDirector, score: p.deviceScore };
+    const candidates: { id: string; dir: boolean; score: number; player: string; visible: boolean; joinedAt: number }[] = [
+      { id: this.transport.selfId, dir: this.me.isDirector, score: this.me.deviceScore, player: this.me.playerId, visible: this.me.visible !== false, joinedAt: this.joinedAt },
+      ...[...this.peerMap.values()].map((p) => ({ id: p.peerId, dir: p.isDirector, score: p.deviceScore, player: p.playerId, visible: p.visible, joinedAt: p.joinedAt })),
+    ];
+    const copy = new Map<string, (typeof candidates)[number]>();
+    for (const c of candidates) {
+      const cur = copy.get(c.player);
+      const better = !cur
+        || (c.visible !== cur.visible ? c.visible
+          : c.joinedAt !== cur.joinedAt ? c.joinedAt > cur.joinedAt
+          : c.id < cur.id);
+      if (better) copy.set(c.player, c);
     }
-    return best.id;
+    let best: (typeof candidates)[number] | null = null;
+    for (const c of copy.values()) {
+      const better = !best
+        || (c.dir !== best.dir ? c.dir
+          : c.score !== best.score ? c.score > best.score
+          : c.id < best.id);
+      if (better) best = c;
+    }
+    return best!.id;
+  }
+
+  /** Whether this player is also in this room on another page. */
+  get elsewhereToo(): boolean {
+    for (const p of this.peerMap.values()) if (p.playerId === this.me.playerId) return true;
+    return false;
+  }
+
+  /** The page has come on screen or gone off it: tell the room, which may change who hosts. */
+  setVisible(visible: boolean): void {
+    if (this.closed || (this.me.visible !== false) === visible) return;
+    this.me.visible = visible;
+    this.sendHello();
+    this.membershipChanged();
   }
 
   private membershipChanged(): void {
@@ -442,7 +490,7 @@ export class TournamentNode {
       k: 'hello', playerId: this.me.playerId, name: this.me.name, deviceScore: this.me.deviceScore,
       isDirector: this.me.isDirector, pairCode: this.me.pairCode, note: this.me.note, skill: this.me.skill,
       systems: this.me.systems,
-      joinedAt: this.joinedAt, seq: this.log.length,
+      joinedAt: this.joinedAt, seq: this.log.length, visible: this.me.visible !== false,
     } satisfies Msg, to);
   }
 
@@ -453,14 +501,16 @@ export class TournamentNode {
     switch (m.k) {
       case 'hello': {
         const isNew = !known;
+        const visible = m.visible !== false;
         const changed = isNew || known.isDirector !== m.isDirector || known.deviceScore !== m.deviceScore
-          || known.name !== m.name || known.pairCode !== m.pairCode || known.playerId !== m.playerId;
+          || known.name !== m.name || known.pairCode !== m.pairCode || known.playerId !== m.playerId
+          || known.visible !== visible || known.joinedAt !== m.joinedAt;
         this.peerMap.set(from, {
           peerId: from, playerId: m.playerId, name: m.name, deviceScore: m.deviceScore, isDirector: m.isDirector,
           pairCode: m.pairCode, note: typeof m.note === 'string' ? m.note.slice(0, 140) : undefined,
           skill: typeof m.skill === 'string' ? m.skill.slice(0, 20) : undefined,
           systems: typeof m.systems === 'string' ? m.systems.slice(0, 20) : undefined,
-          joinedAt: m.joinedAt, seq: m.seq, lastSeen: this.o.now(),
+          joinedAt: m.joinedAt, seq: m.seq, lastSeen: this.o.now(), visible,
         });
         if (isNew) this.sendHello(from);
         if (m.seq > this.log.length) this.transport.send({ k: 'syncreq', have: this.log.length } satisfies Msg, from);
