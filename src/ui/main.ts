@@ -1965,17 +1965,17 @@ function openAbout(): void {
 
     h('h3', 'What It Does'),
     h('ul',
-      h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.'),
       h('li', h('b', 'Robots.'), ' They fill any empty, timed-out, or withdrawn seat. You can hand your seat '
         + 'to a robot, and take it back later. Latecomers can take a robot\u2019s place. Robots ',
         h('a.more', { href: '#', 'data-tip': 'How Robots Bid', 'aria-label': 'How Robots Bid',
           onclick: (e: Event) => { e.preventDefault(); openRobotBidding(); } }, 'Bidding'), ' & ',
         h('a.more', { href: '#', 'data-tip': 'How Robots Play', 'aria-label': 'How Robots Play',
-          onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'Play'), ' System.'),
+          onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'Play'), '.'),
       h('li', h('b', 'Rejoin after Timeouts.'), ' A button click allows you to replace the robot that replaced you.'),
       h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
-      h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.')),
+      h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
+      h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),
     h('ol',
