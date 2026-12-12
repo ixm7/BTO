@@ -199,7 +199,15 @@ export function carding(play: PlayState, seat: Seat, close: readonly Card[], kno
     /* The suit is the layouts' choice; only the card within it is ours. */
     const s = cardSuit(close[0] as Card);
     const same = close.filter((c) => cardSuit(c) === s);
-    if (same.length < 2 || s === trump) return null;
+    if (same.length < 2) return null;
+    /* Touching honours (or the ten) are led from the top: the king from
+       king-queen, the queen from queen-jack, in any suit and at any length. */
+    const ranks = inSuit(s).map(cardRank).sort((a, b) => b - a);
+    for (const c of [...same].sort((a, b) => cardRank(b) - cardRank(a))) {
+      const r = cardRank(c);
+      if (r >= 10 && ranks.includes(r - 1) && !ranks.includes(r + 1)) return c;
+    }
+    if (s === trump) return null;
     /* Only a suit nobody has bid: in a bid suit other leads apply. */
     if (know && SEATS.some((x) => (know[x]?.len[s][0] ?? 0) >= 4)) return null;
     /* Against no-trump, from four or more: fourth best, as partner will read it. */

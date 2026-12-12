@@ -26,6 +26,20 @@ describe('standard carding, between cards that do equally well', () => {
     expect(carding(p, 'E', [K('8'), K('6')])).toBe(K('8'));
   });
 
+  it('leads the top of touching honours, from a doubleton or longer, bid or not', () => {
+    /* West holds KQ doubleton in clubs here. */
+    const p = startPlay({ level: 4, strain: 'S', declarer: 'S', doubled: 0 }, {
+      N: cards('KQ43.432.432.432'), S: cards('AJT98.AK5.AK5.A5'), W: cards('76.QJT9.QJT9.KQ'), E: cards('52.876.876.JT9876'),
+    } as never);
+    expect(carding(p, 'W', [K('Q'), K('K')])).toBe(K('K'));
+    /* QJT9: the queen, not the nine. */
+    expect(carding(p, 'W', [H('9'), H('T'), H('J'), H('Q')])).toBe(H('Q'));
+    const know = { N: { hcp: [0, 37], len: { S: [0, 13], H: [0, 13], D: [0, 13], C: [5, 13] } } } as unknown as Record<Seat, Shape>;
+    expect(carding(p, 'W', [K('Q'), K('K')], know)).toBe(K('K'));
+    /* Only cards the layouts rate equal are considered: with the queen not among them, low as before. */
+    expect(carding(fresh(), 'W', [D('T'), D('9')])).toBe(D('9'));
+  });
+
   it('leaves leads in a suit somebody bid to the usual choice', () => {
     const know = { N: { hcp: [0, 37], len: { S: [0, 13], H: [0, 13], D: [0, 13], C: [5, 13] } } } as unknown as Record<Seat, Shape>;
     const p = { ...fresh(), turn: 'E' } as PlayState;
