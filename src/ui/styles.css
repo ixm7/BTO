@@ -912,3 +912,16 @@ a.more {
   box-shadow: 0 1px 0 rgba(0, 0, 0, .08);
 }
 a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520; text-decoration: underline; }
+
+/*
+ * The table is for playing, not for selecting. A click, double-click or small
+ * drag on a card, a suit or a call used to select it as text, with the
+ * browser's dark selection band behind it; a tap on a phone flashed grey; a
+ * mouse click left a focus ring. None of that happens at the table now. The
+ * keyboard still shows where it is (focus-visible), and anything typed into
+ * or worth copying stays selectable: the alert box and chat.
+ */
+.room, .room * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.room input, .room textarea, .room [contenteditable], .room .chat, .room .chat * { -webkit-user-select: text; user-select: text; }
+.room :focus:not(:focus-visible) { outline: none; }
+.room button::-moz-focus-inner { border: 0; }
