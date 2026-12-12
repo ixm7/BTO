@@ -788,6 +788,10 @@ function when(l: Listing): HTMLElement {
     mine !== l.meta.timeZone ? h('div.muted', `${formatInZone(d, mine)} (your time)`) : null);
 }
 
+/** The scoring, as a tag coloured by kind, so matchpoint and IMP games are told apart at a glance. */
+const scoringTag = (scoring: Listing['meta']['scoring']): HTMLElement =>
+  h(`span.scoring.${scoring === 'imps' ? 'imps' : 'mp'}`, scoringName(scoring));
+
 const badge = (status: string): HTMLElement => h(`span.badge.${status.replace(' ', '-')}`, status);
 
 /*
@@ -942,7 +946,7 @@ function listTable(rows: Listing[]): HTMLElement {
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
-      h('td', h('div', when(l)), h('div.muted', scoringName(l.meta.scoring))),
+      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring))),
       h('td.num', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
       h('td', levelText(l.meta)),
@@ -1391,7 +1395,7 @@ function detailView(l: Listing): HTMLElement {
         h('dt', 'Players'), h('dd', { title: regs ? '' : l.readError ?? '' }, regs
           ? `${regs.length} of ${l.meta.capacity}${full ? ' \u2014 full' : ''}`
           : `? of ${l.meta.capacity}${l.skimmed ? ' (still loading)' : ''}`),
-        h('dt', 'Type'), h('dd', `${scoringName(l.meta.scoring)} \u00b7 robots bid ${l.meta.robots === '2/1' ? '2/1' : 'SAYC'}`),
+        h('dt', 'Type'), h('dd', scoringTag(l.meta.scoring), ` \u00b7 robots bid ${l.meta.robots === '2/1' ? '2/1' : 'SAYC'}`),
         h('dt', 'Open to'), h('dd', levelText(l.meta),
           l.meta.lock ? h('span', ` \u00b7 \u{1F512} password needed${rememberedPassword(l.number) ? ' (you have it)' : ' \u2014 ask the director'}`) : null),
         h('dt', 'Boards'), ((controls) => h('dd', `${boardCount(l.meta)}:  ${boardsText(l.meta)}`,

@@ -925,3 +925,9 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
 .room input, .room textarea, .room [contenteditable], .room .chat, .room .chat * { -webkit-user-select: text; user-select: text; }
 .room :focus:not(:focus-visible) { outline: none; }
 .room button::-moz-focus-inner { border: 0; }
+
+/* Matchpoints and IMP Pairs, told apart by colour (and by name): blue and amber. */
+.scoring { display: inline-block; font-size: .8rem; font-weight: 600; padding: 1px 8px; border-radius: 10px;
+  border: 1px solid transparent; white-space: nowrap; line-height: 1.4; }
+.scoring.mp { background: #dcebfb; border-color: #a9c8ea; color: #1c4467; }
+.scoring.imps { background: #fff1bf; border-color: #e6cf73; color: #5b4708; }
