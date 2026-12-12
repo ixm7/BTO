@@ -1905,8 +1905,8 @@ function openRobotPlay(): void {
     h('ul',
       h('li', h('b', 'Leads'), ' \u2014 in a suit nobody has bid, a small card from a suit with an honour (ace, king, queen or jack) '
         + 'shows interest and asks for a return; the highest spot card from a suit without one is \u201ctop of nothing\u201d. '
-        + 'Against no-trump, from four or more cards, the lead is fourth best. From touching honours (or the ten), '
-        + 'the top one: the king from king-queen, even a doubleton.'),
+        + 'Against no-trump, from four or more cards, the lead is fourth best. From any doubleton, the higher card '
+        + '(the king from king-queen, the eight from eight-seven); from touching honours or the ten, the top one.'),
       h('li', h('b', 'Attitude'), ' \u2014 following to partner\u2019s lead, high encourages (an honour in the suit, or a doubleton '
         + 'to ruff in a trump contract) and low discourages.'),
       h('li', h('b', 'Count'), ' \u2014 following to declarer\u2019s lead, the first time in a suit: high then low shows an even '

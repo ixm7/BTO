@@ -36,6 +36,12 @@ describe('standard carding, between cards that do equally well', () => {
     expect(carding(p, 'W', [H('9'), H('T'), H('J'), H('Q')])).toBe(H('Q'));
     const know = { N: { hcp: [0, 37], len: { S: [0, 13], H: [0, 13], D: [0, 13], C: [5, 13] } } } as unknown as Record<Seat, Shape>;
     expect(carding(p, 'W', [K('Q'), K('K')], know)).toBe(K('K'));
+    /* Any doubleton: the higher card, in a bid suit too. */
+    const small = startPlay({ level: 4, strain: 'S', declarer: 'S', doubled: 0 }, {
+      N: cards('KQ43.432.432.432'), S: cards('AJT98.AK5.AK5.AK'), W: cards('76.QJT9.QJT9.Q87'), E: cards('52.876.876.JT965'),
+    } as never);
+    expect(carding(small, 'W', [S('6'), S('7')])).toBe(S('7'));
+    expect(carding(small, 'W', [S('6'), S('7')], know)).toBe(S('7'));
     /* Only cards the layouts rate equal are considered: with the queen not among them, low as before. */
     expect(carding(fresh(), 'W', [D('T'), D('9')])).toBe(D('9'));
   });

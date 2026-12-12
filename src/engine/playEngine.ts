@@ -200,9 +200,15 @@ export function carding(play: PlayState, seat: Seat, close: readonly Card[], kno
     const s = cardSuit(close[0] as Card);
     const same = close.filter((c) => cardSuit(c) === s);
     if (same.length < 2) return null;
+    /* From a doubleton, the higher card, whatever the two are: the king from
+       king-queen, the eight from eight-seven. */
+    const ranks = inSuit(s).map(cardRank).sort((a, b) => b - a);
+    if (ranks.length === 2) {
+      const top = same.find((c) => cardRank(c) === ranks[0]);
+      if (top !== undefined) return top;
+    }
     /* Touching honours (or the ten) are led from the top: the king from
        king-queen, the queen from queen-jack, in any suit and at any length. */
-    const ranks = inSuit(s).map(cardRank).sort((a, b) => b - a);
     for (const c of [...same].sort((a, b) => cardRank(b) - cardRank(a))) {
       const r = cardRank(c);
       if (r >= 10 && ranks.includes(r - 1) && !ranks.includes(r + 1)) return c;
