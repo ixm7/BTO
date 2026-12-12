@@ -1897,19 +1897,25 @@ function openRobotPlay(): void {
       h('li', 'It is not double dummy: the robot can guess wrong, just as a person can, when the layouts it deals mislead it.'),
       h('li', 'Each layout assumes perfect play from then on, so a robot rarely plays for an opponent\u2019s mistake, '
         + 'and it does not set out to deceive.'),
-      h('li', 'Robots give signals but do not yet read them: a robot partner does not change its play because of the card you chose.')),
+      h('li', 'Robots read the opening lead against no-trump (below), but not yet the other signals: a robot partner does not '
+        + 'change its play because of your attitude, count or discards.')),
     h('h3', 'Leads and Signals (Standard Carding)'),
     h('p', 'Defending robots signal only with cards that do no worse than any other, so a signal never costs them a trick. '
       + 'Declarer does not signal, and trumps are not used to signal.'),
     h('ul',
       h('li', h('b', 'Leads'), ' \u2014 in a suit nobody has bid, a small card from a suit with an honour (ace, king, queen or jack) '
-        + 'shows interest and asks for a return; the highest spot card from a suit without one is \u201ctop of nothing\u201d.'),
+        + 'shows interest and asks for a return; the highest spot card from a suit without one is \u201ctop of nothing\u201d. '
+        + 'Against no-trump, from four or more cards, the lead is fourth best.'),
       h('li', h('b', 'Attitude'), ' \u2014 following to partner\u2019s lead, high encourages (an honour in the suit, or a doubleton '
         + 'to ruff in a trump contract) and low discourages.'),
       h('li', h('b', 'Count'), ' \u2014 following to declarer\u2019s lead, the first time in a suit: high then low shows an even '
         + 'number of cards, low an odd number.'),
       h('li', h('b', 'Discards'), ' \u2014 the first discard is attitude: a high spot card in a suit with the ace or king-queen asks '
         + 'for it; otherwise the lowest card of a suit not wanted.'),
+      h('li', h('b', 'Against no-trump'), ' \u2014 an opening lead in a suit nobody bid is read as fourth best: four or more '
+        + 'cards, and with a spot card (2 to 9) exactly three cards higher than it (the Rule of Eleven); a small card (2 to 5) '
+        + 'also shows an honour. A robot that gets the lead returns the suit its partner led, '
+        + 'unless it bid that suit itself or something else is clearly better (cashing the setting tricks, say).'),
       h('li', h('b', 'Not played'), ' \u2014 suit-preference signals, and trump echoes.')),
   ), undefined, 'Close');
 }

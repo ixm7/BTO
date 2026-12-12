@@ -83,6 +83,7 @@ function plausible(original: readonly Card[], shape: Shape | undefined, slack: n
 function dealHidden(
   unseen: readonly Card[], hidden: readonly Seat[], sizes: Record<Seat, number>, voids: Record<Seat, Set<Suit>>,
   playedBy: Record<Seat, Card[]>, know: Record<Seat, Shape> | undefined, rng: () => number,
+  lead: LeadPicture | null = null,
 ): Record<Seat, Card[]> | null {
   let fallback: Record<Seat, Card[]> | null = null;
   for (let attempt = 0; attempt < 400; attempt++) {
@@ -104,9 +105,62 @@ function dealHidden(
     }
     if (!ok) continue;
     fallback ??= hands;
-    if (slack >= 99 || hidden.every((h) => plausible([...hands[h], ...playedBy[h]], know?.[h], slack))) return hands;
+    if (slack >= 99 || hidden.every((h) => plausible([...hands[h], ...playedBy[h]], know?.[h], slack)
+      && (!lead || h !== lead.from || fitsLead([...hands[h], ...playedBy[h]], lead)))) return hands;
   }
   return fallback;
+}
+
+/**
+ * What an opening lead against no-trump says. A suit nobody bid is led from
+ * length: four cards or more, and a spot card (2 to 9) is fourth best, so the
+ * leader holds exactly three cards higher than it in the suit — the Rule of
+ * Eleven. A small card — the 2, 3, 4 or 5 — also promises an honour (ace,
+ * king, queen or jack), in any suit. An honour or the ten is led from a
+ * sequence and promises length only. It is how
+ * the robots lead and what they take a lead to mean, so their layouts give
+ * the leader such a holding, and a defender sees the suit as partner's to
+ * set up rather than one of four to choose from.
+ */
+export interface LeadPicture {
+  from: Seat; suit: Suit; honour: boolean;
+  /** Fourth best: exactly three cards higher than this rank in the suit. */
+  fourth?: number;
+}
+export function leadPicture(play: PlayState, history: readonly TrickCard[], know?: Record<Seat, Shape>): LeadPicture | null {
+  if (play.contract.strain !== 'N') return null;
+  const first = history[0];
+  if (!first) return null;
+  const suit = cardSuit(first.card);
+  const small = cardRank(first.card) <= 5;
+  const unbid = !SEATS.some((x) => (know?.[x]?.len[suit][0] ?? 0) >= 4);
+  if (!unbid && !small) return null;
+  const rank = cardRank(first.card);
+  return { from: first.seat, suit, honour: small, ...(rank <= 9 ? { fourth: rank } : {}) };
+}
+/** Whether a hand, as dealt plus as played, holds what the lead promised. */
+export function fitsLead(original: readonly Card[], lead: LeadPicture): boolean {
+  const suit = original.filter((c) => cardSuit(c) === lead.suit);
+  if (suit.length < 4 || (lead.honour && !suit.some((c) => cardRank(c) >= 11))) return false;
+  return lead.fourth === undefined || suit.filter((c) => cardRank(c) > (lead.fourth as number)).length === 3;
+}
+
+/**
+ * Against no-trump, the suit partner led is the defence's to set up: when a
+ * defender gets the lead it goes back to it, unless it is a suit this
+ * defender bid, or unless something else is clearly better across the
+ * layouts (by more than half a trick on average, which is how cashing the
+ * setting tricks or a killing switch shows itself).
+ */
+const RETURN_MARGIN = 0.5;
+function partnersSuit(play: PlayState, seat: Seat, history: readonly TrickCard[], know?: Record<Seat, Shape>): Suit | null {
+  if (play.contract.strain !== 'N' || play.trick.length !== 0) return null;
+  if (sideOf(seat) === sideOf(play.contract.declarer)) return null;
+  const first = history[0];
+  if (!first || first.seat !== partnerOf(seat)) return null;
+  const s = cardSuit(first.card);
+  if ((know?.[seat]?.len[s][0] ?? 0) >= 4) return null;
+  return play.hands[seat].some((c) => cardSuit(c) === s) ? s : null;
 }
 
 /**
@@ -148,6 +202,10 @@ export function carding(play: PlayState, seat: Seat, close: readonly Card[], kno
     if (same.length < 2 || s === trump) return null;
     /* Only a suit nobody has bid: in a bid suit other leads apply. */
     if (know && SEATS.some((x) => (know[x]?.len[s][0] ?? 0) >= 4)) return null;
+    /* Against no-trump, from four or more: fourth best, as partner will read it. */
+    const all = inSuit(s).sort((a, b) => cardRank(b) - cardRank(a));
+    const fourth = all[3];
+    if (play.contract.strain === 'N' && fourth !== undefined && cardRank(fourth) <= 9 && same.includes(fourth)) return fourth;
     const honour = has(s, 14, 13, 12, 11);
     if (honour) return low(same);
     const nothing = spots(same);
@@ -227,6 +285,7 @@ export function thinkCard(play: PlayState, seat: Seat, o: ThinkOptions): Thought
   /* Tricks from here that reach the goal: the contract, or its defeat. */
   const goal = declaring ? need - play.declarerTricks : 14 - need - play.defenderTricks;
 
+  const lead = leadPicture(play, history, o.know);
   const sum = new Map<Card, number>(legal.map((c) => [c, 0]));
   const made = new Map<Card, number>(legal.map((c) => [c, 0]));
   const full = hand.length >= 12;
@@ -239,7 +298,7 @@ export function thinkCard(play: PlayState, seat: Seat, o: ThinkOptions): Thought
     const elapsed = now() - started;
     if (samples >= min && elapsed > budget) break;
     if (elapsed > budget * 2.5 && samples >= 2) break;
-    const dealt = dealHidden(unseen, hidden, sizes, voids, playedBy, o.know, rng);
+    const dealt = dealHidden(unseen, hidden, sizes, voids, playedBy, o.know, rng, lead && hidden.includes(lead.from) ? lead : null);
     if (!dealt) break;
     const hands: Record<Seat, readonly Card[]> = { N: dealt.N, E: dealt.E, S: dealt.S, W: dealt.W };
     for (const s of seen) hands[s] = play.hands[s];
@@ -267,6 +326,19 @@ export function thinkCard(play: PlayState, seat: Seat, o: ThinkOptions): Thought
   const score = (c: Card): number => (sum.get(c) as number) / samples + 0.75 * (made.get(c) as number) / samples;
   const top = Math.max(...legal.map(score));
   const close = legal.filter((c) => score(c) >= top - 0.04);
+  /* Back to partner's suit against no-trump, unless something is clearly better. */
+  const back = partnersSuit(play, seat, history, o.know);
+  if (back) {
+    const inBack = legal.filter((c) => cardSuit(c) === back);
+    const best = Math.max(...inBack.map(score));
+    if (best >= top - RETURN_MARGIN) {
+      const near = inBack.filter((c) => score(c) >= best - 0.04);
+      /* With two left, the higher; with more, the lower: partner can tell how many. */
+      const left = inBack.length;
+      const pick = [...near].sort((a, b) => (left === 2 ? cardRank(b) - cardRank(a) : cardRank(a) - cardRank(b)))[0] as Card;
+      return done(pick, samples);
+    }
+  }
   /* Between plays the layouts cannot separate, a defender signals; otherwise
      common sense breaks the tie: the simple robot's choice if it is among
      them, else the cheapest card. */
