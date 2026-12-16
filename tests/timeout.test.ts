@@ -393,10 +393,10 @@ describe('a card clicked when it is not your turn', () => {
     for (const n of all) {
       const t = n.state!.tables[0]!;
       const seat = (['N', 'E', 'S', 'W'] as const).find((s) => t.seats[s]?.id === (n as unknown as { me: { playerId: string } }).me.playerId)!;
-      const before = n.state!.log?.length;
+      const before = JSON.stringify(n.state!.tables[0]);
       n.play(seat, t.deal![seat]![0]!); // during the auction: nobody's turn to play
       expect(n.lastError).toBeNull();
-      expect(n.state!.log?.length).toBe(before);
+      expect(JSON.stringify(n.state!.tables[0])).toBe(before);
     }
   });
 });
