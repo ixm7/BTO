@@ -742,7 +742,7 @@ export class TournamentNode {
           const prev = this.waitingSince.get(table.index);
           if (!prev || prev.key !== key) {
             this.waitingSince.set(table.index, { key, at: now });
-          } else if (now - prev.at >= idleMoments(limit).retireAt) {
+          } else if (now - prev.at >= idleMoments(turnLimitMs(limit, table)).retireAt) {
             /* Retiring reseats this table and may close it, or end the whole
                tournament. The tables we are looping over are now stale, so
                start again from the new state rather than acting on them. */
@@ -840,9 +840,14 @@ export class TournamentNode {
        the player can actually see, so an entry that is not this turn's says
        nothing yet. */
     if (prev.key !== turnKey(table)) return null;
-    const { warnAt, retireAt } = idleMoments(limit);
+    const { warnAt, retireAt } = idleMoments(turnLimitMs(limit, table));
     const elapsed = now - prev.at;
     return { key: `${tableIndex}:${prev.key}`, leftMs: retireAt - elapsed, warnInMs: warnAt - elapsed };
+  }
+
+  /** The director's time limit for a turn, before any turn's own multiplier; 0 when there is none. */
+  get idleLimitMs(): number {
+    return this.state?.config.idleTimeoutMs ?? this.o.idleTimeoutMs;
   }
 
   /** Cards a robot is in the middle of choosing, so it is asked only once. */
@@ -871,8 +876,27 @@ export function idleMoments(limit: number): { warnAt: number; retireAt: number }
   return { warnAt, retireAt: Math.max(limit, warnAt + WARN_LEAD_MS) };
 }
 
+/**
+ * Turns that deserve thought get more time, as a multiple of the director's
+ * limit: the opening lead, dummy's first card (declarer planning the hand),
+ * and third hand's first card (the first look at dummy). Kept here, one
+ * number each, so they are easy to change; every host and every page reads
+ * them from here, so they all agree on when a turn runs out.
+ */
+export const TURN_TIME_FACTORS = { openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 } as const;
+
+/** The time limit for the turn now waiting at this table. */
+export function turnLimitMs(limit: number, table: TableState): number {
+  const turn = turnAt(table);
+  if (!turn || turn.phase !== 'play' || !table.play) return limit;
+  const n = table.play.cardsPlayed;
+  const f = n === 0 ? TURN_TIME_FACTORS.openingLead : n === 1 ? TURN_TIME_FACTORS.dummyFirst
+    : n === 2 ? TURN_TIME_FACTORS.thirdHandFirst : 1;
+  return limit * f;
+}
+
 /** What the table is waiting for: changes with every call and every card. */
-function turnKey(table: TableState): string {
+export function turnKey(table: TableState): string {
   const turn = turnAt(table);
   if (!turn) return '';
   return `${table.boardNo}:${turn.phase}:${turn.phase === 'auction' ? table.auction?.calls.length : table.play?.cardsPlayed}:${turn.seat}`;

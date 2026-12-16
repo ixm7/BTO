@@ -296,3 +296,47 @@ describe('replacing a player who stops responding', () => {
     expect(humansLeft(all[0]!.state!)).toBe(2);
   });
 });
+
+describe('more time for the turns that deserve thought', () => {
+  it('gives the opening lead, dummy\'s first card and third hand\'s first card three times the limit', async () => {
+    const { chooseCall, chooseCard } = await import('../src/engine/bot');
+    const { turnLimitMs, TURN_TIME_FACTORS } = await import('../src/tournament/node');
+    const hub = new MemoryHub();
+    const all = [0, 1, 2, 3].map((i) => join(hub, { playerId: `t${i}`, isDirector: i === 0 }, 4000));
+    await until(() => all.every((n) => n.lobby().length === 4));
+    all[0]!.start({ id: 'tt', name: 'Think', boardsPerRound: 1, rounds: 1, seed: 'fixed' });
+    await until(() => all.every((n) => n.state !== null));
+    const host = all[0]!;
+    const table = () => host.state!.tables[0]!;
+    /* Everybody acts at once until the play reaches the given card. */
+    const act = (until: number): void => {
+      for (const n of all) {
+        const at = n.mySeat();
+        if (!at) continue;
+        const turn = turnAt(at.table);
+        if (!turn || turn.controller !== at.seat) continue;
+        if (turn.phase === 'auction') n.call(chooseCall(at.table.deal![turn.seat], at.table.auction!, turn.seat));
+        else if (at.table.play!.cardsPlayed < until) n.play(turn.seat, chooseCard(at.table.play!, turn.seat));
+      }
+    };
+    const leftAt = async (card: number): Promise<number> => {
+      const t0 = Date.now();
+      while (!(table().play && table().play!.cardsPlayed === card)) {
+        if (Date.now() - t0 > 10000) throw new Error('never got there');
+        act(card); await sleep(5);
+      }
+      await until(() => host.idleClock(0) !== null);
+      return host.idleClock(0)!.leftMs;
+    };
+    expect(TURN_TIME_FACTORS).toEqual({ openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 });
+    for (const card of [0, 1, 2]) {
+      const left = await leftAt(card);
+      expect(turnLimitMs(4000, table())).toBe(12000);
+      expect(left).toBeGreaterThan(4000);
+      expect(left).toBeLessThanOrEqual(12000);
+    }
+    const fourth = await leftAt(3);
+    expect(turnLimitMs(4000, table())).toBe(4000);
+    expect(fourth).toBeLessThanOrEqual(4000);
+  }, 30000);
+});

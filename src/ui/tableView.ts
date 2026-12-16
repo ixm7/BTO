@@ -172,6 +172,8 @@ function callCell(call: Call, alert?: string): HTMLElement {
 }
 
 export interface TableViewOptions {
+  /** The turn clock to show in the status line, if a person's turn is on the clock. */
+  clock?: HTMLElement | null;
   /**
    * A board that has been played, shown as it ended. Nothing is waiting on
    * anybody, so the line that says who the table is waiting for is left off.
@@ -399,7 +401,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
        tip hangs on the wrapper, since a disabled button answers no hover. */
     claimBtn = why ? h('span.tip', { 'data-tip': why, 'aria-label': why }, btn) : btn;
   }
-  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', status) : status), claimBtn));
+  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', status) : status, o.frozen ? null : o.clock ?? null), claimBtn));
   return out;
 }
 

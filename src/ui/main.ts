@@ -10,7 +10,7 @@ import { qrSvg } from './qr';
 import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
-import { ROBOT_DELAY_MS, TournamentNode, deviceScore } from '../tournament/node';
+import { ROBOT_DELAY_MS, TournamentNode, deviceScore, idleMoments, turnKey, turnLimitMs } from '../tournament/node';
 import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
@@ -1995,7 +1995,8 @@ function openAbout(): void {
       h('li', 'Pick a tournament and ', h('b', 'Register'),
         ' to be randomly paired or use the Partners List.'),
       h('li', 'If you exceed the timeout limit set by the tournament director for each bid/play, '
-        + 'you will be replaced by a Robot. ',
+        + 'you will be replaced by a Robot. The opening lead, dummy\u2019s first card and the first card after it get '
+        + 'three times as long; the \u23F3 bar beside the table\u2019s status shows how much of the time is used. ',
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
@@ -3630,6 +3631,51 @@ let warnTimer: (() => void) | null = null;
 let warnKey = '';
 let wasRetired = false;
 
+/*
+ * The turn clock, shown to everybody at the table: how much of the time the
+ * player in turn has used. Each page times the turn from the moment it sees
+ * the turn begin, which is within a moment of when the table's host does.
+ * Five segments, filling green to reddish orange, an hourglass for a label,
+ * and a tip that moves on only when a segment fills: "40% of 20-second
+ * timeout". The last segment never fills; by then the seat has been taken.
+ */
+const turnSeenAt = new Map<string, number>();
+const CLOCK_COLOURS = ['#009E73', '#7FB33F', '#E0C21A', '#E69F00', '#D55E00'];
+function turnClock(n: TournamentNode, table: TableState): HTMLElement | null {
+  const limit = n.idleLimitMs;
+  const turn = turnAt(table);
+  if (!(limit > 0) || !turn || table.boardNo === null || table.claim) return null;
+  if (table.seats[turn.controller].bot) return null;
+  const key = `${n.state?.config.id}:${table.index}:${turnKey(table)}`;
+  if (!turnSeenAt.has(key)) {
+    if (turnSeenAt.size > 200) turnSeenAt.clear();
+    turnSeenAt.set(key, Date.now());
+  }
+  const started = turnSeenAt.get(key) as number;
+  const total = idleMoments(turnLimitMs(limit, table)).retireAt;
+  const seconds = Math.round(total / 1000);
+  const segs = CLOCK_COLOURS.map(() => h('span.seg'));
+  const el = h('span.turnclock', { role: 'img' }, h('span.glass', { 'aria-hidden': 'true' }, '\u23F3'), h('span.segs', ...segs));
+  let shown = -1;
+  const paint = (): void => {
+    const step = Math.max(0, Math.min(4, Math.floor(((Date.now() - started) / total) * 5)));
+    if (step === shown) return;
+    shown = step;
+    segs.forEach((seg, i) => { seg.style.background = i < step ? (CLOCK_COLOURS[i] as string) : ''; });
+    const tip = `${step * 20}% to ${seconds}-second timeout`;
+    el.setAttribute('data-tip', tip);
+    el.setAttribute('aria-label', tip);
+  };
+  paint();
+  let attached = false, waited = 0;
+  const tick = setInterval(() => {
+    if (!el.isConnected) { if (attached || ++waited > 3) clearInterval(tick); return; }
+    attached = true;
+    paint();
+  }, 500);
+  return el;
+}
+
 /** This seat's clock at my table, when it is my turn and the clock is running. */
 function myClock(): { key: string; leftMs: number; warnInMs: number } | null {
   const n = node;
@@ -3959,6 +4005,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         onPlayerInfo: (p) => openPlayerInfo(p, n.state?.config.robots),
         robots: n.state?.config.robots,
         panel: boardPanel,
+        clock: turnClock(n, table),
       }));
       if (n.lastError) main.append(h('div.error', n.lastError));
     } else {
