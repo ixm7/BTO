@@ -597,7 +597,11 @@ export class TournamentNode {
 
   /** Coordinator only: validate, append and broadcast. Returns false if the event was illegal. */
   private append(ev: TEvent): boolean {
-    try { this.applyLocal(ev, true); } catch (e) { this.lastError = (e as Error).message; return false; }
+    /* A refusal here is the host's business, not the player's: most often a
+       robot's card that arrives a moment late, after the board has moved on.
+       It is refused, and nothing more. The player's own mistakes are caught
+       in submit(), and shown from there. */
+    try { this.applyLocal(ev, true); } catch { return false; }
     this.transport.send({ k: 'ev', seq: this.log.length - 1, ev } satisfies Msg);
     this.emit();
     this.scheduleAuto();

@@ -364,3 +364,21 @@ describe('more time for the turns that deserve thought', () => {
     expect(fourth).toBeLessThanOrEqual(4000);
   }, 30000);
 });
+
+describe('a move the host refuses on its own account', () => {
+  it('is not shown to the player as their error', async () => {
+    const hub = new MemoryHub();
+    const all = [0, 1, 2, 3].map((i) => join(hub, { playerId: `e${i}`, isDirector: i === 0 }, 4000));
+    await until(() => all.every((n) => n.lobby().length === 4));
+    all[0]!.start({ id: 'te', name: 'Late', boardsPerRound: 1, rounds: 1, seed: 'fixed' });
+    await until(() => all.every((n) => n.state !== null));
+    const host = all[0]!;
+    const table = host.state!.tables[0]!;
+    expect(table.play).toBeNull();
+    /* A card that arrives during the auction — a robot's, chosen too late. */
+    const card = table.deal!.N[0]!;
+    const ok = (host as unknown as { append(ev: TEvent): boolean }).append({ t: 'play', table: 0, seat: 'N', card } as TEvent);
+    expect(ok).toBe(false);
+    expect(host.lastError).toBeNull();
+  });
+});
