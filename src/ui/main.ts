@@ -832,7 +832,7 @@ function sayTimeouts(l: Listing): void {
   if (!me || !(l.registrations ?? []).some((r) => r.login.toLowerCase() === me)) return;
   timeoutsSaid.add(l.number);
   const limit = idleSecOf(l.meta);
-  if (limit > 0) say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for each player's first bid, the opening lead and next 2 cards.`);
+  if (limit > 0) say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for each player's first bid, the opening lead, and the next two cards.`);
 }
 
 /**
