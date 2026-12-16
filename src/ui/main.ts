@@ -3661,6 +3661,31 @@ let wasRetired = false;
  */
 const turnSeenAt = new Map<string, number>();
 
+/*
+ * The auction ends on the third pass, and the table used to turn straight
+ * to the play: the calls moved aside before anybody had taken in that the
+ * last one was a pass. For a second after the page first sees the play
+ * begin, the finished auction stays in the middle of the table, passes and
+ * all; nothing can be called or played in that second, and it changes
+ * nothing for the game — the opening lead's clock has the time to spare.
+ */
+const AUCTION_HOLD_MS = 1000;
+const playSeenAt = new Map<string, number>();
+function auctionHeld(n: TournamentNode, table: TableState): boolean {
+  if (!table.play || !table.auction || table.boardNo === null) return false;
+  const key = `${n.state?.config.id}:${table.index}:${table.boardNo}`;
+  let at = playSeenAt.get(key);
+  if (at === undefined) {
+    /* Only a play just begun is held: not one found already under way on arriving. */
+    if (table.play.cardsPlayed > 1) return false;
+    at = Date.now();
+    if (playSeenAt.size > 200) playSeenAt.clear();
+    playSeenAt.set(key, at);
+    setTimeout(() => render(), AUCTION_HOLD_MS + 30);
+  }
+  return Date.now() - at < AUCTION_HOLD_MS;
+}
+
 /** The turn clock as it looks at 80%, for the About text: four of five segments filled. */
 function clockSample(): HTMLElement {
   return h('span.turnclock.sample', { 'aria-label': 'a sample at 80%' },
@@ -4027,8 +4052,11 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       /* Only our own table is worth listening to; a watched one is not ours
          to be prompted about. */
       if (at) soundCues(n, table);
+      /* For a moment after the last pass, the finished auction stays in view. */
+      const held = auctionHeld(n, table);
       main.append(renderTable({
-        table, mySeat: at?.seat ?? null, viewSeat: ownSeat,
+        table: held ? { ...table, play: null } : table, mySeat: held ? null : at?.seat ?? null, viewSeat: ownSeat,
+        ...(held ? { frozen: true } : {}),
         onCall: (c, alert) => n.call(c, alert), onPlay: (seat, card) => n.play(seat, card),
         onClaim: () => openClaim(n), onAnswerClaim: (yes) => n.answerClaim(yes), onWithdrawClaim: () => n.withdrawClaim(),
         isPresent: (id) => n.isPresent(id),
@@ -4036,7 +4064,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         onPlayerInfo: (p) => openPlayerInfo(p, n.state?.config.robots),
         robots: n.state?.config.robots,
         panel: boardPanel,
-        clock: turnClock(n, table),
+        clock: held ? null : turnClock(n, table),
       }));
       if (n.lastError) main.append(h('div.error', n.lastError));
     } else {
