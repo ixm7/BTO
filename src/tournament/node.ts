@@ -878,21 +878,28 @@ export function idleMoments(limit: number): { warnAt: number; retireAt: number }
 
 /**
  * Turns that deserve thought get more time, as a multiple of the director's
- * limit: the opening lead, dummy's first card (declarer planning the hand),
- * and third hand's first card (the first look at dummy). Kept here, one
- * number each, so they are easy to change; every host and every page reads
- * them from here, so they all agree on when a turn runs out.
+ * limit: each player's first call (sizing up a new hand), the opening lead,
+ * dummy's first card (declarer planning the hand), and third hand's first
+ * card (the first look at dummy). Kept here, one number each, so they are
+ * easy to change; every host and every page reads them from here, so they
+ * all agree on when a turn runs out.
  */
-export const TURN_TIME_FACTORS = { openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 } as const;
+export const TURN_TIME_FACTORS = { firstCall: 3, openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 } as const;
+
+/** How many times the director's limit the turn now waiting at this table has. */
+export function turnFactor(table: TableState): number {
+  const turn = turnAt(table);
+  if (!turn) return 1;
+  if (turn.phase === 'auction') return (table.auction?.calls.length ?? 0) < 4 ? TURN_TIME_FACTORS.firstCall : 1;
+  if (!table.play) return 1;
+  const n = table.play.cardsPlayed;
+  return n === 0 ? TURN_TIME_FACTORS.openingLead : n === 1 ? TURN_TIME_FACTORS.dummyFirst
+    : n === 2 ? TURN_TIME_FACTORS.thirdHandFirst : 1;
+}
 
 /** The time limit for the turn now waiting at this table. */
 export function turnLimitMs(limit: number, table: TableState): number {
-  const turn = turnAt(table);
-  if (!turn || turn.phase !== 'play' || !table.play) return limit;
-  const n = table.play.cardsPlayed;
-  const f = n === 0 ? TURN_TIME_FACTORS.openingLead : n === 1 ? TURN_TIME_FACTORS.dummyFirst
-    : n === 2 ? TURN_TIME_FACTORS.thirdHandFirst : 1;
-  return limit * f;
+  return limit * turnFactor(table);
 }
 
 /** What the table is waiting for: changes with every call and every card. */

@@ -10,7 +10,7 @@ import { qrSvg } from './qr';
 import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
-import { ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnKey, turnLimitMs } from '../tournament/node';
+import { ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
 import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
@@ -832,7 +832,7 @@ function sayTimeouts(l: Listing): void {
   if (!me || !(l.registrations ?? []).some((r) => r.login.toLowerCase() === me)) return;
   timeoutsSaid.add(l.number);
   const limit = idleSecOf(l.meta);
-  if (limit > 0) say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for opening lead and next 2 cards.`);
+  if (limit > 0) say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for each player's first bid, the opening lead and next 2 cards.`);
 }
 
 /**
@@ -2014,8 +2014,9 @@ function openAbout(): void {
       h('li', 'Pick a tournament and ', h('b', 'Register'),
         ' to be randomly paired or use the Partners List.'),
       h('li', 'If you exceed the timeout limit set by the tournament director for each bid/play, '
-        + 'you will be replaced by a Robot. The opening lead, dummy\u2019s first card and the first card after it get '
-        + 'three times as long; the \u23F3 bar beside the table\u2019s status shows how much of the time is used. ',
+        + 'you will be replaced by a Robot. Each player\u2019s first bid, the opening lead, dummy\u2019s first card '
+        + 'and the first card after it get three times as long; the \u23F3 bar beside the table\u2019s status shows how '
+        + 'much of the time is used, and is longer when there is more of it. ',
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
@@ -3673,14 +3674,19 @@ function turnClock(n: TournamentNode, table: TableState): HTMLElement | null {
   const started = turnSeenAt.get(key) as number;
   const total = idleMoments(turnLimitMs(limit, table)).retireAt;
   const seconds = Math.round(total / 1000);
-  const segs = CLOCK_COLOURS.map(() => h('span.seg'));
-  const el = h('span.turnclock', { role: 'img' }, h('span.glass', { 'aria-hidden': 'true' }, '\u23F3'), h('span.segs', ...segs));
+  /* A turn with more time is a longer bar: each fifth is as many blocks, all
+     one colour, as the turn has times the usual limit. The width says "more
+     time" at a glance; the fifths still fill as before. */
+  const per = Math.max(1, Math.round(turnFactor(table)));
+  const segs = CLOCK_COLOURS.map(() => Array.from({ length: per }, () => h('span.seg')));
+  const el = h('span.turnclock', { role: 'img' }, h('span.glass', { 'aria-hidden': 'true' }, '\u23F3'),
+    h('span.segs', ...segs.map((blocks) => h('span.fifth', ...blocks))));
   let shown = -1;
   const paint = (): void => {
     const step = Math.max(0, Math.min(4, Math.floor(((Date.now() - started) / total) * 5)));
     if (step === shown) return;
     shown = step;
-    segs.forEach((seg, i) => { seg.style.background = i < step ? (CLOCK_COLOURS[i] as string) : ''; });
+    segs.forEach((blocks, i) => { for (const seg of blocks) seg.style.background = i < step ? (CLOCK_COLOURS[i] as string) : ''; });
     const tip = `${step * 20}% to ${seconds}-second timeout`;
     el.setAttribute('data-tip', tip);
     el.setAttribute('aria-label', tip);

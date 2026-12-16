@@ -936,4 +936,5 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
 .turnclock { display: inline-flex; align-items: center; gap: 7px; margin-left: 12px; vertical-align: middle; cursor: default; }
 .turnclock .glass { font-size: 1.35rem; line-height: 1; }
 .turnclock .segs { display: inline-flex; gap: 3px; }
+.turnclock .fifth { display: inline-flex; gap: 2px; }
 .turnclock .seg { width: 22px; height: 12px; border-radius: 3px; background: rgba(0, 0, 0, .12); border: 1px solid rgba(0, 0, 0, .12); }

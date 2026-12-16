@@ -65,7 +65,8 @@ describe('replacing a player who stops responding', () => {
     await until(() => n.idleClock(0) !== null);
     const first = n.idleClock(0)!;
     expect(first.leftMs).toBeGreaterThan(0);
-    expect(first.leftMs).toBeLessThanOrEqual(4000);
+    /* The first call of a board has three times the limit. */
+    expect(first.leftMs).toBeLessThanOrEqual(3 * 4000);
 
     await sleep(150);
     const later = n.idleClock(0)!;
@@ -93,7 +94,8 @@ describe('replacing a player who stops responding', () => {
     await until(() => host.idleClock(0) !== null);
     /* Let the seat on turn keep the table waiting for a while. */
     await sleep(1500);
-    expect(host.idleClock(0)!.leftMs).toBeLessThan(3000);
+    /* A first call: three times the 4-second limit, counting down. */
+    expect(host.idleClock(0)!.leftMs).toBeLessThan(3 * 4000 - 1000);
 
     const table = host.state!.tables[0]!;
     const turn = turnAt(table)!;
@@ -328,7 +330,29 @@ describe('more time for the turns that deserve thought', () => {
       await until(() => host.idleClock(0) !== null);
       return host.idleClock(0)!.leftMs;
     };
-    expect(TURN_TIME_FACTORS).toEqual({ openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 });
+    expect(TURN_TIME_FACTORS).toEqual({ firstCall: 3, openingLead: 3, dummyFirst: 3, thirdHandFirst: 3 });
+    /* Each player's first call: three times; the fifth call onwards, the usual limit. */
+    await until(() => host.idleClock(0) !== null);
+    expect(table().auction!.calls.length).toBe(0);
+    expect(turnLimitMs(4000, table())).toBe(12000);
+    expect(host.idleClock(0)!.leftMs).toBeGreaterThan(4000);
+    const callsTo = async (k: number): Promise<void> => {
+      const t0 = Date.now();
+      while ((table().auction?.calls.length ?? 99) < k && !table().play) {
+        if (Date.now() - t0 > 5000) throw new Error('auction stalled');
+        for (const n of all) {
+          const at = n.mySeat(); const turn = at && turnAt(at.table);
+          if (at && turn && turn.controller === at.seat && turn.phase === 'auction' && at.table.auction!.calls.length < k) {
+            n.call(chooseCall(at.table.deal![turn.seat], at.table.auction!, turn.seat));
+          }
+        }
+        await sleep(5);
+      }
+    };
+    await callsTo(3);
+    expect(turnLimitMs(4000, table())).toBe(12000);
+    await callsTo(4);
+    if (!table().play) expect(turnLimitMs(4000, table())).toBe(4000);
     for (const card of [0, 1, 2]) {
       const left = await leftAt(card);
       expect(turnLimitMs(4000, table())).toBe(12000);
