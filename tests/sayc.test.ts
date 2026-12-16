@@ -431,9 +431,9 @@ describe('a bid of their suit is the good raise, never a suit of its own', () =>
     const read = readAuction(auction(`${theyBidTwo} 2S`), sys);
     expect(read.says.at(-1)).toContain('good raise of diamonds');
     expect(read.told.at(-1)?.forcing).toBe(true);
-    /* Their suit says nothing about holding it. */
+    /* Their suit says nothing about holding it. Nor, now that it may be
+       only a stopper ask, does it promise diamonds. */
     expect(read.know.N.len.S[0]).toBe(0);
-    expect(read.know.N.len.D[0]).toBeGreaterThanOrEqual(3);
   });
 
   it('is still the raise when only the opening side has bid a suit', () => {
@@ -600,5 +600,66 @@ describe('SAYC: game tries, control bids, splinters, reverses, fourth suit', () 
     /* Opener: a heart stopper, no spade support: 2NT. Three spades: raises. */
     expect(bid('K9.A5.AJ763.Q842', '1D P 1S P 2C P 2H P')).toBe('2N');
     expect(bid('K94.A5.AJ76.Q842', '1D P 1S P 2C P 2H P')).toBe('2S');
+  });
+});
+
+describe('cue bids of their suit', () => {
+  const said = (calls: string) => readAuction(auction(calls)).says.at(-1)!;
+  const told = (calls: string) => readAuction(auction(calls)).told.at(-1)!;
+
+  it('over their one of a major is Michaels: the other major and a minor', () => {
+    /* North opens 1H; East has five spades and five diamonds. */
+    expect(bid('KQ975.4.AJ862.93', '1H')).toBe('2H');
+    expect(said('1H 2H')).toMatch(/Michaels: five spades and five cards in a minor/);
+    expect(told('1H 2H').forcing).toBe(true);
+    /* Over hearts and spades too: the other major is hearts. */
+    expect(bid('4.KQ975.AJ862.93', '1S')).toBe('2S');
+  });
+
+  it('over their minor is still both majors, in the balancing seat too', () => {
+    expect(bid('KQ975.AJ862.4.93', '1D')).toBe('2D');
+    expect(bid('KQ975.AJ862.4.93', '1D P P')).toBe('2D');
+  });
+
+  it('the advancer of Michaels over a major: spades with three, else asks for the minor', () => {
+    /* 1H (2H) P, South to advance: three spades bids them. */
+    expect(bid('J83.KQ62.Q74.J52', '1H 2H P')).toBe('2S');
+    /* Two spades: 2NT asks which minor, and Michaels names it. */
+    expect(bid('J8.KQ62.Q743.J52', '1H 2H P')).toBe('2N');
+    expect(told('1H 2H P 2N').tag).toBe('michaels-ask');
+    expect(bid('KQ975.4.AJ862.93', '1H 2H P 2N P')).toBe('3D');
+    expect(bid('KQ975.4.93.AJ862', '1H 2H P 2N P')).toBe('3C');
+  });
+
+  it('after partner opened, two of their suit asks for a stopper', () => {
+    /* 1H (1S) 2S: game values, two hearts, no spade stopper. */
+    expect(bid('874.Q4.AKJ5.KQ43', '1H 1S')).toBe('2S');
+    expect(said('1H 1S 2S')).toMatch(/stopper in spades/);
+    expect(told('1H 1S 2S').forcing).toBe(true);
+    /* Opener: a spade stopper and a minimum, 2NT; with extras, 3NT; with none, back to hearts. */
+    expect(bid('KJ5.AJ985.Q72.84', '1H 1S 2S P')).toBe('2N');
+    expect(bid('KJ5.AKJ85.Q72.A4', '1H 1S 2S P')).toBe('3N');
+    expect(bid('75.AKJ985.Q72.84', '1H 1S 2S P')).toBe('3H');
+  });
+
+  it('up to three spades it asks the same question', () => {
+    /* 1H (2C) 3C: no club stopper, game values. */
+    expect(bid('AQ74.Q4.AKJ5.743', '1H 2C')).toBe('3C');
+    expect(said('1H 2C 3C')).toMatch(/stopper in clubs/);
+    expect(bid('K5.AJ985.Q72.KJ4', '1H 2C 3C P')).toBe('3N');
+  });
+
+  it('is never passed, even when the system has no meaning for it', () => {
+    /* (1H) P (2H) 3H: partner has bid no suit, so this cue is off the
+       system — but it is still not a place to play. */
+    expect(told('1H P 2H 3H').forcing).toBe(true);
+    expect(bid('9643.852.Q74.J52', '1H P 2H 3H P')).not.toBe('Pass');
+    expect(bid('9643.852.Q74.J52', '1H 2H P')).not.toBe('Pass');
+    expect(bid('9643.KJ2.Q74.J52', '1H 1S 2S P')).not.toBe('Pass');
+  });
+
+  it('their Stayman or transfer is not their suit: bidding it is natural', () => {
+    /* (1NT) P (2C Stayman) 3C is clubs, and may be passed. */
+    expect(said('1N P 2C 3C')).not.toMatch(/stopper|Michaels/);
   });
 });

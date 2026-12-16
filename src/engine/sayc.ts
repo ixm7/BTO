@@ -11,8 +11,9 @@
  *
  * Covered: 5-card majors, 15–17 1NT with Stayman and Jacoby transfers, strong
  * 2♣, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters,
- * take-out and negative doubles, overcalls, Michaels over a minor, the unusual
- * 2NT, reverses with Ingberman 2NT, fourth suit forcing (one round), help-suit
+ * take-out and negative doubles, overcalls, Michaels (a cue bid of their
+ * one-level opening), the unusual 2NT, cue bids of their suit that ask for a
+ * stopper, reverses with Ingberman 2NT, fourth suit forcing (one round), help-suit
  * game tries, control bids (the ace or a void, cheapest first) and Blackwood.
  * Once a suit is agreed, a new suit is a game try below three of it and a
  * control bid above, never a place to play and never passed.
@@ -120,13 +121,13 @@ const mid = (r: Range): number => (r[0] + r[1]) / 2;
 interface Told { tag: string; forcing: boolean }
 
 /** Calls in a suit that say nothing about holding it. */
-const CUES = ['cue-raise', 'western', 'cue'];
+const CUES = ['cue-raise', 'western', 'cue', 'cuebid'];
 
 /** Calls that do not show the suit they name. */
 const ARTIFICIAL = new Set([...CUES, 'stayman', 'accept', 'jacoby2nt', 'blackwood', 'waiting', '2c', 'negdbl', 'takeout',
-  'penalty', 'rdbl', 'michaels', 'gametry', 'control', 'splinter', 'fsf', 'ingberman', 'relay', 'nt22', 'quant']);
+  'penalty', 'rdbl', 'michaels', 'michaels-ask', 'gametry', 'control', 'splinter', 'fsf', 'ingberman', 'relay', 'nt22', 'quant']);
 const natural = (tag: string, s: Strain): boolean => isSuit(s) && !ARTIFICIAL.has(tag)
-  && !tag.startsWith('aces:') && !tag.startsWith('transfer:') && !tag.startsWith('unusual:')
+  && !tag.startsWith('aces:') && !tag.startsWith('transfer:') && !tag.startsWith('unusual:') && !tag.startsWith('michaels')
   && (tag !== 'stayans' || isMajor(s));
 /** Calls that agree partner's first suit without naming it. */
 const SUPPORT = new Set(['jacoby2nt', 'splinter', 'cue-raise']);
@@ -161,6 +162,8 @@ interface Ctx {
   opener: Seat | null;
   /** Suits the opponents have bid. */
   theirs: Suit[];
+  /** Suits the opponents have bid naturally, as showing that suit. */
+  theirNatural: Suit[];
   /** The lowest legal level in a strain, or 0 if there is none. */
   cheapest(strain: Strain): number;
   /** Partner's last call was forcing and the hand between passed. */
@@ -185,12 +188,18 @@ function makeCtx(a: AuctionState, me: Seat, know: Record<Seat, Shape>, told: Tol
   const last = lastBid(a);
   const firstBid = a.calls.find((e) => e.call.type === 'bid');
   const theirs: Suit[] = [];
+  const theirNatural: Suit[] = [];
   a.calls.forEach((e, i) => {
     /* A cue of our suit is not a suit of theirs: it says nothing about
        holding it, and treating it as theirs turned our own suit into one we
        had to stop — and made our raise of it read as a cue. */
-    if (CUES.includes(told[i]?.tag ?? '')) return;
-    if (e.call.type === 'bid' && sideOf(e.seat) !== sideOf(me) && isSuit(e.call.strain) && !theirs.includes(e.call.strain)) theirs.push(e.call.strain);
+    if (e.call.type !== 'bid' || sideOf(e.seat) === sideOf(me) || !isSuit(e.call.strain)) return;
+    const tag = told[i]?.tag ?? '';
+    /* Their bids that truly show the suit named: a bid of one of those by us is a cue. */
+    if (natural(tag, e.call.strain) && !theirNatural.includes(e.call.strain)) theirNatural.push(e.call.strain);
+    /* Nor is their Michaels a suit of theirs: it shows two others. */
+    if (CUES.includes(tag) || tag.startsWith('michaels')) return;
+    if (!theirs.includes(e.call.strain)) theirs.push(e.call.strain);
   });
   const legal = (c: Call): boolean => illegalReason(a, me, c) === null;
   const pdLast = by(pd).at(-1);
@@ -199,7 +208,7 @@ function makeCtx(a: AuctionState, me: Seat, know: Record<Seat, Shape>, told: Tol
   return {
     a, me, pd, lho, rho, know, told, last, legal, by, acts,
     opener: firstBid?.seat ?? null,
-    theirs,
+    theirs, theirNatural,
     cheapest: (strain) => { for (let l = 1; l <= 7; l++) if (legal(B(l, strain))) return l; return 0; },
     forced: !!pdLast && !!told[pdLast.i]?.forcing && (!rhoCall || rhoCall.type === 'pass'),
     rhoCall,
@@ -371,9 +380,8 @@ function respondToOne(c: Ctx, x: Suit): Rule[] {
 
   if (overcall && isSuit(overcall.strain)) {
     const y = overcall.strain;
-    /* The cue bid is the strong raise once they have come in. */
-    out.push(...cueRaises(c, x, 10, need, (v) => isMajor(x) || !MAJORS.some((m) => m !== y && v.len[m] >= 5)));
-    out.push(...westernCues(c, 13));
+    /* Their suit asks for a stopper — and is also the strong raise. */
+    out.push(...cueAsks(c, x, 10, need, 13, (v) => isMajor(x) || !MAJORS.some((m) => m !== y && v.len[m] >= 5)));
     /* Four trumps are worth the three level and no more, so the weak raise
        exists only where the jump lands there. Higher, the hand simply passes. */
     const jump = jumpLevel(c, x);
@@ -462,21 +470,27 @@ function respondToOne(c: Ctx, x: Suit): Rule[] {
 }
 
 /**
- * A bid of a suit the opponents have bid is never natural: it is the strong
- * raise of partner's suit — limit values or better with support — and it is
- * forcing, so partner may not pass it. Where they have bid two suits either
- * one says the same thing, so each is offered; the suit on the right is the
- * one usually chosen.
+ * Once partner has bid a suit, a bid of theirs — up to three spades — is never
+ * natural and never passed. It asks partner to bid no-trump with a stopper in
+ * their suit: the asker has game values and no stopper. At the two level it
+ * may instead be a good raise of partner's suit (limit values or better with
+ * support), who is happy in no-trump opposite a stopper and goes back to the
+ * suit otherwise. Higher than three spades a bid of theirs is a control bid.
+ * Where they have bid two suits, the one on the right is the usual choice.
  */
-function cueRaises(c: Ctx, p: Suit, min: number, need: number, when?: (v: View) => boolean): Rule[] {
+function cueAsks(c: Ctx, p: Suit, raiseMin: number, need: number, gameMin: number,
+  raiseWhen?: (v: View) => boolean, enough?: (v: View) => boolean): Rule[] {
   const out: Rule[] = [];
   for (const t of theirSuits(c)) {
     const l = c.cheapest(t);
-    if (l !== 2) continue;
+    if (!l || bidValue(l, t) > bidValue(3, 'S')) continue;
+    /* The raise has room only at the two level: higher, a fit is better bid directly. */
+    const raise = (v: View): boolean => l === 2 && v.len[p] >= need && v.hcp >= raiseMin && (!raiseWhen || raiseWhen(v));
+    const game = (v: View): boolean => v.hcp >= gameMin && !v.stop(t);
     out.push({
-      call: B(l, t), says: `A good raise of ${NAME[p]}: ${min} or more points with support`,
-      hcp: R(min, 37), len: { [p]: [need, 13] }, ...(when ? { when } : {}),
-      forcing: true, tag: 'cue-raise', alert: true,
+      call: B(l, t), says: `Cue bid: asks for a stopper in ${NAME[t]} for no-trump${l === 2 ? `, or a good raise of ${NAME[p]}` : ''}`,
+      hcp: R(l === 2 ? Math.min(raiseMin, gameMin || raiseMin) : gameMin, 37), when: (v) => (raise(v) || game(v)) && (!enough || enough(v)),
+      forcing: true, tag: 'western', alert: true,
     });
   }
   return out;
@@ -487,23 +501,6 @@ function theirSuits(c: Ctx): Suit[] {
   const rhoLast = c.acts(c.rho).at(-1)?.e.call;
   const rhoSuit = rhoLast?.type === 'bid' && isSuit(rhoLast.strain) ? rhoLast.strain : null;
   return c.theirs.slice().sort((a, b) => (a === rhoSuit ? -1 : b === rhoSuit ? 1 : c.cheapest(a) - c.cheapest(b)));
-}
-
-/**
- * Higher up, a bid of their suit asks a different question. The Western cue
- * bid at the three level says: three no-trump is where this hand belongs if
- * you can stop their suit, because I cannot. Forcing, like every cue.
- */
-function westernCues(c: Ctx, min: number, enough?: (v: View) => boolean): Rule[] {
-  const out: Rule[] = [];
-  for (const t of theirSuits(c)) {
-    if (c.cheapest(t) !== 3) continue;
-    out.push({
-      call: B(3, t), says: `Asks for a stopper in ${NAME[t]} for three no-trump`,
-      hcp: R(min, 37), when: (v) => !v.stop(t) && (!enough || enough(v)), forcing: true, tag: 'western', alert: true,
-    });
-  }
-  return out;
 }
 
 /** Suits that would be new: not partner's, not theirs. */
@@ -587,7 +584,13 @@ function defensive(c: Ctx): Rule[] {
 
   if (simple && last.level === 1 && last.strain !== 'N') {
     out.push({ call: B(1, 'N'), says: `${15 - light}–${18 - light} points, balanced, their suit stopped`, hcp: R(15 - light, 18 - light), when: (v) => v.balanced && v.stop(t), tag: 'nt-overcall' });
-    if (!isMajor(t) && !balancing) out.push({ call: B(2, t), says: 'Michaels: five hearts and five spades', hcp: R(7, 37), len: { H: [5, 13], S: [5, 13] }, forcing: true, tag: 'michaels', alert: true });
+    /* Michaels: their suit, bid back at once, is never passed. Over a minor
+       it shows both majors; over a major, the other major and a minor. */
+    if (!isMajor(t)) out.push({ call: B(2, t), says: 'Michaels: five hearts and five spades', hcp: R(7, 37), len: { H: [5, 13], S: [5, 13] }, forcing: true, tag: 'michaels', alert: true });
+    else {
+      const o: Suit = t === 'H' ? 'S' : 'H';
+      out.push({ call: B(2, t), says: `Michaels: five ${NAME[o]} and five cards in a minor`, hcp: R(7, 37), len: { [o]: [5, 13] }, when: (v) => v.len.C >= 5 || v.len.D >= 5, forcing: true, tag: `michaels:${o}`, alert: true });
+    }
     const low = unbid.slice().sort((p, q) => SUITS.indexOf(p) - SUITS.indexOf(q)).slice(0, 2) as [Suit, Suit];
     if (!balancing) out.push({ call: B(2, 'N'), says: `Unusual: five ${NAME[low[0]]} and five ${NAME[low[1]]}`, hcp: R(7, 37), len: { [low[0]]: [5, 13], [low[1]]: [5, 13] }, forcing: true, tag: `unusual:${low[0]}${low[1]}`, alert: true });
   }
@@ -627,7 +630,7 @@ function defensive(c: Ctx): Rule[] {
 
 function advanceOvercall(c: Ctx, p: Suit, level: number): Rule[] {
   const out: Rule[] = [];
-  out.push(...cueRaises(c, p, 11, 3), ...westernCues(c, 14));
+  out.push(...cueAsks(c, p, 11, 3, 14));
   const jump = jumpLevel(c, p);
   if (jump === 3) out.push({ call: B(jump, p), says: 'Weak jump raise: four or more trumps, fewer than 6 points', hcp: R(0, 5), len: { [p]: [4, 13] }, when: (v) => v.short(p) >= 1, tag: 'preempt', alert: true });
   const cheap = c.cheapest(p);
@@ -688,6 +691,20 @@ function advanceTwoSuiter(c: Ctx, suits: Suit[]): Rule[] {
     const l = c.cheapest(s);
     if (l) out.push({ call: B(l, s), says: `Prefers ${NAME[s]}`, hcp: R(0, 11), when: (v) => pick(v) === s });
   }
+  return out;
+}
+
+/**
+ * Partner's Michaels over a major: the other major and an unknown minor. With
+ * three of the major, bid it; without, two no-trump asks which minor.
+ */
+function advanceMajorMichaels(c: Ctx, o: Suit): Rule[] {
+  const out: Rule[] = [];
+  if (c.legal(B(4, o))) out.push({ call: B(4, o), says: 'To play', hcp: R(12, 37), len: { [o]: [3, 13] } });
+  if (c.cheapest('N') === 2) out.push({ call: B(2, 'N'), says: 'Asks which minor', len: { [o]: [0, 2] }, forcing: true, tag: 'michaels-ask', alert: true });
+  const l = c.cheapest(o);
+  if (l) out.push({ call: B(l, o), says: `Prefers ${NAME[o]}`, hcp: R(0, 11) });
+  if (l) out.push({ call: B(l, o), says: `Prefers ${NAME[o]}`, fb: true });
   return out;
 }
 
@@ -784,14 +801,41 @@ function rebid(c: Ctx): Rule[] {
       out.push({ call: B(c.cheapest(x), x), says: 'A minimum', hcp: R(0, extra) });
       return out;
     }
-    if (pdTag === 'western' && pdCall.type === 'bid' && isSuit(pdCall.strain)) {
+    if (pdTag === 'michaels-ask') {
+      return [
+        { call: B(3, 'C'), says: 'My minor is clubs', len: { C: [5, 13] }, when: (v) => v.len.C >= v.len.D },
+        { call: B(3, 'D'), says: 'My minor is diamonds', len: { D: [5, 13] } },
+        { call: B(3, 'C'), says: 'My minor is clubs', fb: true },
+      ];
+    }
+    if ((pdTag === 'western' || pdTag === 'cuebid') && pdCall.type === 'bid' && isSuit(pdCall.strain)) {
       const t = pdCall.strain;
-      const out: Rule[] = [{ call: B(3, 'N'), says: `Three no-trump: ${NAME[t]} stopped`, when: (v) => v.stop(t), tag: 'final' }];
+      const n = c.cheapest('N');
+      /* With a stopper, no-trump: the cheapest, or game with something to spare. */
+      const out: Rule[] = [];
+      if (n === 2) {
+        const extra = c.opener === c.me ? 14 : 13;
+        out.push({ call: B(3, 'N'), says: `${NAME[t][0]!.toUpperCase()}${NAME[t].slice(1)} stopped, extra values`, hcp: R(extra, 37), when: (v) => v.stop(t) });
+        out.push({ call: B(2, 'N'), says: `${NAME[t][0]!.toUpperCase()}${NAME[t].slice(1)} stopped`, hcp: R(0, extra - 1), when: (v) => v.stop(t) });
+      } else if (n === 3) out.push({ call: B(3, 'N'), says: `Three no-trump: ${NAME[t]} stopped`, when: (v) => v.stop(t) });
       /* Without a stopper the hand belongs in a suit, so back to one of ours
          rather than a no-trump neither of us can hold up in. */
       const ourSuits: Suit[] = [];
       for (const x of [...c.acts(c.me), ...c.acts(c.pd)].map((e) => e.e.call)) {
         if (x.type === 'bid' && isSuit(x.strain) && !c.theirs.includes(x.strain) && !ourSuits.includes(x.strain)) ourSuits.push(x.strain);
+      }
+      /* After the two-level cue, which may be only a raise: with extra values,
+         one level more than needed in my own suit — game in a major, a push
+         towards it in a minor. Higher, partner has game values already. */
+      const own = ourSuits.find((x) => c.acts(c.me).some((e) => e.e.call.type === 'bid' && e.e.call.strain === x));
+      if (own && pdCall.level === 2) {
+        const l = c.cheapest(own);
+        const jump = isMajor(own) ? 4 : l + 1;
+        if (l && jump <= 4 && jump > l - (isMajor(own) ? 1 : 0) && c.legal(B(jump, own))) {
+          /* Opposite the good raise, an opening with something over a minimum is game in a major. */
+          const extra = c.opener === c.me ? 14 : 13;
+          out.push({ call: B(jump, own), says: `No stopper in ${NAME[t]}, extra values`, hcp: R(isMajor(own) ? extra - 1 : 15, 37), len: { [own]: [5, 13] }, when: (v) => !v.stop(t) && (isMajor(own) ? v.lp >= extra : v.hcp >= 15) });
+        }
       }
       for (const x of ourSuits) {
         const l = c.cheapest(x);
@@ -836,7 +880,25 @@ function rebid(c: Ctx): Rule[] {
     if (c.cheapest('N') === 3) out.push({ call: B(3, 'N'), says: 'To play: 18 or more points, their suit stopped', hcp: R(18, 37), when: (v) => c.theirs.every((t) => v.stop(t)) });
     return [...out, ...lastResort(place(c))];
   }
-  if (myTag.startsWith('unusual:') || myTag === 'michaels') return [{ call: PASS, says: 'Pass', when: (v) => v.hcp < 17 }, ...lastResort(place(c))];
+  /* I cued their suit and partner has answered. If I had the good raise of
+     partner's major, the major is where we play: game with enough, otherwise
+     an invitation, or a pass if partner has already gone back to it. */
+  if (myTag === 'western' && pdCall?.type === 'bid' && mine.length === 1) {
+    const first = pds.find((x) => x.e.call.type === 'bid' && natural(c.tagOf(x.i), x.e.call.strain));
+    const p = first?.e.call.type === 'bid' && isSuit(first.e.call.strain) ? first.e.call.strain : null;
+    if (p && isMajor(p)) {
+      const pdMin = c.know[c.pd].hcp[0];
+      const fit = (v: View): boolean => v.len[p] >= 3;
+      const total = (v: View): number => v.hcp + v.short(p) + pdMin;
+      const out: Rule[] = [];
+      const backTo = pdCall.strain === p;
+      if (c.legal(B(4, p))) out.push({ call: B(4, p), says: 'To play: the good raise, enough for game', len: { [p]: [3, 13] }, when: (v) => fit(v) && total(v) >= 25 });
+      if (!backTo && c.cheapest(p) === 3) out.push({ call: B(3, p), says: 'The good raise: invites game', len: { [p]: [3, 13] }, when: fit, tag: 'invite' });
+      if (backTo) out.push({ call: PASS, says: 'The good raise, no more', when: fit });
+      if (out.length) return [...out, ...place(c)];
+    }
+  }
+  if (myTag.startsWith('unusual:') || myTag.startsWith('michaels')) return [{ call: PASS, says: 'Pass', when: (v) => v.hcp < 17 }, ...lastResort(place(c))];
 
   /* ---- the no-trump bidder after an invitation ---- */
   if (pdTag === 'quant') return [{ call: B(6, 'N'), says: 'Accepts: a maximum', when: (v) => v.hcp > mid(c.know[c.me].hcp) }, { call: PASS, says: 'Declines: a minimum' }];
@@ -1323,9 +1385,8 @@ function place(c: Ctx): Rule[] {
     }
     /* Their suit, later in the auction, is still the good raise of ours. */
     const ours = c.acts(c.pd).map((x) => x.e.call).filter((x) => x.type === 'bid' && isSuit(x.strain)).at(-1);
-    if (ours?.type === 'bid' && isSuit(ours.strain) && !c.theirs.includes(ours.strain)) out.push(...cueRaises(c, ours.strain, 11, 3));
     /* Only with the values for game: the ask is not a way to compete. */
-    out.push(...westernCues(c, 0, (v) => total(v) >= 25));
+    if (ours?.type === 'bid' && isSuit(ours.strain) && !c.theirs.includes(ours.strain)) out.push(...cueAsks(c, ours.strain, 11, 3, 0, undefined, (v) => total(v) >= 25));
     out.push({ call: PASS, says: 'Pass' });
     return out;
   }
@@ -1441,6 +1502,11 @@ function place(c: Ctx): Rule[] {
   return out;
 }
 
+/** A bid by `c.me`'s side of a suit the opponents have bid naturally. */
+function cuesTheirs(c: Ctx, call: Call): call is Call & { type: 'bid' } {
+  return call.type === 'bid' && isSuit(call.strain) && c.theirNatural.includes(call.strain);
+}
+
 /* ================================================================ dispatch */
 
 function rulesFor(c: Ctx): Rule[] {
@@ -1475,6 +1541,7 @@ function rulesFor(c: Ctx): Rule[] {
   /* Partner came in over their opening. */
   if (tag === 'nt-overcall') return quiet ? ntResponses(c, call.level, 15, 18) : ntInterfered(c);
   if (tag === 'michaels') return advanceTwoSuiter(c, ['H', 'S']);
+  if (tag.startsWith('michaels:')) return advanceMajorMichaels(c, tag.slice(9) as Suit);
   if (tag.startsWith('unusual:')) return advanceTwoSuiter(c, [tag[8] as Suit, tag[9] as Suit]);
   if (isSuit(call.strain)) return advanceOvercall(c, call.strain, call.level);
   return [{ call: PASS, says: 'Pass' }];
@@ -1537,8 +1604,12 @@ export function readAuction(a: AuctionState, sys: System = 'sayc'): Reading {
         tag = pdPrev?.type === 'bid' && pdPrev.strain === 'N' ? 'quant' : 'blackwood';
       } else if (e.call.type === 'double') {
         tag = c.last && c.last.level <= 2 && c.acts(c.pd).length === 0 ? 'takeout' : 'penalty';
+      } else if (cuesTheirs(c, e.call)) {
+        /* A bid of their suit is never a place to play: up to three spades
+           it asks for a stopper, higher it is a control. Either way, forcing. */
+        tag = bidValue(e.call.level, e.call.strain) <= bidValue(3, 'S') ? 'western' : 'cuebid';
       }
-      told.push({ tag, forcing: tag === 'blackwood' || tag === 'takeout' });
+      told.push({ tag, forcing: tag === 'blackwood' || tag === 'takeout' || tag === 'western' || tag === 'cuebid' });
       says.push('');
     }
   }
@@ -1552,7 +1623,11 @@ export function chooseSayc(hand: readonly Card[], a: AuctionState, seat: Seat, s
   const read = readAuction(a, sys);
   const c = makeCtx(a, seat, read.know, read.told, sys);
   const v = viewOf(hand);
-  const rules = rulesFor(c);
+  /* Partner has bid their suit and the next hand passed: that is never
+     where we play, so a robot does not pass it. */
+  const pdLast = c.by(c.pd).at(-1)?.e.call;
+  const noPass = !!pdLast && cuesTheirs(c, pdLast) && (!c.rhoCall || c.rhoCall.type === 'pass');
+  const rules = rulesFor(c).filter((r) => !noPass || r.call.type !== 'pass');
   for (const r of rules) {
     if (!c.legal(r.call) || !fits(r, v)) continue;
     /* A last resort must not borrow a call that partner would read as one of
@@ -1561,8 +1636,12 @@ export function chooseSayc(hand: readonly Card[], a: AuctionState, seat: Seat, s
     return { call: r.call, says: r.says, alert: !!r.alert };
   }
   /* Nothing fits. Pass, unless partner's call was forcing: then the cheapest bid in partner's suit or no-trump. */
-  if (c.forced) {
+  if (c.forced || noPass) {
     for (const r of rules) if (r.fb && c.legal(r.call) && r.call.type === 'bid') return { call: r.call, says: r.says, alert: false };
+  }
+  if (noPass) {
+    /* Nothing listed at all: the cheapest no-trump, or the cheapest bid there is. */
+    for (const s of ['N', 'C', 'D', 'H', 'S'] as Strain[]) { const l = c.cheapest(s); if (l) { const call = B(l, s); if (s === 'N' || SUITS.every((x) => c.cheapest(x) === 0 || bidValue(c.cheapest(x), x) >= bidValue(l, s))) return { call, says: s === 'N' ? 'Nothing more to show' : 'The cheapest bid', alert: false }; } }
   }
   return { call: PASS, says: 'Pass', alert: false };
 }

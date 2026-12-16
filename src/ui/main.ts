@@ -1771,7 +1771,7 @@ function robotConventions(sys: 'sayc' | '2/1'): string {
     + '5-card majors, 1\u2666 promises four, 1\u2663 can be short, 15\u201317 1NT, Stayman, Jacoby transfers, '
     + 'strong 2\u2663, weak twos and pre-empts, weak jump raises, Jacoby 2NT, splinters, help-suit game tries, '
     + 'control bids (ace or void), reverses with Ingberman 2NT, fourth suit forcing (one round), '
-    + 'take-out and negative doubles, Michaels over a minor, unusual 2NT and Blackwood.';
+    + 'take-out and negative doubles, Michaels, unusual 2NT, cue bids that ask for a stopper and Blackwood.';
 }
 
 /** How the robots bid: the system in full, convention by convention. */
@@ -1872,7 +1872,9 @@ function openRobotBidding(): void {
       item('1NT overcall', '15–18, balanced, their suit stopped.'),
       item('Take-out double', 'support for the unbid suits with opening values, or any strong hand (17+). The doubler’s '
         + 'partner must bid; a cue bid of their suit is strong and asks the doubler to choose.'),
-      item('Michaels', 'a cue bid of their minor: five hearts and five spades.'),
+      item('Michaels', 'a cue bid of their one-level opening, in any seat. Over a minor: five hearts and five spades. '
+        + 'Over a major: five of the other major and five of a minor; partner bids the major with three cards, '
+        + 'or 2NT to ask for the minor. Never passed.'),
       item('Unusual 2NT', 'five or more cards in each of the two lowest unbid suits.'),
       item('Over their 1NT', 'double is for penalty, 16 or more; a two-level suit is natural, six cards or a good five.'),
       item('Penalty doubles later', 'at the three level and above, when our side holds the balance of the points.')),
@@ -1880,8 +1882,10 @@ function openRobotBidding(): void {
     h('h3', 'When They Interfere'),
     h('ul',
       item('Negative double', 'through 2♠: four cards in the unbid major or majors, 6+ at the one level, 8+ higher.'),
-      item('Cue raise', 'a bid of their suit: limit values or better with support for partner, forcing.'),
-      item('Western cue', 'asks for a stopper in their suit for 3NT, with game values.'),
+      item('Cue bid', 'once partner has bid a suit, a bid of theirs up to 3♠ asks partner to bid no-trump with a '
+        + 'stopper in their suit: game values without one. At the two level it may instead be a good raise of '
+        + 'partner’s suit. Partner answers no-trump with a stopper (game with extra values), or goes back to our '
+        + 'suit without one. Above 3♠ a bid of their suit is a control bid. A cue bid is never passed.'),
       item('Redouble', 'after their take-out double: 10 or more, usually without a fit.')),
 
     h('h3', 'What They Don’t Do'),
