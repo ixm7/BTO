@@ -432,13 +432,6 @@ function startPolling(): void {
 function announceStart(l: Listing): void {
   const name = l.meta.name;
   startFanfare(name);
-  /* The time limits, said once as play begins: how long a turn has, and how
-     long the turns that deserve thought have. Read from the same numbers
-     the table's host goes by. */
-  const limit = idleSecOf(l.meta);
-  if (limit > 0) {
-    say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for opening lead and next 2 cards.`, 900);
-  }
   if (!document.hidden) return;
   const plain = document.title;
   document.title = '\u{1F514} Your table is ready';
@@ -767,7 +760,7 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 }
 
 /** The countdown as an element, for wherever a tournament is named. */
-const untilTag = (startUtc: string): HTMLElement | null => {
+const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   const t = countdown(startUtc);
   if (!t) return null;
   const el = h('span.until', { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
@@ -782,7 +775,7 @@ const untilTag = (startUtc: string): HTMLElement | null => {
     if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
     shown = true;
     const now = countdown(startUtc);
-    if (now === null) { clearInterval(tick); el.hidden = true; return; }
+    if (now === null) { clearInterval(tick); el.hidden = true; if (l) sayTimeouts(l); return; }
     if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
   }, 1000);
   return el;
@@ -791,7 +784,7 @@ const untilTag = (startUtc: string): HTMLElement | null => {
 function when(l: Listing): HTMLElement {
   const d = new Date(l.meta.startUtc);
   const mine = localTimeZone();
-  const soon = untilTag(l.meta.startUtc);
+  const soon = untilTag(l.meta.startUtc, l);
   return h('div', formatInZone(d, l.meta.timeZone), soon ? [' ', soon] : null,
     mine !== l.meta.timeZone ? h('div.muted', `${formatInZone(d, mine)} (your time)`) : null);
 }
@@ -825,6 +818,23 @@ function shownStatus(l: Listing, now = Date.now()): { word: string; cls: string 
   return { word, cls: 'starting' };
 }
 
+/*
+ * The time limits, said once as a tournament starts: the moment the countdown
+ * ends and the start steps begin, while a player is waiting with nothing to
+ * look at, not when the table appears and the cards need their attention.
+ * Only to players in the field, once per tournament, and read from the same
+ * numbers the table's host goes by.
+ */
+const timeoutsSaid = new Set<number>();
+function sayTimeouts(l: Listing): void {
+  if (timeoutsSaid.has(l.number)) return;
+  const me = myId();
+  if (!me || !(l.registrations ?? []).some((r) => r.login.toLowerCase() === me)) return;
+  timeoutsSaid.add(l.number);
+  const limit = idleSecOf(l.meta);
+  if (limit > 0) say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for opening lead and next 2 cards.`);
+}
+
 /**
  * The note before the start ("always play"), taken away on the second the
  * start steps begin, without waiting for the page to be redrawn.
@@ -854,6 +864,7 @@ function statusBadge(l: Listing): HTMLElement {
     if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
     shown = true;
     const now = shownStatus(l);
+    if (now.cls === 'starting' && Date.now() >= Date.parse(l.meta.startUtc)) sayTimeouts(l);
     if (el.textContent !== now.word) { el.textContent = now.word; el.className = `badge ${now.cls}`; }
   }, 1000);
   return el;
@@ -3460,7 +3471,7 @@ function waitingRoom(info: RoomInfo): HTMLElement {
   const d = directory();
   const head = h('div.row', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
-    h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc) ?? ''] : null),
+    h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'));
 
   if (session?.notPlaying) {
@@ -3886,7 +3897,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
   if (myTurn && reviewing) { reviewing = false; recBoard = null; recTable = null; }
   const head = h('div.row', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
-    h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc) ?? ''] : null),
+    h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'),
     state && state.results.length > 0
       ? h('button.open.inline', {
