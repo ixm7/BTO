@@ -2015,8 +2015,7 @@ function openAbout(): void {
         ' to be randomly paired or use the Partners List.'),
       h('li', 'If you exceed the timeout limit set by the tournament director for each bid/play, '
         + 'you will be replaced by a Robot. Each player\u2019s first bid, the opening lead, dummy\u2019s first card '
-        + 'and the first card after it get three times as long; the \u23F3 bar beside the table\u2019s status shows how '
-        + 'much of the time is used, and is longer when there is more of it. ',
+        + 'and the first card after it get three times as long; a \u23F3 progress bar below the table shows timeout status. ',
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
