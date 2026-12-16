@@ -431,9 +431,9 @@ describe('a bid of their suit is the good raise, never a suit of its own', () =>
     const read = readAuction(auction(`${theyBidTwo} 2S`), sys);
     expect(read.says.at(-1)).toContain('good raise of diamonds');
     expect(read.told.at(-1)?.forcing).toBe(true);
-    /* Their suit says nothing about holding it. Nor, now that it may be
-       only a stopper ask, does it promise diamonds. */
+    /* Their suit says nothing about holding it. */
     expect(read.know.N.len.S[0]).toBe(0);
+    expect(read.know.N.len.D[0]).toBeGreaterThanOrEqual(3);
   });
 
   it('is still the raise when only the opening side has bid a suit', () => {
@@ -631,18 +631,17 @@ describe('cue bids of their suit', () => {
     expect(bid('KQ975.4.93.AJ862', '1H 2H P 2N P')).toBe('3C');
   });
 
-  it('after partner opened, two of their suit asks for a stopper', () => {
-    /* 1H (1S) 2S: game values, two hearts, no spade stopper. */
-    expect(bid('874.Q4.AKJ5.KQ43', '1H 1S')).toBe('2S');
-    expect(said('1H 1S 2S')).toMatch(/stopper in spades/);
+  it('after partner opened, two of their suit is the good raise', () => {
+    /* 1H (1S) 2S: three hearts and limit values. */
+    expect(bid('874.Q94.AKJ5.Q43', '1H 1S')).toBe('2S');
+    expect(said('1H 1S 2S')).toMatch(/good raise of hearts/);
     expect(told('1H 1S 2S').forcing).toBe(true);
-    /* Opener: a spade stopper and a minimum, 2NT; with extras, 3NT; with none, back to hearts. */
-    expect(bid('KJ5.AJ985.Q72.84', '1H 1S 2S P')).toBe('2N');
-    expect(bid('KJ5.AKJ85.Q72.A4', '1H 1S 2S P')).toBe('3N');
+    /* Opener never passes it: a minimum goes back to hearts, extras bid game. */
     expect(bid('75.AKJ985.Q72.84', '1H 1S 2S P')).toBe('3H');
+    expect(bid('K5.AKJ985.A72.84', '1H 1S 2S P')).toBe('4H');
   });
 
-  it('up to three spades it asks the same question', () => {
+  it('at the three level, up to three spades, it asks for a stopper', () => {
     /* 1H (2C) 3C: no club stopper, game values. */
     expect(bid('AQ74.Q4.AKJ5.743', '1H 2C')).toBe('3C');
     expect(said('1H 2C 3C')).toMatch(/stopper in clubs/);

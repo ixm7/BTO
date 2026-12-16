@@ -470,12 +470,11 @@ function respondToOne(c: Ctx, x: Suit): Rule[] {
 }
 
 /**
- * Once partner has bid a suit, a bid of theirs — up to three spades — is never
- * natural and never passed. It asks partner to bid no-trump with a stopper in
- * their suit: the asker has game values and no stopper. At the two level it
- * may instead be a good raise of partner's suit (limit values or better with
- * support), who is happy in no-trump opposite a stopper and goes back to the
- * suit otherwise. Higher than three spades a bid of theirs is a control bid.
+ * Once partner has bid a suit, a bid of theirs is never natural and never
+ * passed. At the two level it is the good raise of partner's suit: limit
+ * values or better with support. Above that, up to three spades, it asks
+ * partner to bid no-trump with a stopper in their suit: game values without
+ * one. Higher than three spades a bid of theirs is a control bid.
  * Where they have bid two suits, the one on the right is the usual choice.
  */
 function cueAsks(c: Ctx, p: Suit, raiseMin: number, need: number, gameMin: number,
@@ -484,14 +483,19 @@ function cueAsks(c: Ctx, p: Suit, raiseMin: number, need: number, gameMin: numbe
   for (const t of theirSuits(c)) {
     const l = c.cheapest(t);
     if (!l || bidValue(l, t) > bidValue(3, 'S')) continue;
-    /* The raise has room only at the two level: higher, a fit is better bid directly. */
-    const raise = (v: View): boolean => l === 2 && v.len[p] >= need && v.hcp >= raiseMin && (!raiseWhen || raiseWhen(v));
-    const game = (v: View): boolean => v.hcp >= gameMin && !v.stop(t);
-    out.push({
-      call: B(l, t), says: `Cue bid: asks for a stopper in ${NAME[t]} for no-trump${l === 2 ? `, or a good raise of ${NAME[p]}` : ''}`,
-      hcp: R(l === 2 ? Math.min(raiseMin, gameMin || raiseMin) : gameMin, 37), when: (v) => (raise(v) || game(v)) && (!enough || enough(v)),
-      forcing: true, tag: 'western', alert: true,
-    });
+    if (l === 2) {
+      out.push({
+        call: B(l, t), says: `A good raise of ${NAME[p]}: ${raiseMin} or more points with support`,
+        hcp: R(raiseMin, 37), len: { [p]: [need, 13] }, when: (v) => (!raiseWhen || raiseWhen(v)) && (!enough || enough(v)),
+        forcing: true, tag: 'cue-raise', alert: true,
+      });
+    } else {
+      out.push({
+        call: B(l, t), says: `Cue bid: asks for a stopper in ${NAME[t]} for no-trump`,
+        hcp: R(gameMin, 37), when: (v) => !v.stop(t) && (!enough || enough(v)),
+        forcing: true, tag: 'western', alert: true,
+      });
+    }
   }
   return out;
 }
@@ -879,24 +883,6 @@ function rebid(c: Ctx): Rule[] {
     { const l = c.cheapest('N'); if (l && l <= 2) out.push({ call: B(l, 'N'), says: '18–20 points, their suit stopped', hcp: R(18, 20), when: (v) => c.theirs.every((t) => v.stop(t)), tag: 'invite' }); }
     if (c.cheapest('N') === 3) out.push({ call: B(3, 'N'), says: 'To play: 18 or more points, their suit stopped', hcp: R(18, 37), when: (v) => c.theirs.every((t) => v.stop(t)) });
     return [...out, ...lastResort(place(c))];
-  }
-  /* I cued their suit and partner has answered. If I had the good raise of
-     partner's major, the major is where we play: game with enough, otherwise
-     an invitation, or a pass if partner has already gone back to it. */
-  if (myTag === 'western' && pdCall?.type === 'bid' && mine.length === 1) {
-    const first = pds.find((x) => x.e.call.type === 'bid' && natural(c.tagOf(x.i), x.e.call.strain));
-    const p = first?.e.call.type === 'bid' && isSuit(first.e.call.strain) ? first.e.call.strain : null;
-    if (p && isMajor(p)) {
-      const pdMin = c.know[c.pd].hcp[0];
-      const fit = (v: View): boolean => v.len[p] >= 3;
-      const total = (v: View): number => v.hcp + v.short(p) + pdMin;
-      const out: Rule[] = [];
-      const backTo = pdCall.strain === p;
-      if (c.legal(B(4, p))) out.push({ call: B(4, p), says: 'To play: the good raise, enough for game', len: { [p]: [3, 13] }, when: (v) => fit(v) && total(v) >= 25 });
-      if (!backTo && c.cheapest(p) === 3) out.push({ call: B(3, p), says: 'The good raise: invites game', len: { [p]: [3, 13] }, when: fit, tag: 'invite' });
-      if (backTo) out.push({ call: PASS, says: 'The good raise, no more', when: fit });
-      if (out.length) return [...out, ...place(c)];
-    }
   }
   if (myTag.startsWith('unusual:') || myTag.startsWith('michaels')) return [{ call: PASS, says: 'Pass', when: (v) => v.hcp < 17 }, ...lastResort(place(c))];
 

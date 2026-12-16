@@ -1882,10 +1882,11 @@ function openRobotBidding(): void {
     h('h3', 'When They Interfere'),
     h('ul',
       item('Negative double', 'through 2♠: four cards in the unbid major or majors, 6+ at the one level, 8+ higher.'),
-      item('Cue bid', 'once partner has bid a suit, a bid of theirs up to 3♠ asks partner to bid no-trump with a '
-        + 'stopper in their suit: game values without one. At the two level it may instead be a good raise of '
-        + 'partner’s suit. Partner answers no-trump with a stopper (game with extra values), or goes back to our '
-        + 'suit without one. Above 3♠ a bid of their suit is a control bid. A cue bid is never passed.'),
+      item('Cue raise', 'once partner has bid a suit, a two-level bid of theirs: limit values or better with '
+        + 'support for partner, forcing.'),
+      item('Cue bid', 'higher, up to 3♠, a bid of theirs asks partner to bid no-trump with a stopper in their suit: '
+        + 'game values without one. Partner answers 3NT with a stopper, or goes back to our suit without one. '
+        + 'Above 3♠ a bid of their suit is a control bid. A cue bid is never passed.'),
       item('Redouble', 'after their take-out double: 10 or more, usually without a fit.')),
 
     h('h3', 'What They Don’t Do'),
