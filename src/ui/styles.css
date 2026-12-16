@@ -938,3 +938,6 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
 .turnclock .segs { display: inline-flex; gap: 3px; }
 .turnclock .fifth { display: inline-flex; gap: 2px; }
 .turnclock .seg { width: 22px; height: 12px; border-radius: 3px; background: rgba(0, 0, 0, .12); border: 1px solid rgba(0, 0, 0, .12); }
+
+/* The sample of the turn clock in About: in line with the text around it. */
+.turnclock.sample { margin: 0 5px; vertical-align: -1px; }

@@ -2015,7 +2015,8 @@ function openAbout(): void {
         ' to be randomly paired or use the Partners List.'),
       h('li', 'If you exceed the timeout limit set by the tournament director for each bid/play, '
         + 'you will be replaced by a Robot. Each player\u2019s first bid, the opening lead, dummy\u2019s first card '
-        + 'and the first card after it get three times as long; a \u23F3 progress bar below the table shows timeout status. ',
+        + 'and the first card after it get three times as long; a \u23F3',
+        clockSample(), 'progress bar below the table shows timeout status. ',
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
@@ -3659,6 +3660,12 @@ let wasRetired = false;
  * timeout". The last segment never fills; by then the seat has been taken.
  */
 const turnSeenAt = new Map<string, number>();
+
+/** The turn clock as it looks at 80%, for the About text: four of five segments filled. */
+function clockSample(): HTMLElement {
+  return h('span.turnclock.sample', { 'aria-label': 'a sample at 80%' },
+    h('span.segs', ...CLOCK_COLOURS.map((c, i) => h('span.seg', i < 4 ? { style: `background:${c}` } : {}))));
+}
 const CLOCK_COLOURS = ['#009E73', '#7FB33F', '#E0C21A', '#E69F00', '#D55E00'];
 function turnClock(n: TournamentNode, table: TableState): HTMLElement | null {
   const limit = n.idleLimitMs;
