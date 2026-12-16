@@ -10,7 +10,7 @@ import { qrSvg } from './qr';
 import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
-import { ROBOT_DELAY_MS, TournamentNode, deviceScore, idleMoments, turnKey, turnLimitMs } from '../tournament/node';
+import { ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnKey, turnLimitMs } from '../tournament/node';
 import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
@@ -429,8 +429,16 @@ function startPolling(): void {
  * back from another tab: a fanfare and a spoken line, and the tab's title
  * flags it until they look.
  */
-function announceStart(name: string): void {
+function announceStart(l: Listing): void {
+  const name = l.meta.name;
   startFanfare(name);
+  /* The time limits, said once as play begins: how long a turn has, and how
+     long the turns that deserve thought have. Read from the same numbers
+     the table's host goes by. */
+  const limit = idleSecOf(l.meta);
+  if (limit > 0) {
+    say(`${limit} seconds timeouts. ${limit * TURN_TIME_FACTORS.openingLead} seconds for opening lead and next 2 cards.`, 900);
+  }
   if (!document.hidden) return;
   const plain = document.title;
   document.title = '\u{1F514} Your table is ready';
@@ -657,7 +665,7 @@ function autoSeat(): void {
     if (Date.now() - Date.parse(l.pinned.at) > 30 * 60000) continue;
     if (!pinnedRoster(l).some((r) => r.login.toLowerCase() === me)) continue;
     notice = `${l.meta.name} has started \u2014 you have been taken to your table.`;
-    announceStart(l.meta.name);
+    announceStart(l);
     void enterRoom(roomInfoOf(l));
     return;
   }
@@ -3340,7 +3348,7 @@ async function lookForStart(): Promise<void> {
     if (pinnedPlan(fresh)) {
       /* Only for players in the field: anybody else here is just watching. */
       const me = myId();
-      if (me && pinnedRoster(fresh).some((r) => r.login.toLowerCase() === me)) announceStart(fresh.meta.name);
+      if (me && pinnedRoster(fresh).some((r) => r.login.toLowerCase() === me)) announceStart(fresh);
       await openSession(fresh);
     }
   } catch { /* a refresh that fails just means waiting a little longer */ }
