@@ -382,3 +382,21 @@ describe('a move the host refuses on its own account', () => {
     expect(host.lastError).toBeNull();
   });
 });
+
+describe('a card clicked when it is not your turn', () => {
+  it('is ignored without a message', async () => {
+    const hub = new MemoryHub();
+    const all = [0, 1, 2, 3].map((i) => join(hub, { playerId: `c${i}`, isDirector: i === 0 }, 4000));
+    await until(() => all.every((n) => n.lobby().length === 4));
+    all[0]!.start({ id: 'tc', name: 'Click', boardsPerRound: 1, rounds: 1, seed: 'fixed' });
+    await until(() => all.every((n) => n.state !== null));
+    for (const n of all) {
+      const t = n.state!.tables[0]!;
+      const seat = (['N', 'E', 'S', 'W'] as const).find((s) => t.seats[s]?.id === (n as unknown as { me: { playerId: string } }).me.playerId)!;
+      const before = n.state!.log?.length;
+      n.play(seat, t.deal![seat]![0]!); // during the auction: nobody's turn to play
+      expect(n.lastError).toBeNull();
+      expect(n.state!.log?.length).toBe(before);
+    }
+  });
+});

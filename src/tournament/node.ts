@@ -676,7 +676,12 @@ export class TournamentNode {
   private submit(ev: TEvent): void {
     this.lastError = null;
     if (!this.state) return;
-    try { reduce(this.state, ev); } catch (e) { this.lastError = (e as Error).message; this.emit(); return; }
+    try { reduce(this.state, ev); } catch (e) {
+      /* A click that lands after the turn has moved on — a card clicked
+         while the page was a moment behind — is simply ignored. */
+      if (ev.t === 'play' || ev.t === 'call') { const t = this.state.tables[ev.table]; const turn = t ? turnAt(t) : null; if (!turn || turn.seat !== ev.seat || turn.phase !== (ev.t === 'call' ? 'auction' : 'play')) return; }
+      this.lastError = (e as Error).message; this.emit(); return;
+    }
     if (this.isCoordinator && this.ready) {
       this.handleIntent(ev, this.transport.selfId);
     } else {
@@ -686,6 +691,7 @@ export class TournamentNode {
   }
 
   /* --------------------------------------------------------------- timers */
+
 
   private tick(): void {
     if (this.closed) return;
@@ -932,3 +938,4 @@ export function deviceScore(nav: { userAgent?: string; hardwareConcurrency?: num
   if (nav.connection?.saveData) score -= 10;
   return score;
 }
+
