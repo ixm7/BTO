@@ -986,7 +986,7 @@ const boardsText = (meta: { rounds: number; boardsPerRound: number }): string =>
   `${meta.rounds} round${meta.rounds === 1 ? '' : 's'} x ${meta.boardsPerRound} board${meta.boardsPerRound === 1 ? '' : 's'}`;
 
 function listTable(rows: Listing[]): HTMLElement {
-  return h('div.table-scroll', h('table.list',
+  return h('div.table-scroll', h('table.list.tournaments',
     h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' || t === 'Boards' ? 'th.num' : 'th', t)))),
     h('tbody', rows.map((l) => h('tr',
       h('td', h(`button.open${l.status === 'starting' ? '.starting' : ''}${l.meta.lock ? '.locked' : ''}`, {

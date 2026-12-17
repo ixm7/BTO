@@ -147,6 +147,10 @@ table.list { width: 100%; border-collapse: collapse; }
 table.list th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.list td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.list tr:last-child td { border-bottom: 0; }
+/* The tournament list as wide as what is in it, and no wider: stretched to
+   the page, its few short columns drifted apart. */
+table.list.tournaments { width: auto; }
+table.list.tournaments td, table.list.tournaments th { padding-left: 14px; padding-right: 14px; }
 table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.list tr.me td { background: #f3ecd2; }
 /* The player's own card, in the narrow panel beside the table: four short
