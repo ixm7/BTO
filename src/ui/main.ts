@@ -1004,7 +1004,11 @@ function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' || t === 'Boards' ? 'th.num' : 'th', t)))),
     h('tbody', rows.map((l) => h('tr',
-      h('td', h(`button.open${l.status === 'starting' ? '.starting' : ''}${l.meta.lock ? '.locked' : ''}`, {
+      /* Entered: a steady gold ring, beating once it is under way. Not entered:
+         it beats only while it is going off, as before. */
+      h('td', h(`button.open${((mine) => mine
+        ? (l.status === 'starting' || l.status === 'in progress' ? '.entered.starting' : '.entered')
+        : l.status === 'starting' ? '.starting' : '')(amEntered(l))}${l.meta.lock ? '.locked' : ''}`, {
         title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`,
         onclick: () => { openTournament(l.number); },
       }, l.meta.lock ? `\u{1F512} ${l.meta.name}` : l.meta.name)),

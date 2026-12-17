@@ -117,14 +117,21 @@ button.open:active { transform: translateY(2px); box-shadow: inset 0 1px 2px rgb
 /* A tournament only some people may enter: a different colour and a lock on
    the name, so that it is not the colour alone that says so. */
 button.open.locked { background: var(--red); border-color: var(--red); }
+/* One the player has entered: a steady gold ring, kept on hover. */
+button.open.entered, button.open.entered:hover:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 3px var(--gold); }
 button.open.starting { animation: starting 1.5s ease-out infinite; }
+/* Entered and under way: the ring itself blinks. */
+button.open.entered.starting { animation: entered-blink 1.1s ease-in-out infinite; }
+@keyframes entered-blink {
+  50% { box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 3px rgba(195, 154, 28, 0); }
+}
 @keyframes starting {
   0% { box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 0 rgba(195, 154, 28, .85); }
   70% { box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 9px rgba(195, 154, 28, 0); }
   100% { box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 0 rgba(195, 154, 28, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  button.open.starting { animation: none; box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 3px var(--gold); }
+  button.open.starting, button.open.entered.starting { animation: none; box-shadow: 0 2px 0 rgba(0, 0, 0, .22), 0 0 0 3px var(--gold); }
 }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
