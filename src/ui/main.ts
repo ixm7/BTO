@@ -946,7 +946,7 @@ const panelOpen: Record<string, boolean> = {};
    dashes, and who created one says nothing about whether to enter it. */
 /* No status of its own: the list is grouped by it, and the one that changes
    while somebody is looking — a tournament going off — is shown on its name. */
-const LIST_COLUMNS = ['Tournament', 'Start / Type', 'Boards', 'Level', 'Players'];
+const LIST_COLUMNS = ['Tournament', 'Start / Type', 'Players', 'Boards', 'Level'];
 
 /** How many boards a tournament plays in all, and how they are divided up. */
 const boardCount = (meta: { rounds: number; boardsPerRound: number }): number => meta.rounds * meta.boardsPerRound;
@@ -998,10 +998,10 @@ function listTable(rows: Listing[]): HTMLElement {
          it starts. */
       h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring),
         amEntered(l) ? [' ', h('span.scoring.entered', { title: 'You are registered for this tournament.' }, 'Registered')] : null)),
+      h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l)),
       h('td.num', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
       h('td', levelText(l.meta)),
-      h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l)),
     )))));
 }
 
