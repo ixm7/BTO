@@ -522,7 +522,57 @@ export function parseAbandoned(comments: readonly RawComment[], trusted: Iterabl
   return comments.some((c) => may.has((c.user?.login ?? '').toLowerCase()) && ABANDONED_RE.test(c.body ?? ''));
 }
 
-export interface RawComment { user: { login: string } | null; body: string | null; created_at: string; id?: number }
+export interface RawComment {
+  user: { login: string } | null; body: string | null; created_at: string; id?: number;
+  /** Given by the repository-wide comment list, which says which issue each is on. */
+  issue_url?: string; updated_at?: string;
+}
+
+/* ---------------------------------------------------- the comment stream */
+
+/*
+ * Who has entered a tournament lives in its comments, and reading them one
+ * tournament at a time is a request per tournament, on every refresh, for
+ * every player. GitHub will also list the comments of the whole repository,
+ * changed since a given moment, in one request. So the page keeps them all,
+ * reads them in full once (back STREAM_DAYS, at most STREAM_PAGES pages), and
+ * from then on asks only for what has changed since the newest it has — an
+ * answer that is usually empty, and the same question for every player who
+ * is up to date, so the relay's cache answers most of them.
+ *
+ * It is checked against the tournament list, which says how many comments
+ * each tournament has: where the count differs — a comment deleted, or one
+ * newer than the stream has caught — that tournament is read the old way and
+ * its comments replaced. So the stream can be late, but never wrong.
+ */
+export const STREAM_DAYS = 14;
+export const STREAM_PAGES = 10;
+/** Asked back this far from the newest comment held, and on the minute, so players share the question. */
+const STREAM_STEP_MS = 60_000;
+/** Read in full again this often, whatever else: a cheap guard against anything missed. */
+const STREAM_FULL_MS = 6 * 3600 * 1000;
+/** Where the stream cannot be read (a relay that does not serve it yet), try again after this. */
+const STREAM_RETRY_MS = 10 * 60_000;
+
+interface Stream {
+  byIssue: Map<number, Map<number, RawComment>>;
+  /** Comments changed at or after this are all held. */
+  from: number;
+  /** The newest change held, by GitHub's clock. */
+  newest: number;
+  fullAt: number;
+}
+/** Per repository, shared by every reader the page makes. */
+const streams = new Map<string, Stream>();
+const streamOff = new Map<string, number>();
+/** For tests: forget every stream. */
+export function resetStreams(): void { streams.clear(); streamOff.clear(); }
+
+const issueOf = (c: RawComment): number | null => {
+  const m = /\/issues\/(\d+)$/.exec(c.issue_url ?? '');
+  return m ? Number(m[1]) : null;
+};
+
 
 /* ------------------------------------------------------------ the relay */
 
@@ -1181,7 +1231,7 @@ export type FetchLike = (url: string, init?: { method?: string; headers?: Record
 
 interface RawIssue {
   number: number; title: string; body: string | null; html_url: string; state: string; state_reason?: string | null;
-  comments: number; user: { login: string } | null; pull_request?: unknown;
+  comments: number; user: { login: string } | null; pull_request?: unknown; created_at?: string;
   /** Needed to delete the issue, which only the GraphQL API can do. */
   node_id?: string;
 }
@@ -1336,7 +1386,7 @@ export class Directory {
     return all;
   }
 
-  private async toListing(issue: RawIssue, meta: TournamentMeta, now: number, read = true): Promise<Listing> {
+  private async toListing(issue: RawIssue, meta: TournamentMeta, now: number, read = true, given?: RawComment[]): Promise<Listing> {
     let registrations: Registration[] | null = [];
     let results: TournamentResults | null = null;
     let partners: PartnersData | null = { seekers: [], invitations: [], notes: {} };
@@ -1362,7 +1412,7 @@ export class Directory {
     if (skimmed) { registrations = null; partners = null; readable = false; }
     else if (issue.comments > 0) {
       try {
-        const read = asActors(await this.comments(issue.number), this.relay?.login ?? '');
+        const read = asActors(given ?? await this.comments(issue.number), this.relay?.login ?? '');
         cs = read.comments;
         names = read.names;
         registrations = entrants(parseRegistrations(cs), meta);
@@ -1399,6 +1449,67 @@ export class Directory {
       ...(readError ? { readError } : {}),
       ...(issue.node_id ? { nodeId: issue.node_id } : {}),
     };
+  }
+
+  /**
+   * Bring the comment stream up to date. Null where it cannot be read, and
+   * the list then reads tournament by tournament as it always did.
+   */
+  private async syncStream(now: number): Promise<Stream | null> {
+    const key = this.slug.toLowerCase();
+    if ((streamOff.get(key) ?? 0) > now) return null;
+    let s = streams.get(key);
+    const full = !s || now - s.fullAt > STREAM_FULL_MS;
+    /* On the hour for the full read, on the minute after: the same question from every player. */
+    const since = full ? Math.floor((now - STREAM_DAYS * 24 * 3600 * 1000) / 3600_000) * 3600_000
+      : Math.floor(((s as Stream).newest - STREAM_STEP_MS) / STREAM_STEP_MS) * STREAM_STEP_MS;
+    const got: RawComment[] = [];
+    let capped = true;
+    try {
+      for (let page = 1; page <= STREAM_PAGES; page++) {
+        const q = `/issues/comments?sort=updated&direction=desc&since=${new Date(since).toISOString().replace('.000Z', 'Z')}&per_page=100${page === 1 ? '' : `&page=${page}`}`;
+        const batch = await this.req<RawComment[]>(this.api(q));
+        got.push(...batch);
+        if (batch.length < 100) { capped = false; break; }
+      }
+    } catch {
+      streamOff.set(key, now + STREAM_RETRY_MS);
+      return null;
+    }
+    if (capped && !full) { streams.delete(key); return this.syncStream(now); }
+    if (full) {
+      /* Where the pages ran out before the start, what is held begins with the oldest one read. */
+      const oldest = Math.min(...got.map((c) => Date.parse(c.updated_at ?? c.created_at)));
+      s = { byIssue: new Map(), from: capped && got.length ? oldest : since, newest: since, fullAt: now };
+      streams.set(key, s);
+    }
+    const st = s as Stream;
+    for (const c of got) {
+      const n = issueOf(c);
+      if (n === null || c.id === undefined) continue;
+      let m = st.byIssue.get(n);
+      if (!m) st.byIssue.set(n, m = new Map());
+      m.set(c.id, c);
+      const t = Date.parse(c.updated_at ?? c.created_at);
+      if (t > st.newest) st.newest = t;
+    }
+    return st;
+  }
+
+  /** A tournament's comments from the stream, in the order they were made — if the stream has them all. */
+  private fromStream(st: Stream | null, issue: RawIssue & { created_at?: string }): RawComment[] | null {
+    if (!st || !issue.created_at || Date.parse(issue.created_at) < st.from) return null;
+    const m = st.byIssue.get(issue.number);
+    const held = m ? [...m.values()] : [];
+    if (held.length !== issue.comments) return null;
+    return held.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  }
+
+  /** Read one tournament's comments the old way, and put them in the stream in place of what it held. */
+  private async readInto(st: Stream | null, number: number): Promise<RawComment[]> {
+    const cs = await this.comments(number);
+    if (st) st.byIssue.set(number, new Map(cs.filter((c) => c.id !== undefined).map((c) => [c.id as number, c])));
+    return cs;
   }
 
   /** All tournaments in the repository, soonest upcoming first, then past ones newest first. */
@@ -1456,11 +1567,36 @@ export class Directory {
       .sort((a, b) => b.meta.startUtc.localeCompare(a.meta.startUtc))
       .slice(0, READ_PAST);
     const wanted = new Set([...over.map((u) => u.issue.number)]);
-    const deep = unique.map((u, i) => ({ ...u, at: i }))
-      .filter((u) => u.issue.comments > 0 && (worthReading(u.meta, now) || wanted.has(u.issue.number)));
-    for (let i = 0; i < deep.length; i += READ_AT_ONCE) {
-      const batch = deep.slice(i, i + READ_AT_ONCE);
-      const done = await Promise.all(batch.map(({ issue, meta }) => this.toListing(issue, meta, now, true)));
+    /*
+     * First whatever the stream holds in full, which costs nothing more: every
+     * tournament still to be played, however far off, and the recent past.
+     * Then, the old way, those it does not — but only those near enough to
+     * matter, as before.
+     */
+    /* Nothing to read where nobody has written anything. */
+    const st = unique.some((u) => u.issue.comments > 0) ? await this.syncStream(now) : null;
+    const later = (u: { meta: TournamentMeta }): boolean => Date.parse(u.meta.startUtc) + playingWindowMs(u.meta) + READ_BEHIND_MS >= now;
+    const deep: { issue: RawIssue; meta: TournamentMeta; at: number }[] = [];
+    unique.forEach((u, at) => {
+      if (u.issue.comments === 0) return;
+      const near = worthReading(u.meta, now) || wanted.has(u.issue.number);
+      const held = (near || later(u)) ? this.fromStream(st, u.issue) : null;
+      if (held) deep.push({ ...u, at, held } as never);
+      else if (near) deep.push({ ...u, at });
+    });
+    const fromStream = deep.filter((u) => (u as { held?: RawComment[] }).held);
+    if (fromStream.length) {
+      const done = await Promise.all(fromStream.map((u) => this.toListing(u.issue, u.meta, now, true, (u as unknown as { held: RawComment[] }).held)));
+      fromStream.forEach((b, k) => { out[b.at] = done[k] as Listing; });
+      show();
+    }
+    const rest = deep.filter((u) => !(u as { held?: RawComment[] }).held);
+    for (let i = 0; i < rest.length; i += READ_AT_ONCE) {
+      const batch = rest.slice(i, i + READ_AT_ONCE);
+      const done = await Promise.all(batch.map(async ({ issue, meta }) => {
+        try { return await this.toListing(issue, meta, now, true, await this.readInto(st, issue.number)); }
+        catch { return this.toListing(issue, meta, now, true); }
+      }));
       batch.forEach((b, k) => { out[b.at] = done[k] as Listing; });
       show();
     }

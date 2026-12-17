@@ -147,7 +147,7 @@ describe('the relay, end to end', () => {
       seen.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined, auth: headers.get('Authorization') });
       if (url.endsWith('/issues/7')) return new Response(JSON.stringify(issue), { status: 200 });
       if (url.endsWith('/issues/7/comments') && init.method === 'POST') return new Response('{}', { status: 201 });
-      if (url.includes('/issues?')) return new Response('[]', { status: 200 });
+      if (url.includes('/issues?') || url.includes('/issues/comments?')) return new Response('[]', { status: 200 });
       return new Response('{"message":"Not Found"}', { status: 404 });
     });
   });
@@ -199,6 +199,16 @@ describe('the relay, end to end', () => {
 
     expect((await worker.fetch(new Request(`${ORIGIN}/repos/someone/else/issues`), env, ctx)).status).toBe(404);
     expect((await worker.fetch(new Request(`${ORIGIN}/user`), env, ctx)).status).toBe(404);
+  });
+
+  it('serves the comments of the whole repository, changed since a moment, through its cache', async () => {
+    const stream = `${ORIGIN}/repos/ixm7/BTO/issues/comments?sort=updated&direction=desc&since=2026-12-17T15:00:00Z&per_page=100`;
+    expect((await worker.fetch(new Request(stream), env, ctx)).status).toBe(200);
+    await settle();
+    expect((await worker.fetch(new Request(stream), env, ctx)).status).toBe(200);
+    expect(seen.filter((s) => s.url.includes('/issues/comments?')).length).toBe(1);
+    /* Still only this repository's. */
+    expect((await worker.fetch(new Request(`${ORIGIN}/repos/someone/else/issues/comments`), env, ctx)).status).toBe(404);
   });
 
   it('forgets the cached list once somebody registers, so they see themselves at once', async () => {

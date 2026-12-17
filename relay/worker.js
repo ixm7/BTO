@@ -75,7 +75,10 @@ async function read(url, env, ctx) {
   const path = url.pathname.toLowerCase();
   if (!path.startsWith(prefix)) throw new Refusal('Not found', 404);
   const rest = path.slice(prefix.length);
-  if (!/^\/issues(\/\d+(\/comments)?)?$/.test(rest)) throw new Refusal('Not found', 404);
+  /* The list, one tournament, its comments — and the comments of them all,
+     changed since a given moment, which is how the list learns who has
+     entered without a request per tournament. */
+  if (!/^\/issues(\/comments|\/\d+(\/comments)?)?$/.test(rest)) throw new Refusal('Not found', 404);
 
   const cache = caches.default;
   const key = new Request(url.toString(), { method: 'GET' });

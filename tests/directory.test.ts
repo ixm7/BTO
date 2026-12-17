@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  EntrantsError, nextInSeries, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
+  EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
 import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
+
+/* The page keeps one comment stream per repository; each test starts without one. */
+beforeEach(() => resetStreams());
 
 const base = { name: 'Friday Pairs', director: 'Ido', start: '2026-11-20T19:30', timeZone: 'America/New_York', levels: ['Intermediate', 'Advanced'] as const, capacity: 16, boardsPerRound: 2, rounds: 4 };
 
@@ -500,7 +503,7 @@ describe('GitHub directory', () => {
     expect(t.registrations![0]!.pairCode).toBe('red-team');
     expect(list.find((l) => l.number !== number)!.registrations).toEqual([]);
     // Tournaments without comments cost no extra request.
-    expect(gh.calls.filter((c) => c.includes('/comments') && c.startsWith('GET'))).toHaveLength(1);
+    expect(gh.calls.filter((c) => /\/issues\/\d+\/comments/.test(c) && c.startsWith('GET'))).toHaveLength(1);
 
     const results: TournamentResults = {
       v: 1, finishedAt: '2026-11-21T03:00:00Z', tables: 2, boards: 8,
@@ -941,5 +944,137 @@ describe('the page is told of its own entries', () => {
     stranger.onEntry = (k, yes) => seen.push(`stranger ${k}:${yes}`);
     await stranger.register(n, 'Eve').catch(() => {});
     expect(seen.some((x) => x.startsWith('stranger'))).toBe(false);
+  });
+});
+
+
+/**
+ * A GitHub that also answers the repository-wide comment list, with the
+ * clock where the test wants it. Counts what it is asked.
+ */
+function streamingGitHub(start: number) {
+  const issues: any[] = [];
+  const comments: any[] = [];
+  let clock = start;
+  let id = 1000;
+  const calls: string[] = [];
+  const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body, headers: { get: () => null } });
+  const fetcher = async (url: string, init: any = {}) => {
+    const method = init.method ?? 'GET';
+    const path = url.replace('https://api.github.com/repos/club/bridge', '');
+    calls.push(`${method} ${path}`);
+    const login = /Bearer (\w+)/.exec(init.headers?.Authorization ?? '')?.[1];
+    let m: RegExpExecArray | null;
+    if (path.startsWith('/issues/comments?')) {
+      const q = new URL(`https://x${path}`).searchParams;
+      const since = Date.parse(q.get('since')!);
+      const page = Number(q.get('page') ?? 1);
+      const all = comments.filter((c) => !c.deleted && Date.parse(c.updated_at) >= since)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id);
+      return reply(200, all.slice((page - 1) * 100, page * 100));
+    }
+    if (path.startsWith('/issues?')) return reply(200, [...issues].reverse().map((i) => ({ ...i, comments: comments.filter((c) => !c.deleted && c.n === i.number).length })));
+    if (path === '/issues' && method === 'POST') {
+      const b = JSON.parse(init.body);
+      const issue = { number: issues.length + 1, title: b.title, body: b.body, state: 'open', comments: 0, user: { login }, html_url: '', created_at: new Date(clock).toISOString() };
+      issues.push(issue);
+      return reply(201, issue);
+    }
+    if ((m = /^\/issues\/(\d+)\/comments/.exec(path))) {
+      const n = Number(m[1]);
+      if (method === 'POST') {
+        clock += 1000;
+        const at = new Date(clock).toISOString();
+        comments.push({ id: id++, n, user: { login }, body: JSON.parse(init.body).body, created_at: at, updated_at: at,
+          issue_url: `https://api.github.com/repos/club/bridge/issues/${n}` });
+        return reply(201, {});
+      }
+      return reply(200, comments.filter((c) => !c.deleted && c.n === n));
+    }
+    if ((m = /^\/issues\/(\d+)$/.exec(path))) return reply(200, issues[Number(m[1]) - 1]);
+    return reply(404, {});
+  };
+  return { fetcher: fetcher as FetchLike, comments, calls, tick: (ms: number) => { clock += ms; }, now: () => clock };
+}
+
+describe('the comment stream', () => {
+  const t0 = Date.parse('2026-11-10T12:00:00Z');
+  const perIssue = (calls: string[]) => calls.filter((c) => /^GET \/issues\/\d+\/comments/.test(c));
+  const streamed = (calls: string[]) => calls.filter((c) => c.startsWith('GET /issues/comments?'));
+
+  it('reads every tournament\'s entries in one request, a week ahead as well as today', async () => {
+    const gh = streamingGitHub(t0);
+    const as = (login: string | null) => new Directory('club/bridge', login, gh.fetcher);
+    const soon = await as('ido').create(makeMeta({ ...base, start: '2026-11-10T19:00' }));
+    const later = await as('ido').create(makeMeta({ ...base, name: 'Next Week', start: '2026-11-17T19:00' }));
+    await as('ann').register(soon, 'Ann');
+    await as('bob').register(later, 'Bob');
+    gh.calls.length = 0;
+
+    const list = await as(null).list(gh.now());
+    expect(list.find((l) => l.number === soon)!.registrations!.map((r) => r.name)).toEqual(['Ann']);
+    /* A week off, beyond what used to be read: known now, and at no cost. */
+    expect(list.find((l) => l.number === later)!.registrations!.map((r) => r.name)).toEqual(['Bob']);
+    expect(list.find((l) => l.number === later)!.skimmed).toBeUndefined();
+    expect(streamed(gh.calls)).toHaveLength(1);
+    expect(perIssue(gh.calls)).toHaveLength(0);
+  });
+
+  it('after the first reading, asks only for what changed — and the same question as everyone else', async () => {
+    const gh = streamingGitHub(t0);
+    const as = (login: string | null) => new Directory('club/bridge', login, gh.fetcher);
+    const n = await as('ido').create(makeMeta({ ...base, start: '2026-11-10T19:00' }));
+    await as('ann').register(n, 'Ann');
+    await as(null).list(gh.now());
+    gh.calls.length = 0;
+    gh.tick(30_000);
+    await as('bob').register(n, 'Bob');
+    gh.tick(30_000);
+
+    const list = await as(null).list(gh.now());
+    expect(list[0]!.registrations!.map((r) => r.name)).toEqual(['Ann', 'Bob']);
+    const asked = streamed(gh.calls);
+    expect(asked).toHaveLength(1);
+    /* From the minute before the newest comment held: not a fresh full reading. */
+    expect(asked[0]).toContain('since=2026-11-10T11:59:00Z');
+    expect(perIssue(gh.calls)).toHaveLength(0);
+  });
+
+  it('is checked against the count: a deleted comment sends that tournament back to the old reading', async () => {
+    const gh = streamingGitHub(t0);
+    const as = (login: string | null) => new Directory('club/bridge', login, gh.fetcher);
+    const n = await as('ido').create(makeMeta({ ...base, start: '2026-11-10T19:00' }));
+    await as('ann').register(n, 'Ann');
+    await as('bob').register(n, 'Bob');
+    await as(null).list(gh.now());
+    /* Bob's entry is deleted on GitHub: the stream never hears of it. */
+    gh.comments.find((c) => c.body.includes('Bob')).deleted = true;
+    gh.calls.length = 0;
+
+    const list = await as(null).list(gh.now());
+    expect(list[0]!.registrations!.map((r) => r.name)).toEqual(['Ann']);
+    expect(perIssue(gh.calls)).toHaveLength(1);
+    /* And the next time, the stream holds the truth again. */
+    gh.calls.length = 0;
+    await as(null).list(gh.now());
+    expect(perIssue(gh.calls)).toHaveLength(0);
+  });
+
+  it('where the stream cannot be read, reads as before — and does not keep asking', async () => {
+    const gh = streamingGitHub(t0);
+    const refusing: FetchLike = (url, init) => url.includes('/issues/comments?')
+      ? Promise.resolve({ ok: false, status: 404, json: async () => ({ error: 'Not found' }), headers: { get: () => null } } as never)
+      : gh.fetcher(url, init);
+    const as = (login: string | null, f: FetchLike = gh.fetcher) => new Directory('club/bridge', login, f);
+    const n = await as('ido').create(makeMeta({ ...base, start: '2026-11-10T19:00' }));
+    await as('ann').register(n, 'Ann');
+    gh.calls.length = 0;
+    const list = await as(null, refusing).list(gh.now());
+    expect(list[0]!.registrations!.map((r) => r.name)).toEqual(['Ann']);
+    expect(perIssue(gh.calls)).toHaveLength(1);
+    /* A minute later it is not asked again; ten minutes later it is. */
+    const before = gh.calls.length;
+    await as(null, (u, i) => { if (u.includes('/issues/comments?')) gh.calls.push('STREAM'); return refusing(u, i); }).list(gh.now() + 60_000);
+    expect(gh.calls.slice(before)).not.toContain('STREAM');
   });
 });

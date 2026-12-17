@@ -389,7 +389,7 @@ describe('the numbers on finished tournaments', () => {
       return json([]);
     }) as never;
     await new Directory('ixm7/BTO', null, fetcher).list(now);
-    const reads = asked.filter((u) => /\/comments/.test(u));
+    const reads = asked.filter((u) => /\/issues\/\d+\/comments/.test(u));
     expect(reads.length).toBeLessThanOrEqual(READ_PAST);
     expect(reads.length).toBeGreaterThan(0);
   });
