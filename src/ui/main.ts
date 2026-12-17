@@ -1172,7 +1172,7 @@ function deleteButton(l: Listing): HTMLElement {
   return h('button.danger.solid', {
     title: 'Delete this tournament. Only one that nobody has entered can be deleted.',
     onclick: () => askDelete(l),
-  }, 'Delete Tournament');
+  }, 'Delete');
 }
 
 /**
@@ -1433,6 +1433,8 @@ function detailView(l: Listing): HTMLElement {
       title: 'Make another tournament like this one. You can change anything before it is made.',
     }, 'Clone'));
   }
+  /* Beside Clone: the other thing a director does with the tournament as a whole. */
+  if (canStop(l) && !l.results) actions.append(deleteButton(l));
 
   return h('div',
     /* No link out to the underlying page here: everything on it can be done
@@ -1467,9 +1469,7 @@ function detailView(l: Listing): HTMLElement {
           l.boards ? h('span.muted', ` \u00b7 from the director's own file${controls ? ', and can still be changed' : ''}`) : null,
           controls))(boardControls(l)),
         l.meta.repeat === 'weekly' ? [h('dt', 'Repeats'), h('dd', `Every ${weekdayOf(l)} at the same time`,
-          canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null,
-        /* Beside Stop Repeating where there is one; on a line of its own where not. */
-        canStop(l) && !l.results ? [h('dt', ''), h('dd', deleteButton(l))] : null),
+          canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null,),
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
          that button, and a line to itself was a line of the page spent. */
