@@ -936,9 +936,24 @@ const PANELS = [
   { key: 'pending', title: 'Pending', open: true, holds: (st: Status) => st === 'upcoming' || st === 'starting' },
   { key: 'running', title: 'Running', open: true, holds: (st: Status) => st === 'in progress' },
   { key: 'finished', title: 'Finished', open: false, holds: (st: Status) => st === 'finished' },
-  { key: 'cancelled', title: 'Cancelled', open: false, holds: (st: Status) => st === 'cancelled' || st === 'abandoned' },
 ] as const;
 const panelOpen: Record<string, boolean> = {};
+
+/* Called off, or begun and never finished: nothing to enter and nothing to
+   read, so not on the list. Each can still be opened from a link. */
+
+/**
+ * On a phone the list is a long scroll for little use: what is coming up
+ * shows only as far as the next twelve hours. Tournaments being played, and
+ * those just played, are shown as anywhere else.
+ */
+const PHONE_AHEAD_MS = 12 * 3600 * 1000;
+const onPhone = (): boolean => {
+  try { return matchMedia('(hover: none) and (pointer: coarse)').matches || matchMedia('(max-width: 640px)').matches; }
+  catch { return false; }
+};
+const soonEnough = (l: Listing, now: number): boolean =>
+  !(l.status === 'upcoming' || l.status === 'starting') || Date.parse(l.meta.startUtc) - now <= PHONE_AHEAD_MS;
 
 /* Neither the director nor the result is here: both are on the tournament's
    own page, which is where somebody who wants them is going anyway. A column
@@ -1021,7 +1036,13 @@ function directoryView(): HTMLElement {
   } else if (loading && !listings) {
     body.append(h('p.muted', 'Loading tournaments\u2026'));
   } else if (listings) {
-    const shown = onlyOpen ? listings.filter(openToJoin) : listings;
+    const phone = onPhone();
+    const now = Date.now();
+    const near = phone ? listings.filter((l) => soonEnough(l, now)) : listings;
+    const shown = onlyOpen ? near.filter(openToJoin) : near;
+    if (phone && near.length < listings.length) {
+      body.append(h('p.muted', { style: 'margin:0 2px 8px' }, 'On a phone, the list shows tournaments starting in the next 12 hours.'));
+    }
     for (const p of PANELS) {
       const rows = shown.filter((l) => p.holds(l.status));
       /* Pending is always there, so the page never looks empty and the
@@ -1032,7 +1053,7 @@ function directoryView(): HTMLElement {
         : h('p.muted', { style: 'margin:10px 2px' },
           listings.length === 0 ? 'No tournaments yet. Be the first to create one.'
             : onlyOpen ? 'None open for registration right now.'
-              : 'Nothing coming up.');
+              : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
       body.append(panel(p.key, p.title, p.open, inside, rows.length));
     }
     if (onlyOpen && !shown.length) {
