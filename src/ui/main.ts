@@ -241,6 +241,36 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
  * (a refresh() or another action), so it reflects more than just what the dialog did. */
 let partnersSync: ((l: Listing) => void) | null = null;
 
+/*
+ * The tournaments this browser has entered, kept here because the list reads
+ * who has entered only the tournaments of the next two days: beyond that it
+ * would be a request per tournament, every minute, for every player. Where
+ * the list has read the entries, they are the truth and this note follows
+ * them; where it has not, the note is what there is. An entry made on
+ * another device shows once the tournament is near enough to be read.
+ */
+const ENTERED_KEY = 'bridgebreak-entered-v1';
+const entered = ((): Set<number> => {
+  try { return new Set((JSON.parse(localStorage.getItem(ENTERED_KEY) ?? '[]') as unknown[]).filter((x): x is number => typeof x === 'number')); }
+  catch { return new Set(); }
+})();
+function noteEntry(number: number, yes: boolean): void {
+  if (entered.has(number) === yes) return;
+  if (yes) entered.add(number); else entered.delete(number);
+  try { localStorage.setItem(ENTERED_KEY, JSON.stringify([...entered])); } catch { /* a note, no more */ }
+}
+
+/** Whether this player has entered the tournament, as far as this page knows. */
+function amEntered(l: Listing): boolean {
+  const me = myId();
+  if (l.registrations && me) {
+    const yes = l.registrations.some((r) => r.login.toLowerCase() === me);
+    noteEntry(l.number, yes);
+    return yes;
+  }
+  return entered.has(l.number);
+}
+
 const directory = (): Directory | null => {
   if (!settings.repo.trim()) return null;
   /* The relay serves this site's own list and nothing else. */
@@ -257,6 +287,7 @@ const directory = (): Directory | null => {
     /* A refusal found by any reader, for any action, is news for the page:
        it changes who this player is (see myId). */
     d.onTokenRefused = () => { noteRefusal(d); render(); };
+    d.onEntry = noteEntry;
     return d;
   } catch { return null; }
 };
@@ -965,7 +996,8 @@ function listTable(rows: Listing[]): HTMLElement {
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
-      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring))),
+      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring),
+        amEntered(l) ? [' ', h('span.scoring.entered', { title: 'You are registered for this tournament.' }, 'Registered')] : null)),
       h('td.num', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
       h('td', levelText(l.meta)),

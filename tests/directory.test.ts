@@ -922,3 +922,24 @@ describe('deleting a tournament', () => {
     expect(await d.continueSeries(now)).toBe(0);
   });
 });
+
+describe('the page is told of its own entries', () => {
+  it('on registering, accepting an invitation and withdrawing — once GitHub has them', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const seen: string[] = [];
+    d.onEntry = (n, yes) => seen.push(`${n}:${yes}`);
+    const n = await d.create(makeMeta(base));
+    await d.register(n, 'Ido');
+    await d.withdraw(n);
+    await d.respondToInvite(n, 'ann', true);
+    await d.respondToInvite(n, 'bob', false);
+    expect(seen).toEqual([`${n}:true`, `${n}:false`, `${n}:true`]);
+
+    /* A refused write tells nothing. */
+    const stranger = new Directory('club/bridge', null, gh.fetcher as FetchLike);
+    stranger.onEntry = (k, yes) => seen.push(`stranger ${k}:${yes}`);
+    await stranger.register(n, 'Eve').catch(() => {});
+    expect(seen.some((x) => x.startsWith('stranger'))).toBe(false);
+  });
+});

@@ -1838,12 +1838,21 @@ export class Directory {
     const code = pairCode?.trim().replace(/\s+/g, '-');
     const level = skill ? ` level:${skill}` : '';
     const sys = systemToken(systems ?? '');
-    return this.playerAct(number, `/register ${clean}${code ? ` pair:${code}` : ''}${level}${sys ? ` sys:${sys}` : ''}`, 'register',
+    return this.noted(number, true, this.playerAct(number, `/register ${clean}${code ? ` pair:${code}` : ''}${level}${sys ? ` sys:${sys}` : ''}`, 'register',
       { name: clean, ...(code ? { pair: code } : {}), ...(skill ? { level: skill } : {}), ...(sys ? { sys } : {}),
-        ...(password ? { pw: password } : {}) });
+        ...(password ? { pw: password } : {}) }));
   }
 
-  withdraw(number: number): Promise<unknown> { return this.playerAct(number, '/withdraw', 'withdraw'); }
+  withdraw(number: number): Promise<unknown> { return this.noted(number, false, this.playerAct(number, '/withdraw', 'withdraw')); }
+
+  /** Told of each entry made or withdrawn from here, once GitHub has it. */
+  onEntry?: (number: number, entered: boolean) => void;
+
+  private async noted<T>(number: number, entered: boolean, done: Promise<T>): Promise<T> {
+    const r = await done;
+    try { this.onEntry?.(number, entered); } catch { /* only a note */ }
+    return r;
+  }
 
   /**
    * Close the entry list and fix the deals. Only the director's own start
@@ -1876,7 +1885,9 @@ export class Directory {
 
   /** Respond to an invitation you received from `fromId`. */
   respondToInvite(number: number, fromId: string, accept: boolean): Promise<unknown> {
-    return this.playerAct(number, `${accept ? '/accept' : '/decline'} @${fromId}`, accept ? 'accept' : 'decline', { target: fromId });
+    const done = this.playerAct(number, `${accept ? '/accept' : '/decline'} @${fromId}`, accept ? 'accept' : 'decline', { target: fromId });
+    /* Accepting enters both of you. */
+    return accept ? this.noted(number, true, done) : done;
   }
 
   /** Break up an already-accepted partnership with `otherId` (either side may call this). */
