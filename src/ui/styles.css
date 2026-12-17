@@ -92,6 +92,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
 button.danger { border-color: var(--red); color: var(--red); background: var(--card); }
 button.danger:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
+/* Red throughout: for the one action that cannot be taken back. */
+button.danger.solid { background: var(--red); border-color: var(--red); color: #fff; }
+button.danger.solid:hover:not(:disabled) { background: var(--red-dark); border-color: var(--red-dark); }
 button.link { border: 0; background: none; padding: 0; color: var(--nav); text-decoration: underline; }
 button.link.danger { color: var(--red); background: none; }
 button.link.danger:hover:not(:disabled) { background: none; color: var(--red-dark); }

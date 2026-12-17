@@ -1098,6 +1098,13 @@ export function nextInSeries(meta: TournamentMeta, number: number, now: number):
  * yet. A series stops when its latest is closed as not planned, or no longer
  * marked as repeating.
  */
+/** A tournament somebody has entered is not deleted. */
+export class EntrantsError extends Error {
+  constructor(readonly count: number) {
+    super(`A tournament with registered players cannot be deleted. ${count === 1 ? 'One player has' : `${count} players have`} entered this one.`);
+  }
+}
+
 export function seriesDue(found: readonly { issue: { number: number; state: string; state_reason?: string | null }; meta: TournamentMeta }[], now: number): number[] {
   const latest = new Map<number, (typeof found)[number]>();
   for (const f of found) {
@@ -1425,6 +1432,7 @@ export class Directory {
       return true;
     });
     this.due = seriesDue(unique, now);
+    this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta }));
     /*
      * The list first, then the numbers on it. Everything here can be read
      * from the issues alone — name, time, format, whether it is over — and
@@ -1500,6 +1508,31 @@ export class Directory {
       } catch { /* somebody else's visit will try again */ }
     }
     return asked;
+  }
+
+  /** Every tournament the last reading of the list found, for following a series. */
+  private series: { number: number; meta: TournamentMeta }[] = [];
+
+  /**
+   * Delete a tournament nobody has entered. One of a weekly series ends the
+   * series: left repeating, last week's would simply make it again, so every
+   * other one of the series stops repeating first. Refused while anybody is
+   * entered — read afresh, not taken from a list that may be a minute old.
+   */
+  async deleteTournament(l: Listing): Promise<'deleted' | 'closed'> {
+    if (!this.token) throw new Error('A token is needed to delete this tournament.');
+    const full = await this.get(l.number);
+    if (full.registrations === null) throw new Error('The entry list could not be read, so the tournament was not deleted. Try again in a minute.');
+    if (full.registrations.length > 0) throw new EntrantsError(full.registrations.length);
+    if (full.meta.repeat === 'weekly' || full.meta.seriesId !== undefined) {
+      const key = seriesOf(full.meta, full.number);
+      for (const o of this.series) {
+        if (o.number === full.number || seriesOf(o.meta, o.number) !== key || o.meta.repeat !== 'weekly') continue;
+        const { repeat: _gone, ...rest } = o.meta;
+        await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
+      }
+    }
+    return this.remove(full);
   }
 
   /** Stop a weekly tournament repeating after this one. Needs a token that may edit it. */

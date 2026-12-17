@@ -1,5 +1,5 @@
 import { BoardError, readBoards } from '../engine/boards';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, formatInZone, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -1168,6 +1168,52 @@ async function stopSeries(l: Listing): Promise<void> {
   } catch (e) { fail(e); }
 }
 
+function deleteButton(l: Listing): HTMLElement {
+  return h('button.danger.solid', {
+    title: 'Delete this tournament. Only one that nobody has entered can be deleted.',
+    onclick: () => askDelete(l),
+  }, 'Delete Tournament');
+}
+
+/**
+ * Delete, after asking. Whether anybody has entered is asked of GitHub when
+ * the button is pressed, so an entry made a moment ago is not missed.
+ */
+function askDelete(l: Listing): void {
+  const d = directory();
+  if (!d) return;
+  const known = l.registrations?.length ?? 0;
+  if (known > 0) { cannotDelete(known); return; }
+  const series = l.meta.repeat === 'weekly';
+  dialog('Delete Tournament?', (close) => h('div',
+    h('p', `${l.meta.name}, starting ${formatInZone(new Date(l.meta.startUtc), localTimeZone())}, will be deleted. This cannot be undone.`),
+    series ? h('p', 'It repeats every week, so the series ends here: no more will be made.') : null,
+    h('div.row', h('span.spacer'),
+      h('button', { onclick: close }, 'Cancel'),
+      h('button.danger.solid', { onclick: async (e: Event) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        b.disabled = true; b.textContent = 'Deleting\u2026';
+        try {
+          const how = await d.deleteTournament(l);
+          close();
+          notice = how === 'deleted' ? 'Tournament deleted.' : 'Tournament closed: GitHub allows only closing it from here, and it is off the list.';
+          location.hash = '';
+          await refresh();
+        } catch (x) {
+          close();
+          if (x instanceof EntrantsError) cannotDelete(x.count);
+          else fail(x);
+        }
+      } }, 'Delete'))));
+}
+
+function cannotDelete(count: number): void {
+  dialog('Cannot Delete', (close) => h('div',
+    h('p', 'A tournament with registered players cannot be deleted.'),
+    h('p.muted', `${count === 1 ? 'One player has' : `${count} players have`} entered it. Once they have all withdrawn, it can be deleted.`),
+    h('div.row', h('span.spacer'), h('button.primary', { onclick: close }, 'OK'))));
+}
+
 function detailView(l: Listing): HTMLElement {
   const d = directory() as Directory;
   const myLogin = myId();
@@ -1421,7 +1467,9 @@ function detailView(l: Listing): HTMLElement {
           l.boards ? h('span.muted', ` \u00b7 from the director's own file${controls ? ', and can still be changed' : ''}`) : null,
           controls))(boardControls(l)),
         l.meta.repeat === 'weekly' ? [h('dt', 'Repeats'), h('dd', `Every ${weekdayOf(l)} at the same time`,
-          canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null),
+          canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null,
+        /* Beside Stop Repeating where there is one; on a line of its own where not. */
+        canStop(l) && !l.results ? [h('dt', ''), h('dd', deleteButton(l))] : null),
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
          that button, and a line to itself was a line of the page spent. */

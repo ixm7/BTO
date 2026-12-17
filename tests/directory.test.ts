@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
+  EntrantsError, nextInSeries, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
 import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
 
 const base = { name: 'Friday Pairs', director: 'Ido', start: '2026-11-20T19:30', timeZone: 'America/New_York', levels: ['Intermediate', 'Advanced'] as const, capacity: 16, boardsPerRound: 2, rounds: 4 };
@@ -885,5 +885,40 @@ describe('the entry list, in the order a partner is looked for', () => {
     const regs = [who('Ada', 'Beginner', 'SAYC', 1), who('Bob', 'Expert', 'SAYC', 2)];
     byLevelThenSystem(regs);
     expect(regs.map((r) => (r as { name: string }).name)).toEqual(['Ada', 'Bob']);
+  });
+});
+
+describe('deleting a tournament', () => {
+  it('is refused while anybody is entered, and done once nobody is', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const n = await d.create(makeMeta(base));
+    await d.register(n, 'Ann');
+    const entered = (await d.list(Date.UTC(2026, 10, 1))).find((x) => x.number === n)!;
+    await expect(d.deleteTournament(entered)).rejects.toBeInstanceOf(EntrantsError);
+    await expect(d.deleteTournament(entered)).rejects.toThrow(/registered players cannot be deleted/);
+    expect(gh.issues[n - 1].deleted).toBeUndefined();
+
+    /* A listing that is a moment old and shows nobody still asks GitHub. */
+    await expect(d.deleteTournament({ ...entered, registrations: [] })).rejects.toBeInstanceOf(EntrantsError);
+
+    const m = await d.create(makeMeta({ ...base, name: 'Empty' }));
+    const empty = (await d.list(Date.UTC(2026, 10, 1))).find((x) => x.number === m)!;
+    expect(await d.deleteTournament(empty)).toBe('deleted');
+    expect(gh.issues[m - 1].deleted).toBe(true);
+  });
+
+  it('ends a weekly series, so last week\'s does not make it again', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const first = await d.create(makeMeta({ ...base, repeat: 'weekly' }));
+    const next = await d.create(nextInSeries(parseMeta(gh.issues[first - 1].body)!, first, Date.parse('2026-11-21T00:00:00Z')));
+    /* A week on: the first has begun, and the second is the latest. */
+    const now = Date.parse('2026-11-22T00:00:00Z');
+    const l = (await d.list(now)).find((x) => x.number === next)!;
+    expect(await d.deleteTournament(l)).toBe('deleted');
+    expect(parseMeta(gh.issues[first - 1].body)!.repeat).toBeUndefined();
+    await d.list(now);
+    expect(await d.continueSeries(now)).toBe(0);
   });
 });
