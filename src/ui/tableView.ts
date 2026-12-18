@@ -290,7 +290,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
       ...(info?.pairVsNt ? { pairVsNt: info.pairVsNt } : {}),
       ...(info?.pairNote ? { pairNote: info.pairNote } : {}), ...(info?.pairCard ? { pairCard: true } : {}),
       ...(info?.note ? { note: info.note } : {}) };
-    const label = h(`div.who${vul ? '.vul' : ''}${turn?.seat === seat ? '.active' : ''}`,
+    const label = h(`div.who${vul ? '.vul' : ''}${turn?.seat === seat ? '.active' : ''}${player.bot ? '.bot' : ''}${seat === mySeat ? '.me' : ''}`,
       { 'data-tip': tip, ...(tipPair ? { 'data-tip-pair': tipPair } : {}),
         'aria-label': tipPair ? `${tip}\nPair card\n${tipPair}` : tip },
       h('b.seat-letter', seat),
@@ -303,8 +303,17 @@ export function renderTable(o: TableViewOptions): HTMLElement {
         role: 'button', tabindex: 0,
         onclick: (e: MouseEvent) => { e.stopPropagation(); o.onPlayerInfo?.(details); },
         onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.onPlayerInfo?.(details); } },
-      }, player.name + (seat === mySeat ? ' (you)' : '') + (info?.pairSystem ? ` · ${info.pairSystem}` : '')
-      + (!player.bot && info?.skill ? ` · ${info.skill}` : '') + (tags ? ` · ${tags}` : '')));
+      },
+      /* A robot is a robot face rather than the word: the same thing said in a
+         sixth of the room. On a phone its name and system go too (they are in
+         the tooltip), leaving the face and what it is doing this board. */
+      player.bot && /^Robot\s+/.test(player.name)
+        ? [h('span.boticon', { role: 'img', 'aria-label': 'Robot' }, '\u{1F916}'), h('span.nm', ` ${player.name.replace(/^Robot\s+/, '')}`)]
+        : h('span.nm', player.name),
+      seat === mySeat ? ' (you)' : '',
+      info?.pairSystem ? h('span.sys', ` · ${info.pairSystem}`) : null,
+      !player.bot && info?.skill ? ` · ${info.skill}` : '',
+      tags ? h('span.tags', tags) : null));
     return h(`div.seat.${pos[seat]}`, label, hand);
   };
 

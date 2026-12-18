@@ -376,6 +376,7 @@ dialog:has(.about) { width: min(680px, calc(100vw - 32px)); }
 .seat .who { display: inline-flex; gap: 0; align-items: stretch; border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, .35); font-size: var(--who-font); margin-bottom: 6px; max-width: 100%; }
 .seat .who .seat-letter { display: flex; align-items: center; justify-content: center; width: 1.7em; background: rgba(255, 255, 255, .18); font-weight: 800; font-size: .9em; color: #fff; flex-shrink: 0; }
 .seat .who .pname { padding: 3px 10px; overflow-wrap: anywhere; text-align: left; min-width: 0; }
+.seat .who .tags::before { content: ' \00b7  '; }
 /* Side seats are narrow: keep the badge on one line and trim with an ellipsis
    (the full name is still in the tooltip and the title attribute). */
 .seat.left .who .pname, .seat.right .who .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1000,6 +1001,12 @@ button .short { display: none; }
   /* The trick in the middle: room for four cards and a little more, no more. */
   .felt { --center-h: calc(var(--card-w) * 2.68 + 36px); }
   .seat .who { margin-bottom: 3px; }
+  /* A robot is its face alone, and what it is doing this board. */
+  .seat .who.bot .nm, .seat .who.bot .sys { display: none; }
+  .seat .who.bot .tags::before { content: ' '; }
+  /* Your own label goes: your cards say whose they are, the status line says
+     when it is your turn, and partner's label shows your side's vulnerability. */
+  .seat .who.me { display: none; }
   /* Face-down hands: a row each for a count that is yours, give or take one. */
   .seat .hand.backs { display: none; }
 
