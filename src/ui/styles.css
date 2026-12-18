@@ -962,7 +962,7 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
    A phone's height is the scarce thing: every line above the table pushes
    your own hand further below the fold. So on a narrow screen the page
    keeps only what play needs, and your own cards take the width they can. */
-button .short { display: none; }
+button .short, .phone-only { display: none; }
 @media (max-width: 640px) {
   .wrap { padding: 8px 6px; }
   header.top { margin-bottom: 8px; gap: 6px; }
@@ -970,7 +970,8 @@ button .short { display: none; }
   header.top .brand span, header.top .whoami { display: none; }
   header.top button { padding: 4px 9px; font-size: .9rem; }
   button .long { display: none; }
-  button .short { display: inline; }
+  button .short, .phone-only { display: inline; }
+  .not-phone { display: none; }
 
   /* In a room the page header goes altogether: Leave is in the room's own row. */
   .wrap.in-room > header.top { display: none; }

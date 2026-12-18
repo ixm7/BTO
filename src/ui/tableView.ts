@@ -379,12 +379,20 @@ export function renderTable(o: TableViewOptions): HTMLElement {
       : ended.why === 'withdrawn' ? `${SEAT_NAMES[ended.seat]} withdrew the claim. Play on. `
       : 'The claim was not answered in time. Play on. ';
   }
+  let phoneStatus: string | null = null;
   /* A board being looked back at waits for nobody. */
   if (turn && !o.frozen) {
     const actor = table.seats[turn.controller];
     if (iControl) status += turn.phase === 'auction' ? 'Your call.' : turn.seat === mySeat ? 'Your turn — play a card.' : 'Your turn — play a card from dummy.';
-    else status += `Waiting for ${actor.name} (${SEAT_NAMES[turn.controller]})…`;
+    else {
+      /* A phone says a robot as its face and its seat, as its label does. */
+      if (actor.bot) phoneStatus = `${status}Waiting for \u{1F916} ${SEAT_NAMES[turn.controller]}…`;
+      status += `Waiting for ${actor.name} (${SEAT_NAMES[turn.controller]})…`;
+    }
   }
+  /* The line as words, or as the two forms where a phone says it shorter. */
+  const said = (): string | HTMLElement[] => phoneStatus === null ? status
+    : [h('span.not-phone', status), h('span.phone-only', phoneStatus)];
 
   /* During the auction the history and the bidding box sit together in the
      centre of the table, the way Bridge Base Online lays them out. */
@@ -394,7 +402,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
       const key = `${table.boardNo}:${table.auction.calls.length}`;
       center.append(renderBidBox(key, table.auction, (c, alert) => o.onCall(c, alert)));
     } else if (status) {
-      center.append(h('div.bidwait', status));
+      center.append(h('div.bidwait', said()));
     }
   }
 
@@ -411,7 +419,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
        tip hangs on the wrapper, since a disabled button answers no hover. */
     claimBtn = why ? h('span.tip', { 'data-tip': why, 'aria-label': why }, btn) : btn;
   }
-  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', status) : status, o.frozen ? null : o.clock ?? null), claimBtn));
+  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', status) : said(), o.frozen ? null : o.clock ?? null), claimBtn));
   return out;
 }
 
