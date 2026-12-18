@@ -956,3 +956,60 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
 
 /* The sample of the turn clock in About: in line with the text around it. */
 .turnclock.sample { margin: 0 5px; vertical-align: -1px; }
+
+/* ================================================================ phones
+   A phone's height is the scarce thing: every line above the table pushes
+   your own hand further below the fold. So on a narrow screen the page
+   keeps only what play needs, and your own cards take the width they can. */
+button .short { display: none; }
+@media (max-width: 640px) {
+  .wrap { padding: 8px 6px; }
+  header.top { margin-bottom: 8px; gap: 6px; }
+  header.top .brand h1 { font-size: 1.2rem; margin: 0; white-space: nowrap; }
+  header.top .brand span, header.top .whoami { display: none; }
+  header.top button { padding: 4px 9px; font-size: .9rem; }
+  button .long { display: none; }
+  button .short { display: inline; }
+
+  /* In a room the page header goes altogether: Leave is in the room's own row. */
+  .wrap.in-room > header.top { display: none; }
+  .room-head { margin-bottom: 6px !important; gap: 6px; flex-wrap: nowrap; }
+  .room-head h2 { font-size: 1rem; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room-head button { padding: 4px 10px; font-size: .9rem; white-space: nowrap; }
+  .room-head .hostline { display: none; }
+
+  /* The felt: less border, less gap. */
+  .felt { --felt-pad: 6px; --felt-gap: 6px; border-radius: 10px; }
+
+  /* Table, board and dealer on one line, then the contract and the tricks beside them. */
+  .felt .info { gap: 5px; font-size: .76rem; flex-wrap: nowrap; white-space: nowrap; }
+  /* If something has to give on a very narrow screen, it is who dealt. */
+  .felt .info .boardline { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .felt .info .boardline span { display: inline; }
+  .felt .contract-box, .felt .tricks { flex: 0 0 auto; }
+  .felt .contract-box .decl { font-size: .9em; }
+  .felt .info .tablename { flex: 0 0 auto; }
+  .felt .info .boardline { flex-direction: row; gap: 6px; }
+  .felt .info .boardline span + span::before { content: '\00b7'; margin-right: 6px; }
+  .felt .info .boardline span + span::before { margin: 0 4px; }
+  .felt .contract-box { flex-direction: row; gap: 4px; padding: 2px 6px; min-width: 0; margin-left: auto; }
+  .felt .contract-box .ct { font-size: 1rem; }
+  .tricks { flex-direction: row; gap: 3px; }
+  .felt .tcount { min-width: 0; padding: 2px 6px; gap: 4px; font-size: .85rem; }
+
+  /* The trick in the middle: room for four cards and a little more, no more. */
+  .felt { --center-h: calc(var(--card-w) * 2.68 + 36px); }
+  .seat .who { margin-bottom: 3px; }
+  /* Face-down hands: a row each for a count that is yours, give or take one. */
+  .seat .hand.backs { display: none; }
+
+  /* Your own hand, and dummy's: as wide as the row allows for the cards
+     that are left, so each grows as the hand shrinks — up to a size that
+     a fingertip cannot miss. */
+  .seat.top .hand:not(.backs), .seat.bottom .hand:not(.backs) {
+    --cw: min(64px, calc((100cqw - 4px - (var(--groups, 4) - 1) * 2px) / var(--n, 13)));
+  }
+  /* No lift on the cards you may play: it reads as wasted height on a phone,
+     and the gold edge already says which they are. */
+  button.pc:not(:disabled), button.pc:not(:disabled):hover { transform: none; }
+}

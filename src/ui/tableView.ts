@@ -257,7 +257,8 @@ export function renderTable(o: TableViewOptions): HTMLElement {
         })));
       }
       /* Only fade a hand while cards are in play and it is not the one to act. */
-      hand = h(`div.hand${!play || canPlayHere || !iControl ? '' : '.dim'}`, groups);
+      /* How many cards are left: a phone sizes the cards to fill the row with them. */
+      hand = h(`div.hand${!play || canPlayHere || !iControl ? '' : '.dim'}`, { style: `--n:${Math.max(cards.length, 1)}` }, groups);
     } else {
       /* BBO-style card backs */
       hand = h('div.hand.backs', Array.from({ length: cards.length }, () => cardBack()));

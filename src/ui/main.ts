@@ -1073,7 +1073,9 @@ function directoryView(): HTMLElement {
         h('input', { type: 'checkbox', checked: onlyOpen, onchange: (e: Event) => { onlyOpen = (e.target as HTMLInputElement).checked; render(); } }),
         ' Open for Registration') : null,
       h('button', { onclick: joinByCode, title: 'Play with specific people using a shared room code, instead of an open tournament from the list above — good for a private game with friends or a quick test with nothing to sign up for.' }, 'Join Private Room'),
-      h('button', { onclick: startDemo }, 'Play a Demo vs Robots'),
+      /* On a phone the short name, so that two buttons fit on a line. */
+      h('button', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
+        h('span.long', 'Play a Demo vs Robots'), h('span.short', 'Play vs Robots')),
       !d ? null : d.canWrite
         ? h('button.primary', { onclick: openCreate }, 'New Tournament')
         /* Only a token can write a tournament into the list. The tooltip hangs
@@ -3580,7 +3582,7 @@ function toResults(state: TState): TournamentResults {
 function waitingRoom(info: RoomInfo): HTMLElement {
   const l = info.listing;
   const d = directory();
-  const head = h('div.row', { style: 'margin-bottom:10px' },
+  const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'));
@@ -4042,7 +4044,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
      them. Being on turn closes them rather than leaving somebody reading a
      traveller while their own clock runs out. */
   if (myTurn && reviewing) { reviewing = false; recBoard = null; recTable = null; }
-  const head = h('div.row', { style: 'margin-bottom:10px' },
+  const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'),
@@ -4056,7 +4058,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         reviewing ? 'Back to the Table' : 'Hand Records')
       : null,
     state ? seatControls(n, state, info.demo) : null,
-    info.demo ? null : h('span.muted', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
+    info.demo ? null : h('span.muted.hostline', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
     info.demo || !n.elsewhereToo ? null
       : h('span.muted', { 'data-tip': 'The page you are looking at runs the table. Close the other one when you can.' },
         'You are also at this table on another device or tab.'));
@@ -4223,7 +4225,7 @@ function noticeTag(): HTMLElement | null {
 function frozenRoom(info: RoomInfo): HTMLElement {
   const ctx = revealCtx as NonNullable<typeof revealCtx>;
   const at = reveal as NonNullable<typeof reveal>;
-  const head = h('div.row', { style: 'margin-bottom:10px' },
+  const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '\u2190 Leave'),
     h('h2', info.name),
     h('span.spacer'));
@@ -4250,10 +4252,12 @@ function render(): void {
    * table are a page of panels like any other.
    */
   const atTable = !!(node && room) && !reviewing;
-  root.replaceChildren(h(`div.wrap${atTable ? '.wide' : ''}`,
+  /* In a room, a phone gives the whole screen to the table: no page header. */
+  const inRoom = !!(node && room) || frozen;
+  root.replaceChildren(h(`div.wrap${atTable ? '.wide' : ''}${inRoom ? '.in-room' : ''}`,
     h('header.top',
       h('div.brand', h('h1', h('span.suits', h('b', '♠'), h('b', '♥'), h('b', '♦'), h('b', '♣')), ' Bridge Break'), h('span', 'free duplicate tournaments')),
-      testMode() ? testSwitcher() : h('span.muted', settings.name ? `Playing as ${settings.name}` : ''),
+      testMode() ? testSwitcher() : h('span.muted.whoami', settings.name ? `Playing as ${settings.name}` : ''),
       onlineTag(),
       inLiveTournament() ? null
         : h('button', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
