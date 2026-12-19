@@ -10,7 +10,7 @@ import { qrSvg } from './qr';
 import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
-import { ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
+import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
 import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
@@ -129,15 +129,13 @@ let recMode: RecordsMode = 'mine';
  * on the final trick, five on the four hands as they were dealt — before
  * letting the page go on to whatever comes next.
  *
- * It is one browser's pause, not the tournament's: the field plays on behind
- * it. So when the next board is already waiting for this player, the four
- * hands are up for two seconds rather than five, and the page goes on to the
- * table, where their clock is running. With robots at the table that is
- * nearly every board: they have called before the hands are up. The hands
- * are in the records for anyone who wants a longer look.
+ * The whole table takes the same pause: the host holds the next board for as
+ * long (BOARD_REVIEW_MS), so no robot calls and no clock runs while the four
+ * players look. A board passed out has no last trick, so its hands are up
+ * for the whole time.
  */
-const REVEAL_TRICK_MS = 2000;
-const REVEAL_HANDS_MS = 5000;
+const REVEAL_TRICK_MS = REVIEW_TRICK_MS;
+const REVEAL_HANDS_MS = BOARD_REVIEW_MS - REVIEW_TRICK_MS;
 let reveal: { board: number; phase: 'trick' | 'hands' } | null = null;
 /*
  * What the reveal is drawn from, taken when it starts rather than read again
@@ -148,9 +146,6 @@ let reveal: { board: number; phase: 'trick' | 'hands' } | null = null;
  */
 let revealCtx: { n: TournamentNode; state: TState; table: TableState } | null = null;
 let revealTimer: ReturnType<typeof setTimeout> | null = null;
-/** When the reveal's present phase began, and whether it has been cut short for a player on turn. */
-let revealPhaseAt = 0;
-let revealCut = false;
 /** Boards whose end has already been shown, so it is shown once. */
 const revealed = new Set<string>();
 /** False until the first look at a room's state, which is never an ending. */
@@ -176,7 +171,6 @@ function stepReveal(): void {
   if (!reveal) return;
   if (reveal.phase === 'trick') {
     reveal = { ...reveal, phase: 'hands' };
-    revealPhaseAt = Date.now();
     revealTimer = setTimeout(stepReveal, REVEAL_HANDS_MS);
     render();
     return;
@@ -191,9 +185,7 @@ function startReveal(board: number, hasPlay: boolean): boolean {
   revealed.add(key);
   if (revealTimer) clearTimeout(revealTimer);
   reveal = { board, phase: hasPlay ? 'trick' : 'hands' };
-  revealPhaseAt = Date.now();
-  revealCut = false;
-  revealTimer = setTimeout(stepReveal, hasPlay ? REVEAL_TRICK_MS : REVEAL_HANDS_MS);
+  revealTimer = setTimeout(stepReveal, hasPlay ? REVEAL_TRICK_MS : BOARD_REVIEW_MS);
   return true;
 }
 /*
@@ -4154,19 +4146,6 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         revealCtx = { n, state, table: ended };
       }
     } else if (!revealPrimed) revealPrimed = true;
-  }
-  /* On turn on the next board: two seconds on the four hands, not five. */
-  if (reveal && myTurn && reveal.phase === 'hands') {
-    const wait = REVEAL_TRICK_MS - (Date.now() - revealPhaseAt);
-    if (wait <= 0) {
-      if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
-      reveal = null;
-      revealCtx = null;
-    } else if (!revealCut) {
-      revealCut = true;
-      if (revealTimer) clearTimeout(revealTimer);
-      revealTimer = setTimeout(endReveal, wait);
-    }
   }
   if (state && reviewing) {
     return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode }, {

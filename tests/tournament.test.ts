@@ -19,7 +19,7 @@ async function until(cond: () => boolean, ms = 20000): Promise<void> {
 function join(hub: MemoryHub, me: Partial<Me> & { playerId: string }, peerId?: string): TournamentNode {
   const n = new TournamentNode(hub.connect(peerId), {
     name: me.playerId, deviceScore: 50, isDirector: false, ...me,
-  }, { botDelayMs: 0, tickMs: 30, absentGraceMs: 60, peerTimeoutMs: 100000 });
+  }, { botDelayMs: 0, tickMs: 30, absentGraceMs: 60, peerTimeoutMs: 100000, boardReviewMs: 0 });
   nodes.push(n);
   return n;
 }
@@ -177,6 +177,38 @@ describe('peer-to-peer tournament', () => {
     await until(() => b2.state !== null && b2.mySeat() !== null);
     await until(() => a.state?.finished === true && b2.state?.finished === true);
     expect(b2.log).toEqual(a.log);
+  });
+
+  it('holds a table with a person at it while the board just played is looked at, then lets it go on', async () => {
+    const hub = new MemoryHub();
+    const a = new TournamentNode(hub.connect(), { playerId: 'solo', name: 'Solo', deviceScore: 1, isDirector: true },
+      { botDelayMs: 0, tickMs: 30, boardReviewMs: 400 });
+    nodes.push(a);
+    /* The person plays the first board and then keeps their hands off, so
+       anything that happens on the second is the robots' doing. */
+    let hands = true;
+    a.onChange(() => setTimeout(() => {
+      const at = a.mySeat();
+      if (!hands || !at) return;
+      const turn = turnAt(at.table);
+      if (!turn || at.table.seats[turn.controller].id !== 'solo') return;
+      if (turn.phase === 'auction') a.call(chooseCall(at.table.deal![turn.seat], at.table.auction!, turn.seat));
+      else a.play(turn.seat, chooseCard(at.table.play!, turn.seat));
+    }, 0));
+    a.start({ id: 't5', name: 'Review', boardsPerRound: 2, rounds: 1, seed: 'review-hold' });
+    await until(() => a.state !== null && a.mySeat() !== null);
+    const first = a.mySeat()!.table.boardNo!;
+    await until(() => a.mySeat()?.table.boardNo !== first);
+    hands = false;
+    const at = a.mySeat()!;
+    const calls = () => a.mySeat()?.table.auction?.calls.length ?? 0;
+    await sleep(250);
+    expect(calls()).toBe(0);
+    /* A robot on turn waits out the look, and then calls. A person who is
+       dealer is not held — but they are not acting here either. */
+    const dealerIsRobot = turnAt(at.table)?.controller !== at.seat;
+    expect(dealerIsRobot).toBe(true);
+    if (dealerIsRobot) await until(() => calls() > 0, 3000);
   });
 
   it('restores a tournament from persisted storage after a refresh', async () => {

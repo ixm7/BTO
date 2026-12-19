@@ -56,6 +56,17 @@ export interface RobotBrain {
  */
 export const ROBOT_DELAY_MS = 1250;
 
+/**
+ * How long a table looks back at the board it has just finished before the
+ * next one gets under way: the last trick for two seconds, then the four
+ * hands for five (all seven on the hands, for a board passed out). Every page
+ * at the table shows it for this long, and the host holds the table for the
+ * same time — no robot calls and no clock starts until it is over — so all
+ * four players look together and none of them is on the clock while they do.
+ */
+export const BOARD_REVIEW_MS = 7000;
+export const REVIEW_TRICK_MS = 2000;
+
 export interface NodeOptions {
   /** Delay before a robot acts, so humans can follow the play. */
   botDelayMs?: number;
@@ -76,6 +87,8 @@ export interface NodeOptions {
   tableIndex?: number;
   /** How long a human may be disconnected before a robot plays for them. */
   absentGraceMs?: number;
+  /** How long a table is held at the start of a board for the last one to be looked at. */
+  boardReviewMs?: number;
   /**
    * How long a player may leave the table waiting — whether sitting there not
    * acting, or disconnected — before a robot takes their seat for good.
@@ -146,6 +159,8 @@ export class TournamentNode {
   private ticks = 0;
   private pending: TEvent | null = null;
   private absentSince = new Map<string, number>();
+  /** Per table, the board it is on and when this host first saw it there. */
+  private boardSeen = new Map<number, { board: number; at: number }>();
   /** Per table, which position we are waiting on and since when. */
   private waitingSince = new Map<number, { key: string; at: number }>();
   private closed = false;
@@ -159,6 +174,7 @@ export class TournamentNode {
       robot: opts.robot,
       tableIndex: opts.tableIndex,
       absentGraceMs: opts.absentGraceMs ?? 20000,
+      boardReviewMs: opts.boardReviewMs ?? BOARD_REVIEW_MS,
       idleTimeoutMs: opts.idleTimeoutMs ?? 60000,
       peerTimeoutMs: opts.peerTimeoutMs ?? 12000,
       tickMs: opts.tickMs ?? 1000,
@@ -733,6 +749,9 @@ export class TournamentNode {
       }
       const turn = turnAt(table);
       if (!turn || table.boardNo === null) continue;
+      /* The table is still looking at the board before: nobody acts for
+         anyone and no clock runs until the look is over. */
+      if (this.reviewing(table, now)) { robotsWaiting = true; continue; }
       const player = table.seats[turn.controller];
       let auto = !!player.bot;
       if (!auto) {
@@ -802,6 +821,25 @@ export class TournamentNode {
       brain.card(play, turn.seat, table.auction ?? null, this.state.config.robots ?? 'sayc').then(settle, () => settle(null));
     }
     if (robotsWaiting) this.scheduleAuto();
+  }
+
+  /**
+   * Whether this table is being held at the start of a board while its
+   * players look back at the one before. Only before the first call, only
+   * after a board this table has finished, and only where a person is
+   * sitting: a table of robots has nobody to look.
+   */
+  private reviewing(table: TableState, now: number): boolean {
+    if (table.boardNo === null || !table.lastResult || table.play) return false;
+    if ((table.auction?.calls.length ?? 0) > 0) return false;
+    if (!(this.o.boardReviewMs > 0)) return false;
+    if (Object.values(table.seats).every((p) => p.bot)) return false;
+    const seen = this.boardSeen.get(table.index);
+    if (!seen || seen.board !== table.boardNo) {
+      this.boardSeen.set(table.index, { board: table.boardNo, at: now });
+      return true;
+    }
+    return now - seen.at < this.o.boardReviewMs;
   }
 
   /**
