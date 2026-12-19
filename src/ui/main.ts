@@ -1076,13 +1076,12 @@ function directoryView(): HTMLElement {
       /* On a phone the short name, so that two buttons fit on a line. */
       h('button.not-phone', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
         h('span.long', 'Play a Demo vs Robots'), h('span.short', 'Play vs Robots')),
-      !d ? null : d.canWrite
-        /* On a phone, Create Tournament is in the menu, for everyone. */
-        ? h('button.primary.not-phone', { onclick: openCreate }, 'New Tournament')
-        /* Only a token can write a tournament into the list. The tooltip hangs
-           on a wrapper, since a disabled button is sent no mouse events. */
-        : h('span.tip.not-phone', { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE },
-          h('button.primary', { disabled: true }, 'New Tournament'))),
+      /* For everyone: without a token it says how to get one, so that every
+         player learns tournaments can be made. On a phone it is in the menu. */
+      d ? h('button.primary.not-phone', {
+        onclick: () => (d.canWrite ? openCreate() : howToCreate()),
+        ...(d.canWrite ? {} : { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE }),
+      }, 'New Tournament') : null),
     body);
 }
 
