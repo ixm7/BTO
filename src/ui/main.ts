@@ -19,7 +19,7 @@ import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
 import { armSound, cardSwoosh, say, setSound, startFanfare, turnChime } from './sound';
 import { TEST_USERS, h, loadSettings, markBusy, saveSettings, testMode, testUser, type Settings } from './dom';
-import { renderTable } from './tableView';
+import { alertSentences, renderTable } from './tableView';
 import { resultToString } from '../engine/scoring';
 import { BUILD, newerBuild } from './version';
 
@@ -2579,6 +2579,9 @@ function openSettings(creator = false): void {
         'Visible to other players when they click your name at the table.'),
       h('label.check', { title: 'A chime when the table is waiting on you, and the brush of each card as it is played' },
         h('input', { type: 'checkbox', name: 'sound', checked: settings.sound }), ' Play sounds at the table'),
+      h('div.row', { style: 'gap:10px; align-items:center' },
+        h('button', { type: 'button', onclick: openSentences, title: 'The alert explanations offered as you type' }, 'Alert Sentences\u2026'),
+        h('small.muted', 'Offered as you type an alert.')),
 
       /* Shut to begin with, like the section below it: most people play on
          one machine and never need to think about any of this. */
@@ -2829,6 +2832,46 @@ function deviceSection(): HTMLElement {
         h('small', 'Everything on this device is replaced by what the code holds, and the page starts again.')),
       h('div.row', use),
       said));
+}
+
+/**
+ * The alert sentences, one a line, to add to, change or strike out — kept in
+ * this browser. The same list the Alert box offers from as you type.
+ */
+function openSentences(): void {
+  const list = alertSentences();
+  const box = h('textarea.sentences', {
+    rows: 14, spellcheck: false, 'aria-label': 'Alert sentences, one a line',
+  }, list.texts().join('\n')) as HTMLTextAreaElement;
+  const count = h('small.muted');
+  const recount = (): void => {
+    const n = box.value.split('\n').filter((l) => l.trim()).length;
+    count.textContent = `${n} sentence${n === 1 ? '' : 's'}`;
+  };
+  box.oninput = recount;
+  recount();
+  dialog('Alert Sentences', (close) => h('div.grid.sentences-editor',
+    h('p.muted', { style: 'margin:0' },
+      'One sentence a line. As you type in the Alert box, those containing what you have typed are offered: ',
+      'use the arrow keys and Tab, or tap one. Alerts you send are added here by themselves.'),
+    box,
+    h('div.row', { style: 'gap:8px; align-items:center' },
+      count,
+      h('span.spacer'),
+      h('button', { type: 'button', title: 'Put back the starter list, losing your own sentences',
+        onclick: () => dialog('Restore Defaults?', (done) => h('div',
+          h('p', 'Replace your sentences with the starter list? Sentences you have added will be lost.'),
+          h('div.row', h('span.spacer'),
+            h('button', { type: 'button', onclick: done }, 'Cancel'),
+            h('button.danger.solid', { type: 'button', onclick: () => {
+              list.resetToDefaults();
+              box.value = list.texts().join('\n');
+              recount();
+              done();
+            } }, 'Restore Defaults')))) }, 'Restore Defaults'),
+      h('button', { type: 'button', onclick: close }, 'Cancel'),
+      h('button.primary', { type: 'button', onclick: () => { list.replaceAll(box.value.split('\n')); close(); } }, 'Save'))));
+  box.focus();
 }
 
 /** For someone who cannot create a tournament yet: what to do about it, and a way straight there. */

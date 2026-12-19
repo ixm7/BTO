@@ -3,6 +3,7 @@ import { legalCalls, type AuctionState, type Call, type Contract } from '../engi
 import { isVulnerable } from '../engine/deal';
 import { isDummyVisible } from '../engine/play';
 import { contractToString, resultToString } from '../engine/scoring';
+import { SentenceList, fold, type Sentence } from './sentences';
 import { ALERT_MAX, claimBlocked, claimParties, claimWaitingOn, tricksLeft, turnAt, type TableState } from '../tournament/state';
 import { h } from './dom';
 
@@ -116,13 +117,42 @@ function cardBack(): HTMLElement {
    out a half-finished bid, so what the player has started is remembered here
    and restored on the next render. The key ties the draft to one point in one
    auction, so it is dropped as soon as any call is actually made. */
-interface BidDraft { key: string; level: number | null; alert: string }
+interface BidDraft {
+  key: string; level: number | null; alert: string;
+  /** The match picked out with the arrow keys, -1 for none. */
+  pick: number;
+  /** The text for which the matches were waved away (Escape, or one accepted). */
+  shut: string | null;
+}
 let draft: BidDraft | null = null;
 
 const draftFor = (key: string): BidDraft => {
-  if (!draft || draft.key !== key) draft = { key, level: null, alert: '' };
+  if (!draft || draft.key !== key) draft = { key, level: null, alert: '', pick: -1, shut: null };
   return draft;
 };
+
+/* The player's alert sentences, offered as they type. */
+const sentences = new SentenceList((() => { try { return localStorage; } catch { return null; } })());
+export const alertSentences = (): SentenceList => sentences;
+
+/** The sentence with the typed part in bold, found the way the matching finds it. */
+function withTypedBold(text: string, typed: string): (string | HTMLElement)[] {
+  const q = fold(typed);
+  let folded = '';
+  const from: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (ch === '\uFE0F') continue;
+    folded += ch.toLowerCase();
+    from.push(i);
+  }
+  const at = q ? folded.indexOf(q) : -1;
+  if (at < 0) return [text];
+  const start = from[at] as number;
+  let end = (from[at + q.length - 1] as number) + 1;
+  if (text[end] === '\uFE0F') end++;
+  return [text.slice(0, start), h('b', text.slice(start, end)), text.slice(end)];
+}
 
 function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, alert: string) => void): HTMLElement {
   const legal = legalCalls(auction);
@@ -142,6 +172,8 @@ function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, a
   const makeCall = (call: Call): void => {
     const alert = d.alert;
     draft = null;
+    /* What is sent is remembered, to be offered next time. */
+    if (alert.trim()) sentences.use(alert);
     onCall(call, alert);
   };
 
@@ -172,9 +204,75 @@ function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, a
     placeholder: 'Explain a non-standard call',
     'aria-label': 'Explanation of your next call, shown to the other players',
   }) as HTMLInputElement;
-  alertInput.oninput = () => { d.alert = alertInput.value; };
-  const alertRow = h('div.alertrow', h('label.alert-label', { for: 'alert-text' }, 'Alert:'), alertInput);
   alertInput.id = 'alert-text';
+  const alertRow = h('div.alertrow', h('label.alert-label', { for: 'alert-text' }, 'Alert:'), alertInput);
+
+  /*
+   * The sentences that contain what has been typed, in a list over the box.
+   * Arrows pick one out; Tab takes the one picked out (or the first), Space or
+   * Enter the one picked out; a tap or click takes any; the cross forgets one.
+   * Escape puts the list away until the text changes.
+   */
+  let shown: Sentence[] = [];
+  let list: HTMLElement | null = null;
+  const accept = (text: string): void => {
+    alertInput.value = text;
+    d.alert = text;
+    d.pick = -1;
+    d.shut = text;
+    alertInput.focus();
+    alertInput.setSelectionRange(text.length, text.length);
+    showMatches();
+  };
+  const showMatches = (): void => {
+    list?.remove();
+    list = null;
+    const typed = d.alert;
+    shown = document.activeElement === alertInput || typing ? sentences.matches(typed) : [];
+    if (!typed.trim() || d.shut === typed || !shown.length) { shown = []; d.pick = -1; return; }
+    if (d.pick >= shown.length) d.pick = shown.length - 1;
+    list = h('div.ac-list', { role: 'listbox', 'aria-label': 'Alerts used before' },
+      shown.map((s, i) => h(`div.ac-row${i === d.pick ? '.picked' : ''}`, {
+        role: 'option', 'aria-selected': String(i === d.pick),
+        /* Pressing must not take the focus from the box. */
+        onmousedown: (e: Event) => e.preventDefault(),
+        onclick: () => accept(s.t),
+      },
+      h('span.ac-text', withTypedBold(s.t, typed)),
+      h('button.ac-x', {
+        type: 'button', title: 'Forget this sentence', 'aria-label': `Forget: ${s.t}`, tabindex: -1,
+        onmousedown: (e: Event) => e.preventDefault(),
+        onclick: (e: Event) => { e.stopPropagation(); sentences.remove(s.t); d.pick = -1; showMatches(); },
+      }, '\u00d7'))));
+    alertRow.append(list);
+    list.querySelector('.picked')?.scrollIntoView({ block: 'nearest' });
+  };
+  alertInput.oninput = () => { d.alert = alertInput.value; d.pick = -1; if (d.shut !== d.alert) d.shut = null; showMatches(); };
+  alertInput.onblur = () => { list?.remove(); list = null; shown = []; };
+  alertInput.onfocus = () => showMatches();
+  alertInput.onkeydown = (e: KeyboardEvent) => {
+    if (!shown.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = shown.length;
+      d.pick = e.key === 'ArrowDown' ? (d.pick + 1) % n : (d.pick <= 0 ? n - 1 : d.pick - 1);
+      showMatches();
+    } else if (e.key === 'Tab' && !e.shiftKey) {
+      e.preventDefault();
+      accept((shown[d.pick >= 0 ? d.pick : 0] as Sentence).t);
+    } else if ((e.key === ' ' || e.key === 'Enter') && d.pick >= 0) {
+      e.preventDefault();
+      accept((shown[d.pick] as Sentence).t);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      d.shut = d.alert;
+      d.pick = -1;
+      showMatches();
+    }
+  };
+  /* Drawn again on every render while the player is typing. */
+  if (typing) showMatches();
 
   /* Restore a level chosen before the last re-render. */
   if (d.level !== null && levels.includes(d.level)) pickLevel(d.level);

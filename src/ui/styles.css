@@ -627,6 +627,28 @@ button.pc:disabled { opacity: 1; }
 }
 .bidbox .alert-text::placeholder { color: #8a8a80; }
 .bidbox .alert-text:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Alerts used before, offered over the box as the player types. */
+.bidbox .alertrow { position: relative; }
+.bidbox .ac-list {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 40;
+  max-height: min(16rem, 60vh); overflow-y: auto; padding: 4px;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .28); text-align: left;
+}
+.bidbox .ac-row {
+  display: flex; align-items: center; gap: 6px; padding: 6px 4px 6px 9px; border-radius: 6px;
+  color: var(--ink); font-size: min(1rem, 4.4cqw); line-height: 1.3; cursor: pointer;
+}
+.bidbox .ac-row:hover { background: #eef5fb; }
+.bidbox .ac-row.picked { background: #b3e5fc; }
+.bidbox .ac-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bidbox .ac-text b { font-weight: 800; }
+.bidbox button.ac-x {
+  flex: 0 0 auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #888; font-size: 1.15rem; line-height: 1; font-weight: 400;
+}
+.bidbox button.ac-x:hover { background: #f3d6d2; color: var(--red); transform: none; box-shadow: none; }
 .status-line { margin-top: 10px; min-height: 1.5em; }
 
 /* ---- hand records: the scorecard, the deal, and the other tables ---- */
@@ -1088,3 +1110,7 @@ button .short, .phone-only, .menu-wrap { display: none; }
      and the gold edge already says which they are. */
   button.pc:not(:disabled), button.pc:not(:disabled):hover { transform: none; }
 }
+
+/* The alert sentences editor: one sentence a line, wide enough to read them. */
+textarea.sentences { box-sizing: border-box; width: 100%; min-height: 14em; font: inherit; line-height: 1.45; resize: vertical; }
+dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
