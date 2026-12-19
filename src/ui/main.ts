@@ -1077,7 +1077,8 @@ function directoryView(): HTMLElement {
       h('button.not-phone', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
         h('span.long', 'Play a Demo vs Robots'), h('span.short', 'Play vs Robots')),
       !d ? null : d.canWrite
-        ? h('button.primary', { onclick: openCreate }, 'New Tournament')
+        /* On a phone, Create Tournament is in the menu, for everyone. */
+        ? h('button.primary.not-phone', { onclick: openCreate }, 'New Tournament')
         /* Only a token can write a tournament into the list. The tooltip hangs
            on a wrapper, since a disabled button is sent no mouse events. */
         : h('span.tip.not-phone', { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE },
@@ -1511,7 +1512,8 @@ function detailView(l: Listing): HTMLElement {
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
       h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
-        h('span.startline', when(l), h('span.muted', ` ${l.meta.timeZone}`))),
+        /* The zone's name is long, and the abbreviation already in the time says it: a phone leaves it out. */
+        h('span.startline', when(l), h('span.muted.not-phone', ` ${l.meta.timeZone}`))),
       h('dl.facts.pairs',
         h('dt', 'Director'), h('dd', `${l.meta.director} (@${l.initiatorLogin})`),
         /* How many are in and how many it holds is one fact, not two. */
@@ -2110,7 +2112,9 @@ function phoneMenu(): HTMLElement {
     ['Play vs Robots', startDemo],
     ['Private Room', joinByCode],
     ...(inLiveTournament() ? [] : [['Lobby', openLobby] as [string, () => void]]),
-    ...(d?.canWrite ? [['Create Tournament', () => openCreate()] as [string, () => void]] : []),
+    /* Offered to everyone, so that every player learns tournaments can be made:
+       without a token, it says how to get one. */
+    ['Create Tournament', () => (d?.canWrite ? openCreate() : howToCreate())],
   ];
   const toggle = h('button.menu-toggle', {
     'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'aria-label': 'Menu',
@@ -2512,7 +2516,7 @@ function openLobby(): void {
   }, () => { closed = true; lobbySync = null; });
 }
 
-function openSettings(): void {
+function openSettings(creator = false): void {
   dialog('Settings', (close) => {
     const err = h('div');
     const helpPanel = h('div.token-help');
@@ -2570,9 +2574,10 @@ function openSettings(): void {
          one machine and never need to think about any of this. */
       deviceSection(),
 
-      /* Always shut to begin with: a player who has a token has long since
-         set it up, and the section is of no interest to anybody else. */
-      h('details.director-section',
+      /* Shut to begin with: a player who has a token has long since set it
+         up, and the section is of no interest to anybody else — unless they
+         came here asking how to create a tournament. */
+      h('details.director-section', creator ? { open: true } : {},
         h('summary', { title: 'Click to show options required only for players who wish to add tournaments.' }, 'Tournament Creator'),
         h('div.grid',
           /* The word and its help mark share one line: the label lays out each
@@ -2814,6 +2819,22 @@ function deviceSection(): HTMLElement {
         h('small', 'Everything on this device is replaced by what the code holds, and the page starts again.')),
       h('div.row', use),
       said));
+}
+
+/** For someone who cannot create a tournament yet: what to do about it, and a way straight there. */
+function howToCreate(): void {
+  const refused = !!directory() && tokenRefused;
+  dialog('Create Tournament', (close) => h('div',
+    refused
+      ? h('p', 'Your token cannot post to this tournament list. Settings \u2192 Tournament Creator shows what to change on GitHub.')
+      : [h('p', 'Anyone can create tournaments here. It takes a free GitHub account and a token that lets this site post tournaments for you:'),
+        h('ol',
+          h('li', 'Open Settings, at its Tournament Creator section.'),
+          h('li', 'Follow its steps to create the token on GitHub, then paste it in.'),
+          h('li', 'Come back to Create Tournament in this menu.'))],
+    h('div.row', h('span.spacer'),
+      h('button', { onclick: close }, 'Close'),
+      h('button.primary', { onclick: () => { close(); openSettings(true); } }, 'Open Settings'))));
 }
 
 const DIRECTOR_NOTE = 'To create tournaments, expand the Tournament Creator section in Settings '
@@ -4294,7 +4315,7 @@ function render(): void {
       inLiveTournament() ? null
         : h('button.not-phone', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
       h('button.not-phone', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
-      h('button.not-phone', { onclick: openSettings }, 'Settings'),
+      h('button.not-phone', { onclick: () => openSettings() }, 'Settings'),
       phoneMenu()),
     errorMsg ? h('div.error', { role: 'alert' }, errorMsg) : null,
     staleBanner(),
