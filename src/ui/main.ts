@@ -1043,10 +1043,9 @@ function directoryView(): HTMLElement {
     const phone = onPhone();
     const now = Date.now();
     const near = phone ? listings.filter((l) => soonEnough(l, now)) : listings;
-    const shown = onlyOpen ? near.filter(openToJoin) : near;
-    if (phone && near.length < listings.length) {
-      body.append(h('p.muted', { style: 'margin:0 2px 8px' }, 'On a phone, the list shows tournaments starting in the next 12 hours.'));
-    }
+    /* A phone has no Open for Registration box: it shows the whole (near) list. */
+    const only = onlyOpen && !phone;
+    const shown = only ? near.filter(openToJoin) : near;
     for (const p of PANELS) {
       const rows = shown.filter((l) => p.holds(l.status));
       /* Pending is always there, so the page never looks empty and the
@@ -1056,11 +1055,11 @@ function directoryView(): HTMLElement {
         ? listTable(rows)
         : h('p.muted', { style: 'margin:10px 2px' },
           listings.length === 0 ? 'No tournaments yet. Be the first to create one.'
-            : onlyOpen ? 'None open for registration right now.'
+            : only ? 'None open for registration right now.'
               : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
       body.append(panel(p.key, p.title, p.open, inside, rows.length));
     }
-    if (onlyOpen && !shown.length) {
+    if (only && !shown.length) {
       body.append(h('p', { style: 'margin:10px 2px' },
         h('button.link', { onclick: () => { onlyOpen = false; render(); } }, 'Show All Tournaments')));
     }
@@ -1069,18 +1068,19 @@ function directoryView(): HTMLElement {
     h('div.row', { style: 'margin-bottom:10px' },
       h('h2', 'Tournaments'),
       h('span.spacer'),
-      d ? h('label.check', { title: 'Show only tournaments that have not started and still have room' },
+      /* On a phone these are in the menu by the title, and the box is not offered. */
+      d ? h('label.check.not-phone', { title: 'Show only tournaments that have not started and still have room' },
         h('input', { type: 'checkbox', checked: onlyOpen, onchange: (e: Event) => { onlyOpen = (e.target as HTMLInputElement).checked; render(); } }),
         ' Open for Registration') : null,
-      h('button', { onclick: joinByCode, title: 'Play with specific people using a shared room code, instead of an open tournament from the list above — good for a private game with friends or a quick test with nothing to sign up for.' }, 'Join Private Room'),
+      h('button.not-phone', { onclick: joinByCode, title: 'Play with specific people using a shared room code, instead of an open tournament from the list above — good for a private game with friends or a quick test with nothing to sign up for.' }, 'Join Private Room'),
       /* On a phone the short name, so that two buttons fit on a line. */
-      h('button', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
+      h('button.not-phone', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
         h('span.long', 'Play a Demo vs Robots'), h('span.short', 'Play vs Robots')),
       !d ? null : d.canWrite
         ? h('button.primary', { onclick: openCreate }, 'New Tournament')
         /* Only a token can write a tournament into the list. The tooltip hangs
            on a wrapper, since a disabled button is sent no mouse events. */
-        : h('span.tip', { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE },
+        : h('span.tip.not-phone', { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE },
           h('button.primary', { disabled: true }, 'New Tournament'))),
     body);
 }
@@ -2093,6 +2093,38 @@ function openPlayerInfo(
           agreed ? h('div.plays', agreed) : null,
           p.pairNote ? h('p.pairnote', p.pairNote) : null)
       : null), undefined, 'Close');
+}
+
+/*
+ * On a phone, everything the header and the list's own row offer, in one
+ * menu by the title: the page starts with the tournaments, not with a wall
+ * of buttons. Creating a tournament is offered only to someone who can.
+ */
+let menuOpen = false;
+function phoneMenu(): HTMLElement {
+  const d = directory();
+  const go = (what: () => void) => () => { menuOpen = false; render(); what(); };
+  const items: [string, () => void][] = [
+    ['Settings', openSettings],
+    ['About', openAbout],
+    ['Play vs Robots', startDemo],
+    ['Private Room', joinByCode],
+    ...(inLiveTournament() ? [] : [['Lobby', openLobby] as [string, () => void]]),
+    ...(d?.canWrite ? [['Create Tournament', () => openCreate()] as [string, () => void]] : []),
+  ];
+  const toggle = h('button.menu-toggle', {
+    'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'aria-label': 'Menu',
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      menuOpen = !menuOpen;
+      render();
+      /* A tap anywhere else closes it. */
+      if (menuOpen) setTimeout(() => document.addEventListener('click', () => { if (menuOpen) { menuOpen = false; render(); } }, { once: true }));
+    },
+  }, '\u2630');
+  return h('div.menu-wrap', toggle,
+    menuOpen ? h('div.menu', { role: 'menu' },
+      items.map(([label, what]) => h('button', { role: 'menuitem', onclick: go(what) }, label))) : null);
 }
 
 function openAbout(): void {
@@ -4260,9 +4292,10 @@ function render(): void {
       testMode() ? testSwitcher() : h('span.muted.whoami', settings.name ? `Playing as ${settings.name}` : ''),
       onlineTag(),
       inLiveTournament() ? null
-        : h('button', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
-      h('button', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
-      h('button', { onclick: openSettings }, 'Settings')),
+        : h('button.not-phone', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
+      h('button.not-phone', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
+      h('button.not-phone', { onclick: openSettings }, 'Settings'),
+      phoneMenu()),
     errorMsg ? h('div.error', { role: 'alert' }, errorMsg) : null,
     staleBanner(),
     onDetail ? null : noticeTag(),

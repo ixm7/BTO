@@ -962,7 +962,7 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
    A phone's height is the scarce thing: every line above the table pushes
    your own hand further below the fold. So on a narrow screen the page
    keeps only what play needs, and your own cards take the width they can. */
-button .short, .phone-only { display: none; }
+button .short, .phone-only, .menu-wrap { display: none; }
 @media (max-width: 640px) {
   .wrap { padding: 8px 6px; }
   header.top { margin-bottom: 8px; gap: 6px; }
@@ -971,7 +971,23 @@ button .short, .phone-only { display: none; }
   header.top button { padding: 4px 9px; font-size: .9rem; }
   button .long { display: none; }
   button .short, .phone-only { display: inline; }
-  .not-phone { display: none; }
+  .not-phone, .not-phone.tip { display: none !important; }
+
+  /* The list: narrow columns, so all of them fit without scrolling sideways. */
+  table.list.tournaments td, table.list.tournaments th { padding-left: 5px; padding-right: 5px; }
+  table.list.tournaments button.open { padding: 6px 9px; }
+
+  /* The menu by the title. */
+  header.top { flex-wrap: nowrap; align-items: center; }
+  header.top .brand { flex: 1 1 auto; min-width: 0; }
+  .menu-wrap { display: block; position: relative; flex: 0 0 auto; }
+  header.top button.menu-toggle { font-size: 1.25rem; line-height: 1; padding: 6px 11px; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 190px;
+    display: flex; flex-direction: column; padding: 6px; gap: 2px;
+    background: var(--card, #fffef8); border: 1px solid var(--line, #d8d3c4); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+  header.top .menu button { text-align: left; border: 0; background: none; padding: 10px 12px; font-size: 1rem; border-radius: 6px; }
+  header.top .menu button:hover, header.top .menu button:focus-visible { background: rgba(0, 0, 0, .06); }
 
   /* In a room the page header goes altogether: Leave is in the room's own row. */
   .wrap.in-room > header.top { display: none; }
