@@ -481,6 +481,15 @@ button.pc:not(:disabled) { cursor: pointer; box-shadow: 0 0 0 2.5px var(--gold),
 button.pc:not(:disabled):hover { transform: translateY(-10px); box-shadow: 0 0 0 2.5px var(--gold), 0 4px 12px rgba(0,0,0,.35); }
 button.pc:disabled { opacity: 1; }
 .hand.dim .pc { opacity: .7; }
+/* A card picked up by a first tap on a touch screen, waiting for the second
+   that plays it: larger, lifted out of the hand, and drawn over its
+   neighbours. It grows upwards from its foot, so it does not cover the hand. */
+.seat .hand button.pc.armed, .seat .hand button.pc.armed:hover {
+  position: relative; z-index: 3; transform-origin: 50% 100%;
+  transform: translateY(-6px) scale(1.3);
+  box-shadow: 0 0 0 3px var(--gold), 0 6px 16px rgba(0, 0, 0, .45);
+}
+@media (prefers-reduced-motion: no-preference) { .seat .hand button.pc { transition: transform .12s ease-out; } }
 
 /* ---- card backs (BBO-style blue/teal patterned backs) ---- */
 .pc.card-back {

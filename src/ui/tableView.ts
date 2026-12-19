@@ -44,6 +44,43 @@ function cardFace(card: Card, onPlay?: () => void, extraClass = ''): HTMLElement
     : h(`div.${cls}`, { 'aria-label': label }, inner);
 }
 
+/* ---- Two taps to play on a touch screen ----
+   A fingertip on a phone lands on the card beside the one it meant as often
+   as not, and a card played is played. So where the screen is touched rather
+   than pointed at, the first tap only picks a card up — it grows and stands
+   out of the hand — and a second tap on the same card plays it. Tapping
+   another card picks that one up instead; tapping anywhere else puts it back.
+   The table is redrawn for anything at all, so the card picked up is kept
+   here, tied to the one point in the hand it was picked up at. */
+const touchPlay = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+let armed: { key: string; card: Card } | null = null;
+let disarmOnTapAway = false;
+
+function disarm(): void {
+  armed = null;
+  for (const el of document.querySelectorAll('button.pc.armed')) el.classList.remove('armed');
+}
+
+function playTap(key: string, card: Card, btn: () => HTMLElement, play: () => void): () => void {
+  return () => {
+    if (!touchPlay() || (armed && armed.key === key && armed.card === card)) {
+      armed = null;
+      play();
+      return;
+    }
+    disarm();
+    armed = { key, card };
+    btn().classList.add('armed');
+    if (!disarmOnTapAway) {
+      disarmOnTapAway = true;
+      document.addEventListener('pointerdown', (e) => {
+        if (armed && !(e.target instanceof Element && e.target.closest('button.pc'))) disarm();
+      }, true);
+    }
+  };
+}
+
 /* ---- Card back (opponent's hidden cards) ---- */
 
 function cardBack(): HTMLElement {
@@ -250,9 +287,12 @@ export function renderTable(o: TableViewOptions): HTMLElement {
         const inSuit = sortForDisplay(cards.filter((c) => cardSuit(c) === suit));
         if (inSuit.length === 0) continue;
         groups.push(h('div.suit-group', inSuit.map((c) => {
-          if (!canPlayHere) return cardFace(c);
-          const btn = cardFace(c, () => o.onPlay(seat, c)) as HTMLButtonElement;
+          if (!canPlayHere || !play) return cardFace(c);
+          const key = `${table.index}:${table.boardNo}:${play.cardsPlayed}:${seat}`;
+          let btn: HTMLButtonElement;
+          btn = cardFace(c, playTap(key, c, () => btn, () => o.onPlay(seat, c))) as HTMLButtonElement;
           btn.disabled = !legal.has(c);
+          if (armed && armed.key === key && armed.card === c && legal.has(c)) btn.classList.add('armed');
           return btn;
         })));
       }
