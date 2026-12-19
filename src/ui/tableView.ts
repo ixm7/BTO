@@ -257,8 +257,10 @@ export function renderTable(o: TableViewOptions): HTMLElement {
         })));
       }
       /* Only fade a hand while cards are in play and it is not the one to act. */
-      /* How many cards are left: a phone sizes the cards to fill the row with them. */
-      hand = h(`div.hand${!play || canPlayHere || !iControl ? '' : '.dim'}`, { style: `--n:${Math.max(cards.length, 1)}` }, groups);
+      /* How many cards are left: a phone sizes the cards to fill the row with
+         them. Below five they stop growing — past that size a card is no
+         easier to hit, and the last few sat across the row like playing mats. */
+      hand = h(`div.hand${!play || canPlayHere || !iControl ? '' : '.dim'}`, { style: `--n:${Math.max(cards.length, 5)}` }, groups);
     } else {
       /* BBO-style card backs */
       hand = h('div.hand.backs', Array.from({ length: cards.length }, () => cardBack()));
@@ -383,8 +385,12 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   /* A board being looked back at waits for nobody. */
   if (turn && !o.frozen) {
     const actor = table.seats[turn.controller];
-    if (iControl) status += turn.phase === 'auction' ? 'Your call.' : turn.seat === mySeat ? 'Your turn — play a card.' : 'Your turn — play a card from dummy.';
-    else {
+    if (iControl) {
+      /* A phone says only that it is your turn: the cards you may play are
+         lit, and the words it saves go to the timeout bar beside them. */
+      if (turn.phase === 'play') phoneStatus = `${status}Your turn`;
+      status += turn.phase === 'auction' ? 'Your call.' : turn.seat === mySeat ? 'Your turn — play a card.' : 'Your turn — play a card from dummy.';
+    } else {
       /* A phone says a robot as its face and its seat, as its label does. */
       if (actor.bot) phoneStatus = `${status}Waiting for \u{1F916} ${SEAT_NAMES[turn.controller]}…`;
       status += `Waiting for ${actor.name} (${SEAT_NAMES[turn.controller]})…`;
@@ -413,13 +419,17 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   if (play && mySeat && o.onClaim && !table.claim && claimParties(play).includes(mySeat) && play.cardsPlayed > 0) {
     const why = claimBlocked(table, mySeat);
     const label = mySeat === play.contract.declarer ? 'Claim…' : 'Concede…';
-    const btn = h('button.claim-btn', { onclick: () => o.onClaim?.(), disabled: !!why }, label);
+    /* A phone leaves it off when there is a robot at the table: a robot can
+       be outplayed to the last card, and on a phone the button's room is the
+       timeout bar's. */
+    const phoneOff = SEATS.some((s) => table.seats[s].bot) ? '.not-phone' : '';
+    const btn = h(`button.claim-btn${phoneOff}`, { onclick: () => o.onClaim?.(), disabled: !!why }, label);
     /* Kept in sight even when it cannot be used, with the reason on hover:
        a control that disappears leaves a player wondering where it went. The
        tip hangs on the wrapper, since a disabled button answers no hover. */
-    claimBtn = why ? h('span.tip', { 'data-tip': why, 'aria-label': why }, btn) : btn;
+    claimBtn = why ? h(`span.tip${phoneOff}`, { 'data-tip': why, 'aria-label': why }, btn) : btn;
   }
-  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', status) : said(), o.frozen ? null : o.clock ?? null), claimBtn));
+  out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', said()) : said(), o.frozen ? null : o.clock ?? null), claimBtn));
   return out;
 }
 

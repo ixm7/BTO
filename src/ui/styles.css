@@ -1047,6 +1047,13 @@ button .short, .phone-only, .menu-wrap { display: none; }
   .seat.top .hand:not(.backs), .seat.bottom .hand:not(.backs) {
     --cw: min(64px, calc((100cqw - 4px - (var(--groups, 4) - 1) * 2px) / var(--n, 13)));
   }
+  /* The auction under the table: small enough that the whole of it is in
+     sight without scrolling down past the table to read it. */
+  .side { gap: 8px; }
+  .board-panel .auction table { font-size: .9rem; line-height: 1.1; border-radius: 6px; }
+  .board-panel .auction th, .board-panel .auction td { padding: 1px 2px; }
+  .board-panel .auction .call-bid { border-radius: 3px; }
+
   /* No lift on the cards you may play: it reads as wasted height on a phone,
      and the gold edge already says which they are. */
   button.pc:not(:disabled), button.pc:not(:disabled):hover { transform: none; }
