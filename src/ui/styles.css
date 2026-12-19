@@ -1067,9 +1067,9 @@ button .short, .phone-only, .menu-wrap { display: none; }
      rank was small and its foot met the top of the suit below it. The rank
      is the part that is read, so it gets the room: larger, over a smaller
      suit, with a little space between, on a card a few pixels taller. */
-  .seat .hand .pc { aspect-ratio: 59 / 86; }
+  .seat .hand .pc { aspect-ratio: auto; height: calc(var(--cw) * 86 / 59 - 1px); }
   .seat .hand .pc .rank { font-size: 1.7em; }
-  .seat .hand .pc .suit { font-size: 1.38em; margin-top: .14em; }
+  .seat .hand .pc .suit { font-size: 1.38em; margin-top: calc(.14em - 1px); }
 
   /* A deal laid out as a hand record — after each board, and in the records.
      Three hands at their desktop width are wider than a phone, and East ran
