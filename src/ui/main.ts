@@ -4105,12 +4105,17 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
      them. Being on turn closes them rather than leaving somebody reading a
      traveller while their own clock runs out. */
   if (myTurn && reviewing) { reviewing = false; recBoard = null; recTable = null; }
+  /* While a board is being played at this player's own table, a phone leaves
+     Hand Records off: it took a row of its own above the table, and that row
+     is better spent on the auction below it. It is back between boards, and
+     it stays while the records are open, since it is the way back. */
+  const playing = !!seated && !reviewing && !!turnAt(seated.table);
   const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'),
     state && state.results.length > 0
-      ? h('button.open.inline', {
+      ? h(`button.open.inline${playing ? '.not-phone' : ''}`, {
           disabled: myTurn,
           onclick: () => { reviewing = !reviewing; recBoard = null; recTable = null; recMode = 'mine'; render(); },
           title: myTurn
