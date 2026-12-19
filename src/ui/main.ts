@@ -1002,7 +1002,8 @@ const boardsText = (meta: { rounds: number; boardsPerRound: number }): string =>
 
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
-    h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' || t === 'Boards' ? 'th.num' : 'th', t)))),
+    /* On a phone the boards are told under the players, and their column goes. */
+    h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' ? 'th.num' : t === 'Boards' ? 'th.num.not-phone' : 'th', t)))),
     h('tbody', rows.map((l) => h('tr',
       /* Entered: a steady gold ring, beating once it is under way. Not entered:
          it beats only while it is going off, as before. */
@@ -1017,8 +1018,9 @@ function listTable(rows: Listing[]): HTMLElement {
          it starts. */
       h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring),
         amEntered(l) ? [' ', h('span.scoring.entered', { title: 'You are registered for this tournament.' }, 'Registered')] : null)),
-      h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l)),
-      h('td.num', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
+      h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
+        h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
+      h('td.num.not-phone', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
       h('td', levelText(l.meta)),
     )))));
