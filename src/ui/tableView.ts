@@ -63,8 +63,16 @@ const ONE_TAP_WIDTH = 48;
    and a "confirming" tap would lead whatever card was under the finger. */
 const TAP_GUARD_MS = 500;
 let lastPlayAt = 0;
-const touchPlay = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+/* Whether the tap came from a finger is read off the tap itself. Asking the
+   screen what it can do — no hover, a coarse pointer — is not to be trusted:
+   some Android phones (a Moto G6 Play among them) say they can hover, and on
+   those every card went with one tap. A pen counts as a finger here. */
+let lastPointer = '';
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
+}
+const touchPlay = (): boolean => lastPointer === 'touch' || lastPointer === 'pen' || (lastPointer === ''
+  && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 let armed: { key: string; card: Card } | null = null;
 let disarmOnTapAway = false;
 
