@@ -130,7 +130,11 @@ let recMode: RecordsMode = 'mine';
  * letting the page go on to whatever comes next.
  *
  * It is one browser's pause, not the tournament's: the field plays on behind
- * it, which is why it can be cut short with a press.
+ * it. So when the next board is already waiting for this player, the four
+ * hands are up for two seconds rather than five, and the page goes on to the
+ * table, where their clock is running. With robots at the table that is
+ * nearly every board: they have called before the hands are up. The hands
+ * are in the records for anyone who wants a longer look.
  */
 const REVEAL_TRICK_MS = 2000;
 const REVEAL_HANDS_MS = 5000;
@@ -144,6 +148,9 @@ let reveal: { board: number; phase: 'trick' | 'hands' } | null = null;
  */
 let revealCtx: { n: TournamentNode; state: TState; table: TableState } | null = null;
 let revealTimer: ReturnType<typeof setTimeout> | null = null;
+/** When the reveal's present phase began, and whether it has been cut short for a player on turn. */
+let revealPhaseAt = 0;
+let revealCut = false;
 /** Boards whose end has already been shown, so it is shown once. */
 const revealed = new Set<string>();
 /** False until the first look at a room's state, which is never an ending. */
@@ -169,6 +176,7 @@ function stepReveal(): void {
   if (!reveal) return;
   if (reveal.phase === 'trick') {
     reveal = { ...reveal, phase: 'hands' };
+    revealPhaseAt = Date.now();
     revealTimer = setTimeout(stepReveal, REVEAL_HANDS_MS);
     render();
     return;
@@ -183,6 +191,8 @@ function startReveal(board: number, hasPlay: boolean): boolean {
   revealed.add(key);
   if (revealTimer) clearTimeout(revealTimer);
   reveal = { board, phase: hasPlay ? 'trick' : 'hands' };
+  revealPhaseAt = Date.now();
+  revealCut = false;
   revealTimer = setTimeout(stepReveal, hasPlay ? REVEAL_TRICK_MS : REVEAL_HANDS_MS);
   return true;
 }
@@ -4053,9 +4063,7 @@ function revealPanel(n: TournamentNode, state: TState, table: TableState,
   const mine = pairOf(state, n.me.playerId);
   const ourSeats = res === null || mine === null ? '' : res.nsPair === mine ? 'NS' : 'EW';
   const head = h('div.row', { style: 'margin-bottom:8px' },
-    h('h3', `Board ${at.board}${res ? ` \u2014 ${res.text}` : ''}`),
-    h('span.spacer'),
-    h('button.open.inline', { onclick: endReveal, title: 'Go straight on to the next board' }, 'Skip'));
+    h('h3', `Board ${at.board}${res ? ` \u2014 ${res.text}` : ''}`));
   if (at.phase === 'trick' && table.play) {
     /* The snapshot is the table as it stood on the last card; the auction is
        put back beside it, and anything half-done is cleared away. */
@@ -4146,6 +4154,19 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         revealCtx = { n, state, table: ended };
       }
     } else if (!revealPrimed) revealPrimed = true;
+  }
+  /* On turn on the next board: two seconds on the four hands, not five. */
+  if (reveal && myTurn && reveal.phase === 'hands') {
+    const wait = REVEAL_TRICK_MS - (Date.now() - revealPhaseAt);
+    if (wait <= 0) {
+      if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
+      reveal = null;
+      revealCtx = null;
+    } else if (!revealCut) {
+      revealCut = true;
+      if (revealTimer) clearTimeout(revealTimer);
+      revealTimer = setTimeout(endReveal, wait);
+    }
   }
   if (state && reviewing) {
     return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode }, {
