@@ -976,6 +976,8 @@ button .short, .phone-only, .menu-wrap { display: none; }
   /* The list: narrow columns, so all of them fit without scrolling sideways. */
   table.list.tournaments td, table.list.tournaments th { padding-left: 5px; padding-right: 5px; }
   table.list.tournaments button.open { padding: 6px 9px; }
+  details.acc.bare > summary { display: none; }
+  .acc-inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   table.list.tournaments .bds { display: block; font-size: .85em; margin-top: 2px; white-space: nowrap; }
 
   /* The menu by the title. */

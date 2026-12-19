@@ -1026,9 +1026,10 @@ function listTable(rows: Listing[]): HTMLElement {
     )))));
 }
 
-function panel(key: string, title: string, fallback: boolean, body: Node, count: number): HTMLElement {
-  const open = panelOpen[key] ?? fallback;
-  return h('details.acc', {
+function panel(key: string, title: string, fallback: boolean, body: Node, count: number, bare = false): HTMLElement {
+  /* Bare: no heading of its own (it is said beside the page's), and never shut. */
+  const open = bare || (panelOpen[key] ?? fallback);
+  return h(`details.acc${bare ? '.bare' : ''}`, {
     open,
     ontoggle: (e: Event) => { panelOpen[key] = (e.target as HTMLDetailsElement).open; },
   }, h('summary', h('span.acc-title', title), h('span.acc-count', String(count))), body);
@@ -1037,6 +1038,8 @@ function panel(key: string, title: string, fallback: boolean, body: Node, count:
 function directoryView(): HTMLElement {
   const d = directory();
   const body = h('div.panel');
+  /* On a phone, the first panel's name and count go beside the page heading. */
+  let pendingCount: number | null = null;
   if (!d) {
     body.append(h('p', 'No tournament directory is configured. You can still try a demo table against robots.'));
   } else if (loading && !listings) {
@@ -1059,7 +1062,9 @@ function directoryView(): HTMLElement {
           listings.length === 0 ? 'No tournaments yet. Be the first to create one.'
             : only ? 'None open for registration right now.'
               : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
-      body.append(panel(p.key, p.title, p.open, inside, rows.length));
+      const bare = phone && p.key === 'pending';
+      if (bare) pendingCount = rows.length;
+      body.append(panel(p.key, p.title, p.open, inside, rows.length, bare));
     }
     if (only && !shown.length) {
       body.append(h('p', { style: 'margin:10px 2px' },
@@ -1069,6 +1074,8 @@ function directoryView(): HTMLElement {
   return h('div',
     h('div.row', { style: 'margin-bottom:10px' },
       h('h2', 'Tournaments'),
+      pendingCount === null ? null
+        : h('span.acc-inline', h('span.acc-title', 'Pending'), h('span.acc-count', String(pendingCount))),
       h('span.spacer'),
       /* On a phone these are in the menu by the title, and the box is not offered. */
       d ? h('label.check.not-phone', { title: 'Show only tournaments that have not started and still have room' },
