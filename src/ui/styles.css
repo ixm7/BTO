@@ -1063,6 +1063,14 @@ button .short, .phone-only, .menu-wrap { display: none; }
   .board-panel .auction th, .board-panel .auction td { padding: 1px 2px; }
   .board-panel .auction .call-bid { border-radius: 3px; }
 
+  /* Thirteen cards across a small phone are about 26px each, and there the
+     rank was small and its foot met the top of the suit below it. The rank
+     is the part that is read, so it gets the room: larger, over a smaller
+     suit, with a little space between, on a card a few pixels taller. */
+  .seat .hand .pc { aspect-ratio: 59 / 86; }
+  .seat .hand .pc .rank { font-size: 1.7em; }
+  .seat .hand .pc .suit { font-size: 1.38em; margin-top: .14em; }
+
   /* A deal laid out as a hand record — after each board, and in the records.
      Three hands at their desktop width are wider than a phone, and East ran
      out past the panel's edge. Here the three columns share the width evenly,
