@@ -51,7 +51,18 @@ function cardFace(card: Card, onPlay?: () => void, extraClass = ''): HTMLElement
    out of the hand — and a second tap on the same card plays it. Tapping
    another card picks that one up instead; tapping anywhere else puts it back.
    The table is redrawn for anything at all, so the card picked up is kept
-   here, tied to the one point in the hand it was picked up at. */
+   here, tied to the one point in the hand it was picked up at.
+   Once the hand has thinned out and the cards are drawn at a size a
+   fingertip cannot miss, one tap plays, as a click does. That is measured on
+   the card itself rather than counted, since how wide a card is drawn
+   depends on the screen as much as on how many are left. */
+const ONE_TAP_WIDTH = 48;
+/* A tap this soon after playing a card is the second half of a double tap
+   meant for that card, not a play of its own. It matters most when the last
+   card of a trick wins it: the lead is then the same player's straight away,
+   and a "confirming" tap would lead whatever card was under the finger. */
+const TAP_GUARD_MS = 500;
+let lastPlayAt = 0;
 const touchPlay = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
 let armed: { key: string; card: Card } | null = null;
@@ -64,8 +75,11 @@ function disarm(): void {
 
 function playTap(key: string, card: Card, btn: () => HTMLElement, play: () => void): () => void {
   return () => {
-    if (!touchPlay() || (armed && armed.key === key && armed.card === card)) {
+    const touch = touchPlay();
+    if (touch && performance.now() - lastPlayAt < TAP_GUARD_MS) return;
+    if (!touch || btn().offsetWidth >= ONE_TAP_WIDTH || (armed && armed.key === key && armed.card === card)) {
       armed = null;
+      lastPlayAt = performance.now();
       play();
       return;
     }
