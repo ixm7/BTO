@@ -157,7 +157,10 @@ table.list tr:last-child td { border-bottom: 0; }
 /* The tournament list as wide as what is in it, and no wider: stretched to
    the page, its few short columns drifted apart. */
 table.list.tournaments { width: auto; }
-table.list.tournaments tr.tags-row { display: none; }
+/* Folded away rather than removed, so the name's cell, which reaches down
+   beside it on a phone, still has a row to reach into. */
+table.list.tournaments tr.tags-row { visibility: collapse; }
+table.list.tournaments tr.tags-row td { padding: 0; border: 0; }
 table.list.tournaments tbody tr.has-tags:nth-last-child(2) td { border-bottom: 0; }
 table.list.tournaments td, table.list.tournaments th { padding-left: 14px; padding-right: 14px; }
 table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1020,12 +1023,12 @@ button .short, .phone-only, .menu-wrap { display: none; }
   details.acc.bare > summary { display: none; }
   .acc-inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   /* The tags' own line under each row, across the three columns beside the name. */
-  table.list.tournaments tr.tags-row { display: table-row; }
+  table.list.tournaments tr.tags-row { visibility: visible; }
+  table.list.tournaments tr.tags-row td { padding: 0 5px 9px; border-bottom: 1px solid var(--line); }
   table.list.tournaments tr.has-tags td { border-bottom: 0; padding-bottom: 2px; }
   /* The name's cell reaches down beside the tags, so the row's line is its to draw. */
   table.list.tournaments tr.has-tags td:first-child { border-bottom: 1px solid var(--line); }
   table.list.tournaments tbody tr.has-tags:nth-last-child(2) td:first-child { border-bottom: 0; }
-  table.list.tournaments tr.tags-row td { padding-top: 0; }
   table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   table.list.tournaments td.start .until { display: none; }
   table.list.tournaments .bds { display: block; font-size: .85em; margin-top: 2px; white-space: nowrap; }
