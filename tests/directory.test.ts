@@ -951,6 +951,37 @@ describe('deleting a tournament', () => {
     expect(gh.issues[m - 1].deleted).toBe(true);
   });
 
+  it('can delete one week of a series and keep it going from the week after', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const first = await d.create(makeMeta({ ...base, repeat: 'weekly' }));
+    const second = await d.create(nextInSeries(parseMeta(gh.issues[first - 1].body)!, first, Date.parse('2026-11-21T00:00:00Z')));
+    /* A week on: the first has been played, and the second is the coming one. */
+    const now = Date.parse('2026-11-22T00:00:00Z');
+    const l = (await d.list(now)).find((x) => x.number === second)!;
+    const r = await d.deleteOnlyThis(l);
+    expect(r.how).toBe('deleted');
+    expect(r.next.start).toBe('2026-12-04T19:30');
+    expect(gh.issues[second - 1].deleted).toBe(true);
+    const third = gh.issues.length;
+    const made = parseMeta(gh.issues[third - 1].body)!;
+    expect(made).toMatchObject({ start: '2026-12-04T19:30', repeat: 'weekly', seriesId: first, name: base.name });
+    /* The deleted week is not made again: the series' latest is the new one, still to come. */
+    await d.list(now);
+    expect(await d.continueSeries(now)).toBe(0);
+    expect(gh.issues.length).toBe(third);
+  });
+
+  it('will not delete one week of a series that somebody has entered', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const n = await d.create(makeMeta({ ...base, repeat: 'weekly' }));
+    await d.register(n, 'Ann');
+    const l = (await d.list(Date.UTC(2026, 10, 1))).find((x) => x.number === n)!;
+    await expect(d.deleteOnlyThis(l)).rejects.toBeInstanceOf(EntrantsError);
+    expect(gh.issues).toHaveLength(1);
+  });
+
   it('ends a weekly series, so last week\'s does not make it again', async () => {
     const gh = fakeGitHub();
     const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);

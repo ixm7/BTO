@@ -1,5 +1,5 @@
 import { BoardError, readBoards } from '../engine/boards';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, nextInSeries, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, formatInZone, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -1304,26 +1304,51 @@ function askDelete(l: Listing): void {
   const known = l.registrations?.length ?? 0;
   if (known > 0) { cannotDelete(known); return; }
   const series = l.meta.repeat === 'weekly';
-  dialog('Delete Tournament?', (close) => h('div',
-    h('p', `${l.meta.name}, starting ${formatInZone(new Date(l.meta.startUtc), localTimeZone())}, will be deleted. This cannot be undone.`),
-    series ? h('p', 'It repeats every week, so the series ends here: no more will be made.') : null,
-    h('div.row', h('span.spacer'),
+  const at = (iso: string): string => formatInZone(new Date(iso), localTimeZone());
+  /* Both buttons are put out of reach together while either is working. */
+  const run = (go: () => Promise<string>, close: () => void) => async (e: Event): Promise<void> => {
+    const b = e.currentTarget as HTMLButtonElement;
+    for (const x of b.parentElement?.querySelectorAll('button') ?? []) (x as HTMLButtonElement).disabled = true;
+    b.textContent = 'Deleting\u2026';
+    try {
+      const done = await go();
+      close();
+      notice = done;
+      location.hash = '';
+      await refresh();
+    } catch (x) {
+      close();
+      if (x instanceof EntrantsError) cannotDelete(x.count);
+      else fail(x);
+    }
+  };
+  const gone = (how: 'deleted' | 'closed'): string =>
+    how === 'deleted' ? 'Tournament deleted.' : 'Tournament closed: GitHub allows only closing it from here, and it is off the list.';
+  if (!series) {
+    dialog('Delete Tournament?', (close) => h('div',
+      h('p', `${l.meta.name}, starting ${at(l.meta.startUtc)}, will be deleted. This cannot be undone.`),
+      h('div.row', h('span.spacer'),
+        h('button', { onclick: close }, 'Cancel'),
+        h('button.danger.solid', { onclick: run(async () => gone(await d.deleteTournament(l)), close) }, 'Delete'))));
+    return;
+  }
+  /* A weekly one: this week alone, with the series going on the week after,
+     or the series ended here. Only the coming week of a series is ever on
+     the list, so "all future ones" is this one and the end of the repeating. */
+  const next = nextInSeries(l.meta, l.number, Date.parse(l.meta.startUtc));
+  dialog('Delete Repeating Tournament?', (close) => h('div',
+    h('p', `${l.meta.name} repeats every ${weekdayOf(l)}. This one starts ${at(l.meta.startUtc)}.`),
+    h('p', h('b', 'Only this one: '), `it is deleted, and the series goes on with the one on ${at(next.startUtc)}.`),
+    h('p', h('b', 'This and all future ones: '), 'it is deleted and the series ends here. No more will be made.'),
+    h('p.muted', 'Neither can be undone.'),
+    h('div.row', { style: 'flex-wrap:wrap' }, h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
-      h('button.danger.solid', { onclick: async (e: Event) => {
-        const b = e.currentTarget as HTMLButtonElement;
-        b.disabled = true; b.textContent = 'Deleting\u2026';
-        try {
-          const how = await d.deleteTournament(l);
-          close();
-          notice = how === 'deleted' ? 'Tournament deleted.' : 'Tournament closed: GitHub allows only closing it from here, and it is off the list.';
-          location.hash = '';
-          await refresh();
-        } catch (x) {
-          close();
-          if (x instanceof EntrantsError) cannotDelete(x.count);
-          else fail(x);
-        }
-      } }, 'Delete'))));
+      h('button.danger', { onclick: run(async () => {
+        const r = await d.deleteOnlyThis(l);
+        return `${gone(r.how)} The series goes on with the one on ${at(r.next.startUtc)}.`;
+      }, close) }, 'Only This One'),
+      h('button.danger.solid', { onclick: run(async () => `${gone(await d.deleteTournament(l))} The series has ended.`, close) },
+        'This and All Future Ones'))));
 }
 
 function cannotDelete(count: number): void {

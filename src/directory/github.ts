@@ -1694,6 +1694,23 @@ export class Directory {
     await this.req(this.api(`/issues/${l.number}`), 'PATCH', { title: `\u{1F0A1} ${meta.name}`, body: issueBody(meta) });
   }
 
+  /**
+   * Delete one week of a weekly series and keep the series going. Next week's
+   * is made first, from this one, a week after it: left to itself, the series
+   * would see last week's as its latest and simply make this week's again.
+   * Refused, like any delete, while anybody is entered.
+   */
+  async deleteOnlyThis(l: Listing): Promise<{ how: 'deleted' | 'closed'; next: TournamentMeta }> {
+    if (!this.token) throw new Error('A token is needed to delete this tournament.');
+    const full = await this.get(l.number);
+    if (full.registrations === null) throw new Error('The entry list could not be read, so the tournament was not deleted. Try again in a minute.');
+    if (full.registrations.length > 0) throw new EntrantsError(full.registrations.length);
+    if (full.meta.repeat !== 'weekly') throw new Error('This tournament does not repeat.');
+    const next = nextInSeries(full.meta, full.number, Date.parse(full.meta.startUtc));
+    await this.create(next);
+    return { how: await this.remove(full), next };
+  }
+
   /** Stop a weekly tournament repeating after this one. Needs a token that may edit it. */
   async stopRepeating(l: Listing): Promise<void> {
     if (!this.token) throw new Error('A token is needed to change this tournament.');
