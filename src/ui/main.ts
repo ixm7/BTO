@@ -852,16 +852,26 @@ function when(l: Listing): HTMLElement {
   const d = new Date(l.meta.startUtc);
   const mine = localTimeZone();
   const soon = untilTag(l.meta.startUtc, l);
-  return h('div', formatInZone(d, l.meta.timeZone), soon ? [' ', soon] : null,
-    mine !== l.meta.timeZone ? h('div.muted', `${formatInZone(d, mine)} (your time)`) : null);
+  /* The hour's AM/PM and the zone go in a span of their own, which a phone
+     sets smaller so the line does not wrap for the sake of "PM EST". */
+  const split = (text: string): Node[] => {
+    const m = /^(.*\d)(\s+(?:AM|PM)\b.*)$/.exec(text);
+    return m ? [document.createTextNode(m[1] as string), h('span.ampm', m[2] as string)] : [document.createTextNode(text)];
+  };
+  return h('div', split(formatInZone(d, l.meta.timeZone)), soon ? [' ', soon] : null,
+    mine !== l.meta.timeZone ? h('div.muted', split(formatInZone(d, mine)), ' (your time)') : null);
 }
 
 /** The scoring, as a tag coloured by kind, so matchpoint and IMP games are told apart at a glance. */
-/* On a phone, Matchpoints is MP: room for the robots' tag beside it. */
-const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLElement => scoring === 'imps' || !short
-  ? h(`span.scoring.${scoring === 'imps' ? 'imps' : 'mp'}`, scoringName(scoring))
-  : h('span.scoring.mp', { title: scoringName(scoring) },
-    h('span.not-phone', scoringName(scoring)), h('span.phone-only', 'MP'));
+/* On a phone's own line of tags, Matchpoints is MP and IMP Pairs is IMP:
+   room for the robots' tag beside them. */
+const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLElement => {
+  const name = scoringName(scoring);
+  const cls = scoring === 'imps' ? 'imps' : 'mp';
+  return short
+    ? h(`span.scoring.${cls}`, { title: name }, scoring === 'imps' ? 'IMP' : 'MP')
+    : h(`span.scoring.${cls}`, name);
+};
 
 /* The system the robots bid, beside the type on the list: a player who
    partners a robot wants to know which before entering. */
