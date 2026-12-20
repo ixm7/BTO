@@ -13,6 +13,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "qrcode-generator": "^2.0.4",
     "trystero": "^0.26.0"
   },

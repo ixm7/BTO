@@ -972,7 +972,7 @@ const playersCell = (l: Listing): string => {
   const played = l.results ? l.results.rankings.length * 2 : null;
   const entered = l.registrations ? l.registrations.length : null;
   const n = done ? played ?? entered : entered;
-  return done ? `${n ?? '?'}` : `${n ?? '?'} / ${l.meta.capacity}`;
+  return done ? `${n ?? '?'}` : `${n ?? '?'}/${l.meta.capacity}`;
 };
 /** Why a list of hundreds shows a question mark instead of a number. */
 const PLAYERS_LATER = 'The entry list is read closer to the start, and whenever you open the tournament. Open it to see who has entered.';
@@ -1111,7 +1111,7 @@ function askUnregister(l: Listing): void {
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
-    h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' ? 'th.num' : t === 'Boards' ? 'th.num.not-phone' : 'th', t)))),
+    h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' ? 'th.players' : t === 'Boards' ? 'th.num.not-phone' : 'th', t)))),
     h('tbody', rows.map((l) => [h('tr.has-tags',
       /* Entered: a steady gold ring, beating once it is under way. Not entered:
          it beats only while it is going off, as before. */
@@ -1128,7 +1128,7 @@ function listTable(rows: Listing[]): HTMLElement {
          it starts. */
       h('td.start', h('div', when(l)), h('div.not-phone', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta),
         amEntered(l) ? [' ', registeredTag(l)] : null)),
-      h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
+      h('td.players', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
       h('td.num.not-phone', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
@@ -2962,7 +2962,13 @@ function deviceSection(): HTMLElement {
       + 'with the same name. Takes effect at once, whether or not you press Save.';
   };
   arm();
-  paste.addEventListener('input', () => { if (ready) { arm(); said.replaceChildren(); } });
+  paste.addEventListener('input', () => {
+    /* The square holds a link with the code at its end, and a scanner app
+       copies the whole link: the code is taken out of it. */
+    const code = kitFrom(paste.value);
+    if (code && code !== paste.value.trim()) paste.value = code;
+    if (ready) { arm(); said.replaceChildren(); }
+  });
   /* Scanned a moment ago on the other device: show it the way a pasted one
      looks after the first press, so the same second press applies it. */
   if (scanned) {
@@ -2982,7 +2988,7 @@ function deviceSection(): HTMLElement {
     }
     void (async () => {
       try {
-        const items = await unpack(paste.value);
+        const items = await unpack(kitFrom(paste.value) ?? paste.value);
         const what = describe(items);
         ready = items;
         use.replaceChildren('Replace My Settings');
@@ -3045,7 +3051,17 @@ function deviceSection(): HTMLElement {
       codeBox,
       h('label', h('span', 'Settings from Another Device'), paste,
         h('small', 'Everything on this device is replaced by what the code holds, and the page starts again.')),
-      h('div.row', use),
+      h('div.row', use, canScan() ? h('button', {
+        type: 'button',
+        title: 'Point this device\u2019s camera at the square on your other device.',
+        onclick: () => scanKit((code) => {
+          paste.value = code;
+          arm();
+          /* Read and shown, as a pasted one is after the first press: the
+             second press is still the one that replaces anything. */
+          use.click();
+        }),
+      }, 'Scan the Square') : null),
       said));
 }
 
@@ -4652,6 +4668,79 @@ function render(): void {
  * put where a pasted one would go, already read and waiting on a press.
  */
 let scanned: string | null = null;
+
+/** The settings code in whatever was pasted or scanned: a bare code, or the square's link with it at the end. */
+function kitFrom(text: string): string | null {
+  const t = text.trim();
+  const m = /#kit=([A-Za-z0-9._-]+)/.exec(t);
+  if (m) return m[1] as string;
+  return /^BBKIT[0-9]\.[A-Za-z0-9_-]+$/.test(t.replace(/\s+/g, '')) ? t.replace(/\s+/g, '') : null;
+}
+
+const canScan = (): boolean => !!navigator.mediaDevices?.getUserMedia;
+
+/**
+ * Read the square with this device's own camera, from Settings, for a phone
+ * whose camera app would rather copy the link than open it. The browser's
+ * own reader where it has one; where not, a small one fetched only now.
+ */
+function scanKit(found: (code: string) => void): void {
+  let stream: MediaStream | null = null;
+  let done = false;
+  const video = h('video', { playsinline: true, muted: true, autoplay: true }) as HTMLVideoElement;
+  video.setAttribute('playsinline', '');
+  const note = h('p.muted', { style: 'margin:0' }, 'Starting the camera\u2026');
+  const stop = (): void => {
+    done = true;
+    for (const t of stream?.getTracks() ?? []) t.stop();
+  };
+  dialog('Scan the Square', (close) => {
+    void (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        if (done) { stop(); return; }
+        video.srcObject = stream;
+        await video.play();
+        note.textContent = 'Point the camera at the square on your other device: Settings \u2192 Playing on more than one device.';
+        type Detector = { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+        const BD = (globalThis as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+        let detector: Detector | null = null;
+        try { if (BD) detector = new BD({ formats: ['qr_code'] }); } catch { detector = null; }
+        const jsQR = detector ? null : (await import('jsqr')).default;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const look = async (): Promise<void> => {
+          if (done) return;
+          let text: string | null = null;
+          if (video.videoWidth) {
+            if (detector) {
+              try { text = (await detector.detect(video))[0]?.rawValue ?? null; } catch { text = null; }
+            } else if (jsQR && ctx) {
+              const scale = Math.min(1, 640 / video.videoWidth);
+              canvas.width = Math.round(video.videoWidth * scale);
+              canvas.height = Math.round(video.videoHeight * scale);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              text = jsQR(img.data, img.width, img.height)?.data ?? null;
+            }
+          }
+          const code = text ? kitFrom(text) : null;
+          if (code) { stop(); close(); found(code); return; }
+          if (text) note.textContent = 'That square is not a Bridge Break settings code.';
+          setTimeout(() => void look(), 250);
+        };
+        void look();
+      } catch {
+        stop();
+        note.textContent = 'The camera could not be started. Allow this site to use the camera, or paste the code instead.';
+      }
+    })();
+    return h('div.grid',
+      h('div.scanbox', video),
+      note,
+      h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: () => { stop(); close(); } }, 'Cancel')));
+  }, stop);
+}
 
 function takeScannedKit(): boolean {
   const m = /^#kit=([A-Za-z0-9._-]+)$/.exec(location.hash);
