@@ -2854,41 +2854,64 @@ function deviceSection(): HTMLElement {
     },
   }, 'Copy') as HTMLButtonElement;
 
-  /* The usual way this gets from one machine to the other. A real link, so
-     the browser opens the mail program the way it opens any other: on a
-     machine that sends no mail nothing happens, which is why this stands
-     beside Copy rather than instead of it. */
+  /*
+   * Emailing it to yourself, the usual way it gets from one machine to the
+   * other. Most people's mail is a website, and for the two most used the
+   * new email is opened there, in a window this page sizes to fit the screen
+   * — so its Send button is always in view. For anything else, a mail link,
+   * and the window is whatever the mail program makes it.
+   */
+  let codeText = '';
+  const letter = (text: string): { subject: string; body: string } => ({
+    subject: 'Bridge Break settings',
+    /* The code first: some mail programs open the window too small for the
+       message and will not be resized, so the one part that must not be cut
+       off the bottom is at the top. The rest is two short lines. */
+    body: [text, '',
+      'Bridge Break settings, to copy this player to another device.',
+      'At the other device, in Bridge Break, Settings \u2192 "Playing on more than one device" '
+        + '\u2192 paste into "Settings from another device".'].join('\n'),
+  });
+  const addressed = (text: string): string => {
+    const { subject, body } = letter(text);
+    return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+  const SAFE = 'Delete the message once you have used it: it is a password, and mail keeps copies.';
+  const webmail = (where: 'gmail' | 'outlook') => (): void => {
+    if (!codeText) return;
+    const { subject, body } = letter(codeText);
+    const url = where === 'gmail'
+      ? `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      : `https://outlook.live.com/mail/0/deeplink/compose?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    /* Never taller or wider than the screen it opens on. */
+    const w = Math.max(360, Math.min(760, screen.availWidth - 40));
+    const ht = Math.max(400, Math.min(680, screen.availHeight - 80));
+    const left = Math.round(((screen as Screen & { availLeft?: number }).availLeft ?? 0) + (screen.availWidth - w) / 2);
+    const top = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) + (screen.availHeight - ht) / 2);
+    const win = window.open(url, 'bridgebreak-mail', `popup,width=${w},height=${ht},left=${left},top=${top}`)
+      ?? window.open(url, '_blank');
+    if (win) { try { win.opener = null; } catch { /* already cut */ } }
+    said.replaceChildren(win
+      ? `A new email to yourself is open in ${where === 'gmail' ? 'Gmail' : 'Outlook.com'}, with the code in it. ${SAFE}`
+      : 'The browser would not open the email window. Use Copy instead.');
+  };
+  const gmail = h('button', { type: 'button', disabled: true, onclick: webmail('gmail'),
+    title: `Open a new email in Gmail, with the code in it, to send to yourself. ${SAFE}` }, 'Gmail');
+  const outlook = h('button', { type: 'button', disabled: true, onclick: webmail('outlook'),
+    title: `Open a new email in Outlook.com, with the code in it, to send to yourself. ${SAFE}` }, 'Outlook.com');
   const mail = h('a.actionbtn', {
     role: 'button',
     /* A tab of its own where mail is a website, rather than this page being
        navigated away from the tournament it is showing. */
     target: '_blank',
     rel: 'noopener',
-    title: 'Open a new email with the code in it, to send to yourself and open on the other device. '
-      + 'Delete the message once you have used it: it is a password, and mail keeps copies.',
+    title: `Open a new email in this computer's own mail program, with the code in it. ${SAFE}`,
     onclick: () => {
-      said.replaceChildren('The email window belongs to your mail program, not to Bridge Break. The code is the '
-        + 'first thing in the message, so it is readable even if the window opens too small. If no email opened '
-        + 'at all, this device has no mail program set up \u2014 use Copy instead.');
+      said.replaceChildren('The email window belongs to your mail program, not to Bridge Break. If it opens too '
+        + 'tall to reach Send, double-click its title bar to fit it to the screen. If no email opened at all, '
+        + 'this device has no mail program set up \u2014 use Copy instead.');
     },
-  }, 'Email the Code') as HTMLAnchorElement;
-
-  /**
-   * The letter the button opens.
-   *
-   * The code comes first and the explanation after it. The window belongs to
-   * whatever program the machine sends mail with, and some of them open it
-   * too small for the message and will not be resized — so the one part that
-   * must survive being cut off the bottom is put at the top, where it can be
-   * read and copied whatever the window does. The rest is three short lines.
-   */
-  const addressed = (text: string): string => {
-    const body = [text, '',
-      'Bridge Break settings, to copy this player to another device.',
-      'At the other device, in Bridge Break, Settings \u2192 "Playing on more than one device" '
-        + '\u2192 paste into "Settings from another device".'].join('\n');
-    return `mailto:?subject=${encodeURIComponent('Bridge Break settings')}&body=${encodeURIComponent(body)}`;
-  };
+  }, 'Mail Program') as HTMLAnchorElement;
 
   /* Pressing once says what is in the code and what will go; pressing again
      does it. Replacing who you are on a device is not a thing to do by a
@@ -2949,6 +2972,9 @@ function deviceSection(): HTMLElement {
       /* Tall enough for the whole of it, so what you are copying is in view. */
       code.rows = Math.min(12, Math.max(3, Math.ceil(text.length / 46)));
       mail.href = addressed(text);
+      codeText = text;
+      (gmail as HTMLButtonElement).disabled = false;
+      (outlook as HTMLButtonElement).disabled = false;
       /* A link, not a blob: a camera turns a URL into something to tap, and
          a phone that taps it lands here with the settings in hand. The
          fragment is never sent to any server, so the key goes no further
@@ -2978,7 +3004,8 @@ function deviceSection(): HTMLElement {
           h('small.muted', h('span.warn-text', 'Treat it like a password. '),
             'The square and the code both carry your player key, your settings, any tournament passwords you '
             + 'have been given and your tournament-creator token if you have one.'))),
-      h('div.row', copy, mail, reveal),
+      h('div.row', copy, reveal),
+      h('div.row', h('span.muted', 'Email it to yourself with:'), gmail, outlook, mail),
       codeBox,
       h('label', h('span', 'Settings from Another Device'), paste,
         h('small', 'Everything on this device is replaced by what the code holds, and the page starts again.')),
