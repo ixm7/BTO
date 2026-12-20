@@ -125,6 +125,12 @@ export interface TournamentMeta {
   lock?: string;
   /** The first tournament of a weekly series; absent on that first one itself. */
   seriesId?: number;
+  /**
+   * Shared by every tournament one filling-in of the form made — all its
+   * hours and days — and carried on to every week after them. To the
+   * director that is one tournament, and it is deleted as one.
+   */
+  batch?: string;
 }
 
 /** The inactivity limit used when a tournament does not name one. */
@@ -436,6 +442,7 @@ export function parseMeta(body: string | null | undefined): TournamentMeta | nul
       ...(j.robots === '2/1' ? { robots: '2/1' as const } : {}),
       ...(typeof j.lock === 'string' && /^v1\.[0-9a-f]{16,64}\.[A-Za-z0-9_-]{20,88}$/.test(j.lock) ? { lock: j.lock } : {}),
       ...(Number.isInteger(j.seriesId) && (j.seriesId as number) > 0 ? { seriesId: j.seriesId } : {}),
+      ...(typeof j.batch === 'string' && /^[a-z0-9]{6,32}$/.test(j.batch) ? { batch: j.batch } : {}),
     };
   } catch { return null; }
 }
@@ -1153,6 +1160,19 @@ export function nextInSeries(meta: TournamentMeta, number: number, now: number):
  * yet. A series stops when its latest is closed as not planned, or no longer
  * marked as repeating.
  */
+/**
+ * Whether two tournaments are, to their director, the same one: made in one
+ * go (every hour and day of it), or a later week of either. Those made before
+ * a batch was recorded are told by who made them, their name and their zone.
+ */
+export function sameTournament(a: SeriesEntry, b: SeriesEntry): boolean {
+  if (a.number === b.number || seriesOf(a.meta, a.number) === seriesOf(b.meta, b.number)) return true;
+  if (a.meta.batch || b.meta.batch) return a.meta.batch === b.meta.batch;
+  return a.by.toLowerCase() === b.by.toLowerCase() && a.meta.name === b.meta.name && a.meta.timeZone === b.meta.timeZone;
+}
+
+export interface SeriesEntry { number: number; meta: TournamentMeta; by: string }
+
 /** A tournament somebody has entered is not deleted. */
 export class EntrantsError extends Error {
   constructor(readonly count: number) {
@@ -1548,7 +1568,7 @@ export class Directory {
       return true;
     });
     this.due = seriesDue(unique, now);
-    this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta }));
+    this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta, by: issue.user?.login ?? '' }));
     /*
      * The list first, then the numbers on it. Everything here can be read
      * from the issues alone — name, time, format, whether it is over — and
@@ -1652,7 +1672,7 @@ export class Directory {
   }
 
   /** Every tournament the last reading of the list found, for following a series. */
-  private series: { number: number; meta: TournamentMeta }[] = [];
+  private series: SeriesEntry[] = [];
 
   /**
    * Delete a tournament nobody has entered. One of a weekly series ends the
@@ -1695,20 +1715,62 @@ export class Directory {
   }
 
   /**
-   * Delete one week of a weekly series and keep the series going. Next week's
-   * is made first, from this one, a week after it: left to itself, the series
-   * would see last week's as its latest and simply make this week's again.
-   * Refused, like any delete, while anybody is entered.
+   * Everything deleting this tournament takes with it: this one, and every
+   * time of it still to come — all the hours and days it was made with, and
+   * the weeks those have reached. Soonest first. Read from the last listing.
    */
-  async deleteOnlyThis(l: Listing): Promise<{ how: 'deleted' | 'closed'; next: TournamentMeta }> {
+  upcomingOf(l: Listing, now: number = Date.now()): SeriesEntry[] {
+    const me: SeriesEntry = this.series.find((o) => o.number === l.number) ?? { number: l.number, meta: l.meta, by: l.initiatorLogin };
+    const all = this.series.some((o) => o.number === l.number) ? this.series : [...this.series, me];
+    return all.filter((o) => sameTournament(o, me) && (o.number === l.number || Date.parse(o.meta.startUtc) > now))
+      .sort((a, b) => a.meta.startUtc.localeCompare(b.meta.startUtc));
+  }
+
+  /**
+   * Delete a tournament and every time of it still to come, and stop it
+   * repeating. As with one tournament, only while nobody has entered: every
+   * one of them is read first, and if anybody is in any of them nothing at
+   * all is deleted. A weekly series is stopped before anything goes, so that
+   * a week already played cannot make the next one again in the meantime.
+   */
+  async deleteAll(l: Listing, onProgress?: (done: number, of: number) => void, now: number = Date.now()):
+    Promise<{ deleted: number; closed: number }> {
     if (!this.token) throw new Error('A token is needed to delete this tournament.');
-    const full = await this.get(l.number);
-    if (full.registrations === null) throw new Error('The entry list could not be read, so the tournament was not deleted. Try again in a minute.');
-    if (full.registrations.length > 0) throw new EntrantsError(full.registrations.length);
-    if (full.meta.repeat !== 'weekly') throw new Error('This tournament does not repeat.');
-    const next = nextInSeries(full.meta, full.number, Date.parse(full.meta.startUtc));
-    await this.create(next);
-    return { how: await this.remove(full), next };
+    const doomed = this.upcomingOf(l, now);
+    const full: Listing[] = [];
+    let entered = 0;
+    for (const o of doomed) {
+      const x = await this.get(o.number, now);
+      if (x.registrations === null) throw new Error('An entry list could not be read, so nothing was deleted. Try again in a minute.');
+      entered += x.registrations.length;
+      if (x.results) throw new Error('One of them has been played, so nothing was deleted.');
+      full.push(x);
+    }
+    if (entered > 0) throw new EntrantsError(entered);
+    /* Each weekly series the tournament runs in: the week of it that stays —
+       the latest already held — must not go on to make another. */
+    const going = new Set(full.map((x) => x.number));
+    const me = this.series.find((o) => o.number === l.number) ?? { number: l.number, meta: l.meta, by: l.initiatorLogin };
+    const latest = new Map<number, SeriesEntry>();
+    for (const o of this.series) {
+      if (going.has(o.number) || !sameTournament(o, me)) continue;
+      const k = seriesOf(o.meta, o.number);
+      const c = latest.get(k);
+      if (!c || o.meta.startUtc > c.meta.startUtc) latest.set(k, o);
+    }
+    for (const o of latest.values()) {
+      if (o.meta.repeat !== 'weekly') continue;
+      const { repeat: _gone, ...rest } = o.meta;
+      await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
+    }
+    let deleted = 0, closed = 0;
+    for (const [i, x] of full.entries()) {
+      /* GitHub takes a quick run of changes for a flood, so a long one is paced. */
+      if (i > 0 && full.length > 5) await new Promise((r) => setTimeout(r, 800));
+      if ((await this.remove(x)) === 'deleted') deleted++; else closed++;
+      onProgress?.(i + 1, full.length);
+    }
+    return { deleted, closed };
   }
 
   /** Stop a weekly tournament repeating after this one. Needs a token that may edit it. */

@@ -951,35 +951,53 @@ describe('deleting a tournament', () => {
     expect(gh.issues[m - 1].deleted).toBe(true);
   });
 
-  it('can delete one week of a series and keep it going from the week after', async () => {
+  it('deletes every time still to come of a tournament made in one go, and stops it repeating', async () => {
     const gh = fakeGitHub();
     const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
-    const first = await d.create(makeMeta({ ...base, repeat: 'weekly' }));
-    const second = await d.create(nextInSeries(parseMeta(gh.issues[first - 1].body)!, first, Date.parse('2026-11-21T00:00:00Z')));
-    /* A week on: the first has been played, and the second is the coming one. */
-    const now = Date.parse('2026-11-22T00:00:00Z');
-    const l = (await d.list(now)).find((x) => x.number === second)!;
-    const r = await d.deleteOnlyThis(l);
-    expect(r.how).toBe('deleted');
-    expect(r.next.start).toBe('2026-12-04T19:30');
-    expect(gh.issues[second - 1].deleted).toBe(true);
-    const third = gh.issues.length;
-    const made = parseMeta(gh.issues[third - 1].body)!;
-    expect(made).toMatchObject({ start: '2026-12-04T19:30', repeat: 'weekly', seriesId: first, name: base.name });
-    /* The deleted week is not made again: the series' latest is the new one, still to come. */
+    /* One filling-in of the form: two hours on two days, each weekly. */
+    const batch = 'abc123def456';
+    const made: number[] = [];
+    for (const start of ['2026-11-19T14:30', '2026-11-19T15:30', '2026-11-21T14:30', '2026-11-21T15:30']) {
+      made.push(await d.create(makeMeta({ ...base, start, repeat: 'weekly', batch })));
+    }
+    const other = await d.create(makeMeta({ ...base, name: 'Another', repeat: 'weekly', batch: 'zzz999yyy888' }));
+    /* The first has been held, and next week's of it is up. */
+    const now = Date.parse('2026-11-20T12:00:00Z');
+    const nextOfFirst = await d.create(nextInSeries(parseMeta(gh.issues[made[0]! - 1].body)!, made[0]!, now));
+    const l = (await d.list(now)).find((x) => x.number === made[2])!;
+    expect(d.upcomingOf(l, now).map((x) => x.number)).toEqual([made[2], made[3], nextOfFirst]);
+    const r = await d.deleteAll(l, undefined, now);
+    expect(r).toEqual({ deleted: 3, closed: 0 });
+    for (const n of [made[2]!, made[3]!, nextOfFirst]) expect(gh.issues[n - 1].deleted).toBe(true);
+    /* The two already held stay, and repeat no more; the other tournament is untouched. */
+    for (const n of [made[0]!, made[1]!]) {
+      expect(gh.issues[n - 1].deleted).toBeUndefined();
+      expect(parseMeta(gh.issues[n - 1].body)!.repeat).toBeUndefined();
+    }
+    expect(gh.issues[other - 1].deleted).toBeUndefined();
+    expect(parseMeta(gh.issues[other - 1].body)!.repeat).toBe('weekly');
     await d.list(now);
     expect(await d.continueSeries(now)).toBe(0);
-    expect(gh.issues.length).toBe(third);
   });
 
-  it('will not delete one week of a series that somebody has entered', async () => {
+  it('deletes nothing at all while anybody has entered any time of it', async () => {
     const gh = fakeGitHub();
     const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
-    const n = await d.create(makeMeta({ ...base, repeat: 'weekly' }));
-    await d.register(n, 'Ann');
-    const l = (await d.list(Date.UTC(2026, 10, 1))).find((x) => x.number === n)!;
-    await expect(d.deleteOnlyThis(l)).rejects.toBeInstanceOf(EntrantsError);
-    expect(gh.issues).toHaveLength(1);
+    const batch = 'abc123def456';
+    const a = await d.create(makeMeta({ ...base, start: '2026-11-20T14:30', batch }));
+    const b = await d.create(makeMeta({ ...base, start: '2026-11-20T15:30', batch }));
+    await d.register(b, 'Ann');
+    const now = Date.UTC(2026, 10, 1);
+    const l = (await d.list(now)).find((x) => x.number === a)!;
+    await expect(d.deleteAll(l, undefined, now)).rejects.toBeInstanceOf(EntrantsError);
+    expect(gh.issues[a - 1].deleted).toBeUndefined();
+    expect(gh.issues[b - 1].deleted).toBeUndefined();
+  });
+
+  it('keeps a batch through a week on and back from its page', () => {
+    const meta = makeMeta({ ...base, repeat: 'weekly', batch: 'abc123def456' });
+    expect(parseMeta(issueBody(meta))!.batch).toBe('abc123def456');
+    expect(nextInSeries(meta, 7, Date.parse('2026-11-21T00:00:00Z')).batch).toBe('abc123def456');
   });
 
   it('ends a weekly series, so last week\'s does not make it again', async () => {
