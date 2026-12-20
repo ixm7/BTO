@@ -1173,6 +1173,40 @@ export function sameTournament(a: SeriesEntry, b: SeriesEntry): boolean {
 
 export interface SeriesEntry { number: number; meta: TournamentMeta; by: string }
 
+/** How long after its start a tournament stays on GitHub before the Saturday tidy-up deletes it. */
+export const CLEAN_AFTER_MS = 14 * 24 * 3600 * 1000;
+
+/**
+ * Which tournaments the Saturday tidy-up deletes from GitHub: every one that
+ * started more than two weeks ago, whatever became of it, and every one called
+ * off (closed as not planned) once its day is over. Never the latest week of a
+ * tournament that still repeats: next week's is made from it, and without it
+ * the series would stop. Anything that is not a tournament is not looked at.
+ */
+export function staleTournaments(
+  found: readonly { issue: { number: number; state: string; state_reason?: string | null }; meta: TournamentMeta }[],
+  now: number,
+): number[] {
+  const latest = new Map<number, number>();
+  for (const f of found) {
+    const k = seriesOf(f.meta, f.issue.number);
+    const cur = found.find((x) => x.issue.number === latest.get(k));
+    if (!cur || f.meta.startUtc > cur.meta.startUtc) latest.set(k, f.issue.number);
+  }
+  const keep = new Set<number>();
+  for (const n of latest.values()) {
+    const f = found.find((x) => x.issue.number === n)!;
+    const stopped = f.issue.state === 'closed' && f.issue.state_reason !== 'completed';
+    if (f.meta.repeat === 'weekly' && !stopped) keep.add(n);
+  }
+  return found.filter((f) => {
+    if (keep.has(f.issue.number)) return false;
+    const since = now - Date.parse(f.meta.startUtc);
+    const calledOff = f.issue.state === 'closed' && f.issue.state_reason !== 'completed';
+    return since > CLEAN_AFTER_MS || (calledOff && since > playingWindowMs(f.meta) + KEEP_CANCELLED_MS);
+  }).map((f) => f.issue.number);
+}
+
 /** A tournament somebody has entered is not deleted. */
 export class EntrantsError extends Error {
   constructor(readonly count: number) {
@@ -1786,6 +1820,41 @@ export class Directory {
     }
     await this.req(this.api(`/issues/${l.number}`), 'PATCH', { state: 'closed', state_reason: 'not_planned' });
     return 'closed';
+  }
+
+  /**
+   * The Saturday tidy-up: read every issue in the repository, not just the
+   * newest the list shows, and delete for good each tournament
+   * staleTournaments picks. Deleting needs admin rights; where GitHub refuses
+   * it stops at once rather than closing them instead, which would tidy
+   * nothing. Paced, so a long first run is not taken for a flood.
+   */
+  async cleanUp(now: number = Date.now(), onProgress?: (done: number, of: number) => void): Promise<{ deleted: number }> {
+    if (!this.token) throw new Error('A token is needed to tidy up.');
+    const issues: RawIssue[] = [];
+    for (let page = 1; page <= 100; page++) {
+      const batch = await this.req<RawIssue[]>(this.api(`/issues?state=all&per_page=100&sort=created&direction=asc&page=${page}`));
+      issues.push(...batch);
+      if (batch.length < 100) break;
+    }
+    const found: { issue: RawIssue; meta: TournamentMeta }[] = [];
+    for (const issue of issues) {
+      if (issue.pull_request) continue;
+      const meta = parseMeta(issue.body);
+      if (meta) found.push({ issue, meta });
+    }
+    const doomed = new Set(staleTournaments(found, now));
+    const go = issues.filter((x) => doomed.has(x.number) && x.node_id);
+    let deleted = 0;
+    for (const [i, x] of go.entries()) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 800));
+      const r = await this.req<{ errors?: { message: string }[] }>('https://api.github.com/graphql', 'POST',
+        { query: 'mutation($id:ID!){deleteIssue(input:{issueId:$id}){clientMutationId}}', variables: { id: x.node_id } });
+      if (r.errors?.length) throw new Error(`GitHub would not delete #${x.number}: ${r.errors[0]?.message ?? 'refused'}`);
+      deleted++;
+      onProgress?.(i + 1, go.length);
+    }
+    return { deleted };
   }
 
   /**

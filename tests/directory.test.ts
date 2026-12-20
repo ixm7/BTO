@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap } from '../src/directory/github';
+  EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap, staleTournaments } from '../src/directory/github';
 import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
 
 /* The page keeps one comment stream per repository; each test starts without one. */
@@ -1128,5 +1128,45 @@ describe('the comment stream', () => {
     const before = gh.calls.length;
     await as(null, (u, i) => { if (u.includes('/issues/comments?')) gh.calls.push('STREAM'); return refusing(u, i); }).list(gh.now() + 60_000);
     expect(gh.calls.slice(before)).not.toContain('STREAM');
+  });
+});
+
+describe('the Saturday tidy-up', () => {
+  const now = Date.parse('2026-12-19T15:00:00Z');
+  const at = (start: string, extra: Partial<Parameters<typeof makeMeta>[0]> = {}) => makeMeta({ ...base, start, ...extra });
+  const issue = (number: number, state = 'open', state_reason: string | null = null) => ({ number, state, state_reason });
+
+  it('deletes what started over two weeks ago and what was called off, and nothing newer', () => {
+    const found = [
+      { issue: issue(1, 'closed', 'completed'), meta: at('2026-11-20T19:30') },   // played, a month ago
+      { issue: issue(2), meta: at('2026-11-27T19:30') },                         // never closed, three weeks ago
+      { issue: issue(3, 'closed', 'completed'), meta: at('2026-12-12T19:30') },  // played last week: kept
+      { issue: issue(4, 'closed', 'not_planned'), meta: at('2026-12-15T19:30') },// called off, its day over
+      { issue: issue(5, 'closed', 'not_planned'), meta: at('2026-12-19T09:30') },// called off, but today: kept for now
+      { issue: issue(6), meta: at('2026-12-26T19:30') },                         // still to come
+    ];
+    expect(staleTournaments(found, now)).toEqual([1, 2, 4]);
+  });
+
+  it('keeps the latest week of a tournament that still repeats, however old, so it goes on', () => {
+    const found = [
+      { issue: issue(10, 'closed', 'completed'), meta: at('2026-10-30T19:30', { repeat: 'weekly' }) },
+      { issue: issue(11, 'closed', 'completed'), meta: at('2026-11-06T19:30', { repeat: 'weekly', seriesId: 10 }) },
+      /* A series that was stopped has nothing to go on with. */
+      { issue: issue(20, 'closed', 'completed'), meta: at('2026-10-30T19:30') },
+      { issue: issue(21, 'closed', 'completed'), meta: at('2026-11-06T19:30', { seriesId: 20 }) },
+    ];
+    expect(staleTournaments(found, now)).toEqual([10, 20, 21]);
+  });
+
+  it('deletes them from GitHub, and leaves everything else there', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const old = await d.create(makeMeta({ ...base, start: '2026-11-20T19:30' }));
+    const recent = await d.create(makeMeta({ ...base, start: '2026-12-12T19:30' }));
+    const r = await d.cleanUp(now);
+    expect(r.deleted).toBe(1);
+    expect(gh.issues[old - 1].deleted).toBe(true);
+    expect(gh.issues[recent - 1].deleted).toBeUndefined();
   });
 });

@@ -744,6 +744,7 @@ async function refresh(expect?: number): Promise<void> {
       syncListing(updated);
     }
     await sweepAbandoned(d);
+    void saturdayTidyUp(d);
     /* Weekly tournaments: once this week's has begun, put next week's up. */
     d.due = d.due.filter((n) => !continued.has(n));
     for (const n of d.due) continued.add(n);
@@ -767,6 +768,39 @@ async function refresh(expect?: number): Promise<void> {
 
 /** Weekly tournaments this page has already asked to continue, so it asks once. */
 const continued = new Set<number>();
+
+/*
+ * The Saturday tidy-up. The first time the site's owner opens it on a
+ * Saturday, it deletes from GitHub every tournament that started more than two
+ * weeks ago, and every one called off, so old ones do not pile up there. It
+ * runs quietly beside whatever they are doing. Closing the page part-way does
+ * no harm: it simply carries on from where it is the next time they open it
+ * that Saturday, or the Saturday after.
+ */
+const TIDY_KEY = 'bridgebreak.tidiedOn';
+let tidying = false;
+async function saturdayTidyUp(d: Directory): Promise<void> {
+  const me = settings.githubLogin.trim().toLowerCase();
+  const day = new Date();
+  if (tidying || !d.canWrite || !me || settings.repo.split('/')[0]?.toLowerCase() !== me || day.getDay() !== 6) return;
+  const stamp = day.toDateString();
+  try { if (localStorage.getItem(TIDY_KEY) === stamp) return; } catch { return; }
+  tidying = true;
+  try {
+    const r = await d.cleanUp(Date.now());
+    if (r.deleted > 0) {
+      console.info(`Bridge Break: Saturday tidy-up deleted ${r.deleted} old tournament(s) from GitHub.`);
+      notice = `Saturday tidy-up: ${r.deleted} old tournament${r.deleted === 1 ? '' : 's'} deleted from GitHub.`;
+      render();
+    }
+  } catch (e) {
+    /* Once a Saturday, whatever happened: a refusal is not worth asking again every minute. */
+    console.warn('Bridge Break: Saturday tidy-up stopped:', e);
+  } finally {
+    try { localStorage.setItem(TIDY_KEY, stamp); } catch { /* no storage */ }
+    tidying = false;
+  }
+}
 
 /** Tournaments a sweep has already dealt with, or tried and failed to. */
 const sweptAlready = new Set<number>();
