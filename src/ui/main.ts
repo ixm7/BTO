@@ -1,6 +1,6 @@
 import { BoardError, readBoards } from '../engine/boards';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
-import { ago, allTimeZones, countdown, formatInZone, localTimeZone } from '../directory/time';
+import { ago, allTimeZones, countdown, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
 import { planConfig, unmannedTables } from '../tournament/plan';
@@ -848,18 +848,22 @@ const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   return el;
 };
 
-function when(l: Listing): HTMLElement {
+function when(l: Listing, detailed = false): HTMLElement {
   const d = new Date(l.meta.startUtc);
   const mine = localTimeZone();
   const soon = untilTag(l.meta.startUtc, l);
-  /* The hour's AM/PM and the zone go in a span of their own, which a phone
-     sets smaller so the line does not wrap for the sake of "PM EST". */
+  /* Always this device's own time, so nobody has to work out what "6 PM EST"
+     is where they are. The director's own clock is a hover away, and on the
+     tournament's page it is written out when it reads differently. */
+  const theirs = formatInZone(d, l.meta.timeZone);
+  const differs = mine !== l.meta.timeZone && formatInZone(d, mine) !== theirs;
+  /* The hour's AM/PM goes in a span of its own, which a phone sets smaller. */
   const split = (text: string): Node[] => {
     const m = /^(.*\d)(\s+(?:AM|PM)\b.*)$/.exec(text);
     return m ? [document.createTextNode(m[1] as string), h('span.ampm', m[2] as string)] : [document.createTextNode(text)];
   };
-  return h('div', split(formatInZone(d, l.meta.timeZone)), soon ? [' ', soon] : null,
-    mine !== l.meta.timeZone ? h('div.muted', split(formatInZone(d, mine)), ' (your time)') : null);
+  return h('div', differs ? { title: `Director's time: ${theirs}` } : {}, split(formatLocal(d)), soon ? [' ', soon] : null,
+    detailed && differs ? h('div.muted', `Director's time: ${theirs}`) : null);
 }
 
 /** The scoring, as a tag coloured by kind, so matchpoint and IMP games are told apart at a glance. */
@@ -1035,7 +1039,7 @@ function clashesWith(l: Listing): Listing[] {
 
 /** How late a tournament is expected to run, in the reader's own time. */
 const endsAt = (l: Listing): string =>
-  formatInZone(new Date(Date.parse(l.meta.startUtc) + expectedLength(l.meta)), localTimeZone());
+  formatLocal(new Date(Date.parse(l.meta.startUtc) + expectedLength(l.meta)));
 
 /**
  * Ask before entering a tournament that runs into one already entered. The
@@ -1048,7 +1052,7 @@ function askAboutClash(l: Listing, go: () => void): void {
   dialog('These overlap', (close) => h('div',
     h('p', `${l.meta.name} is expected to run until about ${endsAt(l)}.`),
     h('p', clash.length === 1 ? 'You are already entered for:' : 'You are already entered for:'),
-    h('ul', clash.map((o) => h('li', `${o.meta.name} — starts ${formatInZone(new Date(o.meta.startUtc), localTimeZone())}, expected to run until about ${endsAt(o)}`))),
+    h('ul', clash.map((o) => h('li', `${o.meta.name} — starts ${formatLocal(new Date(o.meta.startUtc))}, expected to run until about ${endsAt(o)}`))),
     h('p.muted', `Reckoned at ${BOARD_MINUTES} minutes a board and ${BETWEEN_ROUNDS_MINUTES} between rounds, so it is an estimate rather than a promise.`),
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
@@ -1080,7 +1084,7 @@ function askUnregister(l: Listing): void {
   const d = directory();
   if (!d) return;
   dialog('Unregister?', (close) => h('div',
-    h('p', `You will be taken off the entry list for ${l.meta.name}, starting ${formatInZone(new Date(l.meta.startUtc), localTimeZone())}.`),
+    h('p', `You will be taken off the entry list for ${l.meta.name}, starting ${formatLocal(new Date(l.meta.startUtc))}.`),
     h('p.muted', 'If you have a partner for it, the partnership ends too. You can register again while entries are open.'),
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Stay Registered'),
@@ -1398,7 +1402,7 @@ function askDelete(l: Listing): void {
      weeks those have reached: deleting it deletes every time of it still to
      come, and it repeats no more. */
   const these = d.upcomingOf(l);
-  const at = (iso: string): string => formatInZone(new Date(iso), localTimeZone());
+  const at = (iso: string): string => formatLocal(new Date(iso));
   const many = these.length > 1;
   const first = these[0]?.meta.startUtc ?? l.meta.startUtc;
   const last = these[these.length - 1]?.meta.startUtc ?? l.meta.startUtc;
@@ -1710,8 +1714,7 @@ function detailView(l: Listing): HTMLElement {
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
       h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
-        /* The zone's name is long, and the abbreviation already in the time says it: a phone leaves it out. */
-        h('span.startline', when(l), h('span.muted.not-phone', ` ${l.meta.timeZone}`))),
+        h('span.startline', when(l, true))),
       h('dl.facts.pairs',
         h('dt', 'Director'), h('dd', `${l.meta.director} (@${l.initiatorLogin})`),
         /* How many are in and how many it holds is one fact, not two. */

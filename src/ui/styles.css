@@ -1034,7 +1034,6 @@ button .short, .phone-only, .menu-wrap { display: none; }
   table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   table.list.tournaments td.start .until { display: none; }
   /* "PM EST" smaller, so the date and time keep to one line. */
-  table.list.tournaments td.start .ampm { font-size: .78em; }
   table.list.tournaments .bds { display: block; font-size: .85em; margin-top: 2px; white-space: nowrap; text-align: left; }
   table.list.tournaments .levelnums { white-space: nowrap; }
   table.list.tournaments td.num { white-space: nowrap; }

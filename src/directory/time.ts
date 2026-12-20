@@ -41,14 +41,20 @@ export function isValidTimeZone(timeZone: string): boolean {
  * somebody would say it, and the hours that are not on the hour stand out
  * better for it.
  */
-export function formatInZone(d: Date, timeZone: string, locale?: string, now: number = Date.now()): string {
+export function formatInZone(d: Date, timeZone: string, locale?: string, now: number = Date.now(),
+  showZone = true): string {
   const year = partsInZone(d, timeZone).year;
   const onTheHour = partsInZone(d, timeZone).minute === 0;
   return new Intl.DateTimeFormat(locale, {
     timeZone, weekday: 'short', month: 'short', day: 'numeric',
     ...(year === partsInZone(new Date(now), timeZone).year ? {} : { year: 'numeric' }),
-    hour: 'numeric', ...(onTheHour ? {} : { minute: '2-digit' }), timeZoneName: 'short',
+    hour: 'numeric', ...(onTheHour ? {} : { minute: '2-digit' }), ...(showZone ? { timeZoneName: 'short' } : {}),
   }).format(d);
+}
+
+/** The same moment as this device's own clock reads it, with no zone to puzzle over: it is always yours. */
+export function formatLocal(d: Date, locale?: string, now: number = Date.now()): string {
+  return formatInZone(d, localTimeZone(), locale, now, false);
 }
 
 export function localTimeZone(): string {
