@@ -3026,7 +3026,7 @@ function openCreate(from?: Listing): void {
       }, h('input', { type: 'checkbox', name: 'weekly', checked: m?.repeat === 'weekly' }),
         'Repeat every week on the same day and time'),
       h('label.check', h('input', { type: 'checkbox', name: 'hourly' }),
-        'Hold it on every hour, and on more than one day'),
+        'Repeat hourly on more than one day'),
       h('div.two',
         field('From', h('select', { name: 'from' }, HOURS.map((x) => h('option', { value: x.hour, selected: x.hour === 10 }, x.name)))),
         field('To', h('select', { name: 'to' }, HOURS.map((x) => h('option', { value: x.hour, selected: x.hour === 13 }, x.name))))),
