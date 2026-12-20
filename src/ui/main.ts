@@ -865,9 +865,13 @@ const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLEle
 
 /* The system the robots bid, beside the type on the list: a player who
    partners a robot wants to know which before entering. */
-const robotsTag = (meta: Listing['meta']): HTMLElement => meta.robots === '2/1'
-  ? h('span.scoring.robots-21', { title: 'Robots bid 2/1 (Two-over-One game forcing)' }, '2/1 Robots')
-  : h('span.scoring.robots-sayc', { title: 'Robots bid SAYC (Standard American)' }, 'SAYC Robots');
+const robotsTag = (meta: Listing['meta'], short = false): HTMLElement => {
+  const sys = meta.robots === '2/1' ? '2/1' : 'SAYC';
+  return h(`span.scoring.${sys === '2/1' ? 'robots-21' : 'robots-sayc'}`,
+    { title: sys === '2/1' ? 'Robots bid 2/1 (Two-over-One game forcing)' : 'Robots bid SAYC (Standard American)' },
+    /* On a phone's own line, the robot says it in one character. */
+    short ? `${sys} \u{1F916}` : `${sys} Robots`);
+};
 
 const badge = (status: string): HTMLElement => h(`span.badge.${status.replace(' ', '-')}`, status);
 
@@ -1122,7 +1126,7 @@ function listTable(rows: Listing[]): HTMLElement {
        one above another: there the countdown and the tags take a line of
        their own under the row, across the columns beside the name. */
     h('tr.tags-row', h('td'), h('td', { colspan: '3' }, h('div.tags',
-      untilTag(l.meta.startUtc, l), scoringTag(l.meta.scoring, true), robotsTag(l.meta),
+      untilTag(l.meta.startUtc, l), scoringTag(l.meta.scoring, true), robotsTag(l.meta, true),
       amEntered(l) ? registeredTag(l) : null)))]))));
 }
 
