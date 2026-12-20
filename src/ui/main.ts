@@ -3033,7 +3033,7 @@ function openCreate(from?: Listing): void {
       field('On These Days', h('div.levels', WEEKDAYS.map((x) => h('label.check',
         h('input', { type: 'checkbox', name: `day-${x.day}` }), x.name))),
         'One tournament for every hour on every day ticked, the first week only \u2014 each then repeats weekly if that is ticked too. '
-        + 'The start time above gives the week to start from, and must be on the hour. No day ticked means the day it starts on.'),
+        + 'The start time above gives the week to start from, and must be on the hour or the half hour \u2014 a start at 10:30 holds one at half past each hour. No day ticked means the day it starts on.'),
       err,
       h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'),
         h('button.primary', { type: 'submit' }, 'Create Tournament')));

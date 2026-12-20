@@ -836,7 +836,10 @@ describe('making a week of tournaments at once', () => {
   });
 
   it('refuses what it cannot make sense of', () => {
-    expect(() => repeatStarts('2026-11-18T10:30', [], [10, 11])).toThrow(/on the hour/);
+    expect(repeatStarts('2026-11-18T10:30', [], [10, 11, 12])).toEqual(['2026-11-18T10:30', '2026-11-18T11:30', '2026-11-18T12:30']);
+    expect(repeatStarts('2026-11-18T14:30', [4, 6], [14, 15])).toEqual([
+      '2026-11-19T14:30', '2026-11-19T15:30', '2026-11-21T14:30', '2026-11-21T15:30']);
+    expect(() => repeatStarts('2026-11-18T10:15', [], [10, 11])).toThrow(/on the hour or on the half hour/);
     expect(() => repeatStarts('2026-11-18T10:00', [9], [10])).toThrow(/days of the week/);
     expect(() => repeatStarts('2026-11-18T10:00', [], [24])).toThrow(/hours of the day/);
     /* Every hour of every day is a whole week of them, which is allowed. */

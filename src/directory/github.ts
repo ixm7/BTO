@@ -309,6 +309,11 @@ export const MOST_AT_ONCE = 168;
  *
  * The days are counted from the start date, so a Monday asked for on a
  * Wednesday is the Monday after it rather than one in the past.
+ *
+ * Every hour means every hour at the start time's minute, which may be on the
+ * hour or on the half hour: 10:30 from 10 to 13 is 10:30, 11:30, 12:30 and
+ * 13:30. Any other minute is refused, as a slip in typing it more likely than
+ * a club that meets at twenty past.
  */
 export function repeatStarts(start: string, days: readonly number[], hours: readonly number[]): string[] {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(start);
@@ -316,7 +321,7 @@ export function repeatStarts(start: string, days: readonly number[], hours: read
   const [y, mo, d, hh, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
   const base = Date.UTC(y, mo - 1, d);
   const everyHour = hours.length > 0;
-  if (everyHour && mi !== 0) throw new Error('A tournament on every hour has to start on the hour, with no minutes');
+  if (everyHour && mi !== 0 && mi !== 30) throw new Error('A tournament on every hour has to start on the hour or on the half hour');
   if (everyHour && hours.some((x) => !Number.isInteger(x) || x < 0 || x > 23)) throw new Error('Those hours are not hours of the day');
   const wanted = days.length > 0 ? [...new Set(days)] : [new Date(base).getUTCDay()];
   if (wanted.some((x) => !Number.isInteger(x) || x < 0 || x > 6)) throw new Error('Those are not days of the week');
@@ -326,7 +331,7 @@ export function repeatStarts(start: string, days: readonly number[], hours: read
     const on = new Date(base + day * 86400000);
     const date = `${on.getUTCFullYear()}-${pad(on.getUTCMonth() + 1)}-${pad(on.getUTCDate())}`;
     for (const hour of everyHour ? [...hours].sort((a, b) => a - b) : [hh]) {
-      out.push(`${date}T${pad(hour)}:${pad(everyHour ? 0 : mi)}`);
+      out.push(`${date}T${pad(hour)}:${pad(mi)}`);
     }
   }
   if (out.length > MOST_AT_ONCE) throw new Error(`That comes to ${out.length} tournaments; ${MOST_AT_ONCE} at a time is the most the form will make`);
