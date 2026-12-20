@@ -1002,6 +1002,55 @@ function askAboutClash(l: Listing, go: () => void): void {
 const boardsText = (meta: { rounds: number; boardsPerRound: number }): string =>
   `${meta.rounds} round${meta.rounds === 1 ? '' : 's'} x ${meta.boardsPerRound} board${meta.boardsPerRound === 1 ? '' : 's'}`;
 
+/**
+ * The Registered tag on the list. While the player could still unregister
+ * from the tournament's own page, it does the same from here, after asking:
+ * the tag is small and sits in a row that is clicked for other things, and
+ * unregistering can cost a partnership.
+ */
+function registeredTag(l: Listing): HTMLElement {
+  const d = directory();
+  const open = l.status === 'upcoming' || l.status === 'starting' || l.status === 'in progress';
+  if (!d || !d.canAct || !open) return h('span.scoring.entered', { title: 'You are registered for this tournament.' }, 'Registered');
+  return h('button.scoring.entered', {
+    type: 'button',
+    title: 'You are registered for this tournament. Click to unregister.',
+    onclick: () => askUnregister(l),
+  }, 'Registered');
+}
+
+function askUnregister(l: Listing): void {
+  const d = directory();
+  if (!d) return;
+  dialog('Unregister?', (close) => h('div',
+    h('p', `You will be taken off the entry list for ${l.meta.name}, starting ${formatInZone(new Date(l.meta.startUtc), localTimeZone())}.`),
+    h('p.muted', 'If you have a partner for it, the partnership ends too. You can register again while entries are open.'),
+    h('div.row', h('span.spacer'),
+      h('button', { onclick: close }, 'Stay Registered'),
+      h('button.danger.solid', { onclick: async (e: Event) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        b.disabled = true; b.textContent = 'Unregistering\u2026';
+        const me = myId();
+        try {
+          /* The list may have only skimmed it, without the partnerships:
+             the tournament is read in full so a partner is not left
+             believing they are still paired. */
+          const full = await d.get(l.number);
+          await d.withdraw(l.number);
+          const inv = full.partners?.invitations.find((i) =>
+            i.status === 'accepted' && (i.from.toLowerCase() === me || i.to.toLowerCase() === me));
+          if (inv) await d.unpair(l.number, inv.from.toLowerCase() === me ? inv.to : inv.from);
+          iJustLeft(full, me);
+          close();
+          notice = 'You have unregistered.';
+          await refresh();
+        } catch (x) {
+          close();
+          fail(x);
+        }
+      } }, 'Unregister'))));
+}
+
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
@@ -1019,7 +1068,7 @@ function listTable(rows: Listing[]): HTMLElement {
          enough to hold them, and what a tournament is matters less than when
          it starts. */
       h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring),
-        amEntered(l) ? [' ', h('span.scoring.entered', { title: 'You are registered for this tournament.' }, 'Registered')] : null)),
+        amEntered(l) ? [' ', registeredTag(l)] : null)),
       h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
       h('td.num.not-phone', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },

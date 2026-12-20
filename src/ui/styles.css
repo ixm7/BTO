@@ -978,6 +978,9 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
 .scoring.mp { background: #dcebfb; border-color: #a9c8ea; color: #1c4467; }
 .scoring.imps { background: #fff1bf; border-color: #e6cf73; color: #5b4708; }
 .scoring.entered { background: #d9f2df; border-color: #8fcf9f; color: #1d5a2c; }
+/* On the list it is also the way to unregister: the same tag, pressable. */
+button.scoring.entered { cursor: pointer; }
+button.scoring.entered:hover:not(:disabled) { background: #c4e8cd; border-color: #1d5a2c; box-shadow: none; }
 
 /* The turn clock: an hourglass and five small segments, quiet until they fill. */
 .turnclock { display: inline-flex; align-items: center; gap: 7px; margin-left: 12px; vertical-align: middle; cursor: default; }
