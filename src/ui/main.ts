@@ -1972,8 +1972,8 @@ function dialog(title: string | Node, build: (close: () => void) => HTMLElement,
 
 const field = (label: string, input: HTMLElement, hint?: string): HTMLElement => h('label', label, input, hint ? h('small', hint) : null);
 /** The same, with the explanation on hover rather than under the box. */
-const tipped = (label: string, input: HTMLElement, tip: string): HTMLElement =>
-  h('label', { 'data-tip': tip, 'aria-label': `${label}. ${tip}` }, label, input);
+const tipped = (label: string, input: HTMLElement, tip: string, shown: string | Node = label): HTMLElement =>
+  h('label', { 'data-tip': tip, 'aria-label': `${label}. ${tip}` }, shown, input);
 const val = (f: HTMLFormElement, name: string): string => String(new FormData(f).get(name) ?? '').trim();
 
 function tokenHelpSteps(): HTMLElement {
@@ -2752,7 +2752,9 @@ function openSettings(creator = false): void {
       h('div.two',
         tipped('Your name (shown at the table)',
           h('input', { name: 'name', value: settings.name, required: true, maxLength: 30, autocomplete: 'name' }),
-          'What other players see at the table and on the entry list.'),
+          'What other players see at the table and on the entry list.',
+          /* A small phone has no room beside Skill Level for the aside. */
+          h('span', 'Your name', h('span.not-phone', ' (shown at the table)'))),
         tipped('Skill Level',
           h('select', { name: 'skill' },
             h('option', { value: '', selected: settings.skill === '' }, 'Prefer not to say'),
