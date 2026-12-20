@@ -1132,7 +1132,11 @@ function listTable(rows: Listing[]): HTMLElement {
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
       h('td.num.not-phone', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
-      h('td', levelText(l.meta)),
+      /* On a phone the levels go by number, 1 for Beginner to 5 for World
+         Class, so several of them still fit the narrow column. */
+      h('td', h('span.not-phone', levelText(l.meta)),
+        h('span.phone-only.levelnums', { title: levelText(l.meta) },
+          SKILLS.map((x, i) => (l.meta.levels.includes(x) ? String(i + 1) : null)).filter((x) => x).join(','))),
     ),
     /* On a phone the start column is too narrow for its tags, which stacked
        one above another: there the countdown and the tags take a line of
