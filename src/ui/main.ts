@@ -1546,6 +1546,14 @@ function detailView(l: Listing): HTMLElement {
   /* Most tournaments are the last one again on another day. Cloning opens the
      same form filled in from this one, so a director who ran a club night on
      Thursday has next Thursday's ready to look over and make. */
+  /* Changing it in place is only for one nobody has entered and that has not
+     started: what a player signed up for does not change under them. */
+  if (canStop(l) && l.status === 'upcoming' && !l.pinned && !l.results && l.registrations?.length === 0) {
+    actions.append(h('button', {
+      onclick: () => openCreate(l, true),
+      title: 'Change this tournament. Only while nobody has registered for it.',
+    }, 'Edit'));
+  }
   if (d.canWrite) {
     actions.append(h('button', {
       onclick: () => openCreate(l),
@@ -2956,11 +2964,20 @@ const REFUSED_NOTE = 'Your token cannot post to this tournament list. Open Setti
  * signature of one, which cannot be read back — so a locked tournament's
  * clone is open until its director sets a new one.
  */
-function openCreate(from?: Listing): void {
+/**
+ * The form for a tournament: a new one, a clone of another, or — with
+ * `editing` — the tournament itself, changed in place. Editing is only for a
+ * tournament nobody has entered and that has not started, so nothing anybody
+ * signed up for changes under them; GitHub is asked again when it is saved.
+ * One tournament is edited at a time, so the every-hour choices are not
+ * offered, and a password that is kept stays as it was without being typed.
+ */
+function openCreate(from?: Listing, editing = false): void {
   const d = directory();
   if (!d?.canWrite) return;
   const m = from?.meta;
-  dialog(m ? 'Clone Tournament' : 'New Tournament', (close) => {
+  const edit = editing && from ? from : null;
+  dialog(edit ? 'Edit Tournament' : m ? 'Clone Tournament' : 'New Tournament', (close) => {
     const err = h('div');
     const tz = m?.timeZone ?? localTimeZone();
     const soon = new Date(Date.now() + 24 * 3600 * 1000);
@@ -2970,20 +2987,20 @@ function openCreate(from?: Listing): void {
     const tomorrow = m
       ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(soon)
       : `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}`;
-    const defaultStart = m
+    const defaultStart = edit ? edit.meta.start.slice(0, 16) : m
       ? `${tomorrow}T${(m.start.split('T')[1] ?? '19:30').slice(0, 5)}`
       : `${tomorrow}T19:30`;
     const form = h('form.grid', { onsubmit: async (e: Event) => {
       e.preventDefault();
       const f = e.target as HTMLFormElement;
       try {
-        const hourly = (f.elements.namedItem('hourly') as HTMLInputElement).checked;
+        const hourly = !edit && (f.elements.namedItem('hourly') as HTMLInputElement).checked;
         const from = Number(val(f, 'from')), to = Number(val(f, 'to'));
         if (hourly && to < from) throw new Error('The last hour comes before the first one');
         /* The director is whoever is making it. The field asked for a name
            the app already has, and nothing else about a tournament depends on
            it: it is a line on the page saying who to ask. */
-        const director = settings.name.trim();
+        const director = edit ? edit.meta.director : settings.name.trim();
         if (!director) throw new Error('Put your name in Settings first — it goes on the tournament as the director.');
         const common = {
           name: val(f, 'name'), director, timeZone: val(f, 'tz'),
@@ -2995,6 +3012,22 @@ function openCreate(from?: Listing): void {
           ...(val(f, 'robots') === '2/1' ? { robots: '2/1' as const } : {}),
           ...((f.elements.namedItem('weekly') as HTMLInputElement).checked ? { repeat: 'weekly' as const } : {}),
         };
+        if (edit) {
+          const meta = makeMeta({ ...common, start: val(f, 'start'),
+            ...(edit.meta.seriesId !== undefined ? { seriesId: edit.meta.seriesId } : {}) });
+          const password = val(f, 'password').trim();
+          const drop = (f.elements.namedItem('nolock') as HTMLInputElement | null)?.checked ?? false;
+          if (password) meta.lock = await d.lockFor(password);
+          else if (edit.meta.lock && !drop) meta.lock = edit.meta.lock;
+          const btn = f.querySelector('button.primary');
+          if (btn instanceof HTMLButtonElement) markBusy(btn, 'Saving\u2026');
+          await d.editTournament(edit, meta);
+          if (password) rememberPassword(password, edit.number);
+          close();
+          notice = 'Tournament updated.';
+          await refresh(edit.number);
+          return;
+        }
         const days = WEEKDAYS.filter((x) => (f.elements.namedItem(`day-${x.day}`) as HTMLInputElement | null)?.checked).map((x) => x.day);
         const hours = hourly ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [];
         const starts = repeatStarts(val(f, 'start'), days, hours);
@@ -3066,15 +3099,19 @@ function openCreate(from?: Listing): void {
         'The system robots use when they fill a seat. They explain every bid they make.'),
       tipped('Password (Optional)',
         h('input', { name: 'password', type: 'text', autocomplete: 'off', maxLength: 128,
-          placeholder: 'Leave empty for a tournament anybody may enter' }),
-        m?.lock
+          placeholder: edit?.meta.lock ? 'Leave empty to keep the present password' : 'Leave empty for a tournament anybody may enter' }),
+        edit?.meta.lock
+          ? 'It has a password now. Type a new one to change it, or leave this empty to keep it.'
+          : m?.lock
           ? 'The tournament this came from has a password, and it cannot be carried over: only a signature of it is kept, and that cannot be read back. Set one here to lock this one too.'
           : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
       h('label.check', {
         'data-tip': 'Once each week\u2019s tournament starts, next week\u2019s appears on the list, ready for players to register.',
       }, h('input', { type: 'checkbox', name: 'weekly', checked: m?.repeat === 'weekly' }),
         'Repeat every week on the same day and time'),
-      h('label.check', h('input', { type: 'checkbox', name: 'hourly' }),
+      edit?.meta.lock ? h('label.check', h('input', { type: 'checkbox', name: 'nolock' }),
+        'Remove the password, so anybody may enter') : null,
+      edit ? null : [h('label.check', h('input', { type: 'checkbox', name: 'hourly' }),
         'Repeat hourly on more than one day'),
       h('div.two',
         field('From', h('select', { name: 'from' }, HOURS.map((x) => h('option', { value: x.hour, selected: x.hour === 10 }, x.name)))),
@@ -3082,10 +3119,10 @@ function openCreate(from?: Listing): void {
       field('On These Days', h('div.levels', WEEKDAYS.map((x) => h('label.check',
         h('input', { type: 'checkbox', name: `day-${x.day}` }), x.name))),
         'One tournament for every hour on every day ticked, the first week only \u2014 each then repeats weekly if that is ticked too. '
-        + 'The start time above gives the week to start from, and must be on the hour or the half hour \u2014 a start at 10:30 holds one at half past each hour. No day ticked means the day it starts on.'),
+        + 'The start time above gives the week to start from, and must be on the hour or the half hour \u2014 a start at 10:30 holds one at half past each hour. No day ticked means the day it starts on.')],
       err,
       h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'),
-        h('button.primary', { type: 'submit' }, 'Create Tournament')));
+        h('button.primary', { type: 'submit' }, edit ? 'Save Changes' : 'Create Tournament')));
     return form;
   });
 }
