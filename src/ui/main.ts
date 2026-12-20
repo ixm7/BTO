@@ -1272,6 +1272,27 @@ function boardControls(l: Listing): HTMLElement | null {
     }, 'Deal Them Instead') : null);
 }
 
+/*
+ * Work done one step at a time, about a second apart so GitHub does not take
+ * it for a flood — making or deleting a run of tournaments. It runs in this
+ * page, so closing or reloading the page stops it part-way, with some done
+ * and some not. While any is running the page says so, and the browser asks
+ * before letting the page go.
+ */
+const KEEP_OPEN = 'Do not close or reload this page until it is done: that would stop it part-way, with some done and the rest not.';
+let longJobs = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (longJobs > 0) { e.preventDefault(); e.returnValue = ''; }
+  });
+}
+/** Hold the page for a long job; the function returned lets it go, once. */
+function holdPage(): () => void {
+  longJobs++;
+  let held = true;
+  return () => { if (held) { held = false; longJobs--; } };
+}
+
 /** Stop the series: this one and any later one already on the list stop repeating. */
 async function stopSeries(l: Listing): Promise<void> {
   const d = directory();
@@ -1326,6 +1347,8 @@ function askDelete(l: Listing): void {
         const b = e.currentTarget as HTMLButtonElement;
         for (const x of b.parentElement?.querySelectorAll('button') ?? []) (x as HTMLButtonElement).disabled = true;
         b.textContent = many ? 'Checking\u2026' : 'Deleting\u2026';
+        const release = holdPage();
+        if (many) b.parentElement?.before(h('p.keep-open', KEEP_OPEN));
         try {
           const r = await d.deleteAll(l, (done, of) => { b.textContent = `Deleting\u2026 ${done} of ${of}`; });
           close();
@@ -1333,9 +1356,11 @@ function askDelete(l: Listing): void {
           notice = r.closed === 0
             ? (n === 1 ? 'Tournament deleted.' : `${n} tournaments deleted.`)
             : `${r.deleted} deleted and ${r.closed} closed: GitHub allows only closing them from here, and they are off the list.`;
+          release();
           location.hash = '';
           await refresh();
         } catch (x) {
+          release();
           close();
           if (x instanceof EntrantsError) cannotDelete(x.count, many);
           else fail(x);
@@ -3036,6 +3061,7 @@ function openCreate(from?: Listing, replace = false): void {
     const form = h('form.grid', { onsubmit: async (e: Event) => {
       e.preventDefault();
       const f = e.target as HTMLFormElement;
+      let release = (): void => {};
       try {
         const hourly = (f.elements.namedItem('hourly') as HTMLInputElement).checked;
         const from = Number(val(f, 'from')), to = Number(val(f, 'to'));
@@ -3071,12 +3097,14 @@ function openCreate(from?: Listing, replace = false): void {
           for (const meta of metas) meta.lock = lock;
         }
         close();
+        /* Held only for a run of them, or for deleting the old one after. */
+        if (metas.length > 1 || old) release = holdPage();
         let first = 0;
         let made = 0;
         try {
           for (const [i, meta] of metas.entries()) {
             notice = metas.length === 1 ? 'Creating the tournament…'
-              : `Creating tournaments… ${i + 1} of ${metas.length}. Leave this page open until it is done.`;
+              : `Creating tournaments\u2026 ${i + 1} of ${metas.length}. ${KEEP_OPEN}`;
             render();
             const number = await d.create(meta);
             made++;
@@ -3092,6 +3120,7 @@ function openCreate(from?: Listing, replace = false): void {
           errorMsg = `${made} of ${metas.length} tournaments were created, and then GitHub refused: ${(x as Error).message}`
             + (old ? ' The old one has not been deleted.' : '');
           render();
+          release();
           if (made > 0) await refresh(first);
           return;
         }
@@ -3107,10 +3136,10 @@ function openCreate(from?: Listing, replace = false): void {
         if (old) {
           const madeNote = notice;
           try {
-            notice = `${madeNote} Deleting the old one\u2026`;
+            notice = `${madeNote} Deleting the old one\u2026 ${KEEP_OPEN}`;
             render();
             const r = await d.deleteAll(old, (k, of) => {
-              notice = `${madeNote} Deleting the old one\u2026 ${k} of ${of}. Leave this page open until it is done.`;
+              notice = `${madeNote} Deleting the old one\u2026 ${k} of ${of}. ${KEEP_OPEN}`;
               render();
             });
             const n = r.deleted + r.closed;
@@ -3124,7 +3153,8 @@ function openCreate(from?: Listing, replace = false): void {
           await refresh(first);
           render();
         }
-      } catch (x) { err.replaceChildren(h('div.error', (x as Error).message)); render(); }
+        release();
+      } catch (x) { release(); err.replaceChildren(h('div.error', (x as Error).message)); render(); }
     } },
       field('Tournament Name', h('input', { name: 'name', required: true, maxLength: MAX_NAME, value: m?.name ?? '' })),
       h('div.two',
