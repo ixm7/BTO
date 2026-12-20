@@ -157,6 +157,8 @@ table.list tr:last-child td { border-bottom: 0; }
 /* The tournament list as wide as what is in it, and no wider: stretched to
    the page, its few short columns drifted apart. */
 table.list.tournaments { width: auto; }
+table.list.tournaments tr.tags-row { display: none; }
+table.list.tournaments tbody tr.has-tags:nth-last-child(2) td { border-bottom: 0; }
 table.list.tournaments td, table.list.tournaments th { padding-left: 14px; padding-right: 14px; }
 table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.list tr.me td { background: #f3ecd2; }
@@ -1017,6 +1019,12 @@ button .short, .phone-only, .menu-wrap { display: none; }
   table.list.tournaments button.open { padding: 6px 9px; }
   details.acc.bare > summary { display: none; }
   .acc-inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  /* The tags' own line under each row, across the three columns beside the name. */
+  table.list.tournaments tr.tags-row { display: table-row; }
+  table.list.tournaments tr.has-tags td { border-bottom: 0; padding-bottom: 2px; }
+  table.list.tournaments tr.tags-row td { padding-top: 0; }
+  table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  table.list.tournaments td.start .until { display: none; }
   table.list.tournaments .bds { display: block; font-size: .85em; margin-top: 2px; white-space: nowrap; }
 
   /* The timeout bar: in the room left beside the status, its blocks sharing it.

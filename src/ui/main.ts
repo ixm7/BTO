@@ -1098,7 +1098,7 @@ function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
     h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' ? 'th.num' : t === 'Boards' ? 'th.num.not-phone' : 'th', t)))),
-    h('tbody', rows.map((l) => h('tr',
+    h('tbody', rows.map((l) => [h('tr.has-tags',
       /* Entered: a steady gold ring, beating once it is under way. Not entered:
          it beats only while it is going off, as before. */
       h('td', h(`button.open${((mine) => mine
@@ -1110,14 +1110,20 @@ function listTable(rows: Listing[]): HTMLElement {
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
-      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring, true), ' ', robotsTag(l.meta),
+      h('td.start', h('div', when(l)), h('div.not-phone', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta),
         amEntered(l) ? [' ', registeredTag(l)] : null)),
       h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
       h('td.num.not-phone', { 'data-tip': boardsText(l.meta), 'aria-label': `${boardCount(l.meta)} boards: ${boardsText(l.meta)}` },
         String(boardCount(l.meta))),
       h('td', levelText(l.meta)),
-    )))));
+    ),
+    /* On a phone the start column is too narrow for its tags, which stacked
+       one above another: there the countdown and the tags take a line of
+       their own under the row, across the columns beside the name. */
+    h('tr.tags-row', h('td'), h('td', { colspan: '3' }, h('div.tags',
+      untilTag(l.meta.startUtc, l), scoringTag(l.meta.scoring, true), robotsTag(l.meta),
+      amEntered(l) ? registeredTag(l) : null)))]))));
 }
 
 function panel(key: string, title: string, fallback: boolean, body: Node, count: number, bare = false): HTMLElement {
