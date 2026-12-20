@@ -1105,7 +1105,9 @@ function listTable(rows: Listing[]): HTMLElement {
     h('tbody', rows.map((l) => [h('tr.has-tags',
       /* Entered: a steady gold ring, beating once it is under way. Not entered:
          it beats only while it is going off, as before. */
-      h('td', h(`button.open${((mine) => mine
+      /* Down beside the tags' line too, so on a phone they come straight
+         under the date rather than below the button. */
+      h('td', { rowspan: '2' }, h(`button.open${((mine) => mine
         ? (l.status === 'starting' || l.status === 'in progress' ? '.entered.starting' : '.entered')
         : l.status === 'starting' ? '.starting' : '')(amEntered(l))}${l.meta.lock ? '.locked' : ''}`, {
         title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`,
@@ -1124,8 +1126,8 @@ function listTable(rows: Listing[]): HTMLElement {
     ),
     /* On a phone the start column is too narrow for its tags, which stacked
        one above another: there the countdown and the tags take a line of
-       their own under the row, across the columns beside the name. */
-    h('tr.tags-row', h('td'), h('td', { colspan: '3' }, h('div.tags',
+       their own under the date, across the columns beside the name. */
+    h('tr.tags-row', h('td', { colspan: '3' }, h('div.tags',
       untilTag(l.meta.startUtc, l), scoringTag(l.meta.scoring, true), robotsTag(l.meta, true),
       amEntered(l) ? registeredTag(l) : null)))]))));
 }
