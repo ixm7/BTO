@@ -977,9 +977,9 @@ a.more:hover, a.more:focus-visible { background: #ffd54f; border-color: #cfa520;
   border: 1px solid transparent; white-space: nowrap; line-height: 1.4; }
 .scoring.mp { background: #dcebfb; border-color: #a9c8ea; color: #1c4467; }
 .scoring.imps { background: #fff1bf; border-color: #e6cf73; color: #5b4708; }
-/* The robots' system, beside it: violet and teal, apart from the blue, amber and green around them, and nothing like the red kept for trouble. */
+/* The robots' system, beside it: violet and slate, apart from the blue, amber and green around them, and nothing like the red kept for trouble. */
 .scoring.robots-sayc { background: #ebe4fa; border-color: #bfaee6; color: #3f2b6b; }
-.scoring.robots-21 { background: #d8f1f3; border-color: #8ccdd3; color: #165055; }
+.scoring.robots-21 { background: #e6e9ee; border-color: #aab3c0; color: #2f3a48; }
 /* Said while a run of tournaments is made or deleted: the page must stay open. */
 .keep-open { font-weight: 600; color: var(--red); margin: 0 0 10px; }
 .scoring.entered { background: #d9f2df; border-color: #8fcf9f; color: #1d5a2c; }
