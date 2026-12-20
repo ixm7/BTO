@@ -3010,11 +3010,18 @@ function openCreate(from?: Listing, editing = false): void {
           idleTimeoutSec: Number(val(f, 'idle')),
           scoring: val(f, 'type') === 'imps' ? 'imps' as const : 'matchpoints' as const,
           ...(val(f, 'robots') === '2/1' ? { robots: '2/1' as const } : {}),
-          ...((f.elements.namedItem('weekly') as HTMLInputElement).checked ? { repeat: 'weekly' as const } : {}),
+          ...((edit ? edit.meta.repeat === 'weekly' : (f.elements.namedItem('weekly') as HTMLInputElement).checked)
+            ? { repeat: 'weekly' as const } : {}),
         };
         if (edit) {
           const meta = makeMeta({ ...common, start: val(f, 'start'),
             ...(edit.meta.seriesId !== undefined ? { seriesId: edit.meta.seriesId } : {}) });
+          /* A weekly one keeps its day of the week: the time may move, and
+             the date within the same weekday, but not to another day. */
+          const dayOf = (start: string): number => new Date(`${start.slice(0, 10)}T12:00:00Z`).getUTCDay();
+          if (edit.meta.repeat === 'weekly' && dayOf(meta.start) !== dayOf(edit.meta.start)) {
+            throw new Error(`This tournament repeats every ${weekdayOf(edit)}, and an edit keeps it on that day. To hold it on another day, use Stop Repeating and make a new one.`);
+          }
           const password = val(f, 'password').trim();
           const drop = (f.elements.namedItem('nolock') as HTMLInputElement | null)?.checked ?? false;
           if (password) meta.lock = await d.lockFor(password);
@@ -3105,7 +3112,12 @@ function openCreate(from?: Listing, editing = false): void {
           : m?.lock
           ? 'The tournament this came from has a password, and it cannot be carried over: only a signature of it is kept, and that cannot be read back. Set one here to lock this one too.'
           : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
-      h('label.check', {
+      /* Whether it repeats, and on which day, is settled when it is made:
+         an edit changes this one, and the weeks after it are copied from it. */
+      edit ? (edit.meta.repeat === 'weekly'
+        ? h('p.muted', { style: 'margin:0' }, `Repeats every ${weekdayOf(edit)}. The day stays as it is; any other change carries on to the weeks after this one.`)
+        : null)
+      : h('label.check', {
         'data-tip': 'Once each week\u2019s tournament starts, next week\u2019s appears on the list, ready for players to register.',
       }, h('input', { type: 'checkbox', name: 'weekly', checked: m?.repeat === 'weekly' }),
         'Repeat every week on the same day and time'),
