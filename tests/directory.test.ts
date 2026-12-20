@@ -894,43 +894,6 @@ describe('the entry list, in the order a partner is looked for', () => {
   });
 });
 
-describe('editing a tournament', () => {
-  const before = Date.UTC(2026, 10, 1);
-  it('changes the page and the title in place while nobody has entered', async () => {
-    const gh = fakeGitHub();
-    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
-    const n = await d.create(makeMeta(base));
-    const l = (await d.list(before)).find((x) => x.number === n)!;
-    await d.editTournament(l, makeMeta({ ...base, name: 'Saturday Pairs', start: '2026-11-21T14:30', capacity: 24 }), before);
-    const meta = parseMeta(gh.issues[n - 1].body)!;
-    expect(meta.name).toBe('Saturday Pairs');
-    expect(meta.start).toBe('2026-11-21T14:30');
-    expect(meta.capacity).toBe(24);
-    expect(gh.issues[n - 1].title).toContain('Saturday Pairs');
-    expect((await d.list(before)).filter((x) => x.number === n)).toHaveLength(1);
-  });
-
-  it('is refused once anybody has entered, even from a listing that shows nobody', async () => {
-    const gh = fakeGitHub();
-    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
-    const n = await d.create(makeMeta(base));
-    const l = (await d.list(before)).find((x) => x.number === n)!;
-    await d.register(n, 'Ann');
-    await expect(d.editTournament({ ...l, registrations: [] }, makeMeta({ ...base, name: 'Changed' }), before))
-      .rejects.toThrow(/can no longer be edited/);
-    expect(parseMeta(gh.issues[n - 1].body)!.name).toBe('Friday Pairs');
-  });
-
-  it('is refused once it has started', async () => {
-    const gh = fakeGitHub();
-    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
-    const n = await d.create(makeMeta(base));
-    const after = Date.parse('2026-11-21T03:00:00Z');
-    const l = (await d.list(after)).find((x) => x.number === n)!;
-    await expect(d.editTournament(l, makeMeta({ ...base, name: 'Changed' }), after)).rejects.toThrow(/can no longer be edited/);
-  });
-});
-
 describe('deleting a tournament', () => {
   it('is refused while anybody is entered, and done once nobody is', async () => {
     const gh = fakeGitHub();

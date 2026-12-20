@@ -1697,24 +1697,6 @@ export class Directory {
   }
 
   /**
-   * Change a tournament in place: its page and its title. Only while nobody
-   * has entered it and it has not started, and that is asked of GitHub here,
-   * at the moment of saving, so an entry made while the form was open is not
-   * missed. A refusal changes nothing.
-   */
-  async editTournament(l: Listing, meta: TournamentMeta, now: number = Date.now()): Promise<void> {
-    if (!this.token) throw new Error('A token is needed to change this tournament.');
-    const full = await this.get(l.number, now);
-    if (full.registrations === null) throw new Error('The entry list could not be read, so nothing was changed. Try again in a minute.');
-    if (full.registrations.length > 0) {
-      const n = full.registrations.length;
-      throw new Error(`${n === 1 ? 'A player has' : `${n} players have`} registered since the form was opened, so this tournament can no longer be edited. Nothing was changed.`);
-    }
-    if (full.pinned || full.results || full.status !== 'upcoming') throw new Error('This tournament has started, so it can no longer be edited. Nothing was changed.');
-    await this.req(this.api(`/issues/${l.number}`), 'PATCH', { title: `\u{1F0A1} ${meta.name}`, body: issueBody(meta) });
-  }
-
-  /**
    * Everything deleting this tournament takes with it: this one, and every
    * time of it still to come — all the hours and days it was made with, and
    * the weeks those have reached. Soonest first. Read from the last listing.
