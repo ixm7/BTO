@@ -1146,3 +1146,6 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 /* The camera's view while a settings square is scanned. */
 .scanbox { width: min(100%, 360px); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: 10px; background: #111; }
 .scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Where the other half of the device section starts: taking settings in. */
+.device-section h3.device-in { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--ink); }

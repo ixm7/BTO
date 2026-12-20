@@ -2724,6 +2724,10 @@ function openSettings(creator = false): void {
     };
     const form = h('form.grid', { onsubmit: async (e: Event) => {
       e.preventDefault();
+      /* A code waiting in the box from another device is what Save is for
+         then: saving this device's old form over it would leave the phone
+         just as it was, which looks like an import that failed. */
+      if (importPending && await importPending()) return;
       const f = e.target as HTMLFormElement;
       Object.assign(settings, { sound: (f.elements.namedItem('sound') as HTMLInputElement | null)?.checked !== false,
         name: val(f, 'name'), skill: toSkill(val(f, 'skill')) ?? '',
@@ -2820,6 +2824,9 @@ function openSettings(creator = false): void {
  * So the player carries it themselves: everything this site has stored, in
  * one line, there to be copied the moment the section is opened.
  */
+/** Set while Settings shows a code from another device: applies it, or says why not and answers false. */
+let importPending: (() => Promise<boolean>) | null = null;
+
 function deviceSection(): HTMLElement {
   /* Open on arrival, because the person is here to answer one question. */
   const arriving = !!scanned;
@@ -2833,8 +2840,8 @@ function deviceSection(): HTMLElement {
   const codeBox = h('label.codebox', { hidden: true }, h('span', 'The Code Itself'), code);
   const reveal = h('button', {
     type: 'button',
-    title: 'The same settings as the square, written out \u2014 for carrying them to another computer, '
-      + 'which has no camera to read a square with.',
+    title: 'The same settings as the QR code, written out \u2014 for carrying them to another computer, '
+      + 'which has no camera to read a QR code with.',
     onclick: () => {
       const shut = codeBox.hidden;
       codeBox.hidden = !shut;
@@ -2978,16 +2985,25 @@ function deviceSection(): HTMLElement {
     scanned = null;
     setTimeout(() => use.click(), 0);
   }
-  use.addEventListener('click', () => {
-    if (ready) {
-      for (const [k, v] of Object.entries(ready)) {
-        try { localStorage.setItem(k, v); } catch { /* storage full or blocked */ }
-      }
-      /* Everything downstream of the settings is already drawn, so the page
-         starts again rather than being patched piece by piece. */
-      location.reload();
-      return;
+  const apply = (items: Record<string, string>): void => {
+    for (const [k, v] of Object.entries(items)) {
+      try { localStorage.setItem(k, v); } catch { /* storage full or blocked */ }
     }
+    /* Everything downstream of the settings is already drawn, so the page
+       starts again rather than being patched piece by piece. */
+    location.reload();
+  };
+  importPending = async () => {
+    if (!paste.isConnected || !paste.value.trim()) return false;
+    if (ready) { apply(ready); return true; }
+    try { apply(await unpack(kitFrom(paste.value) ?? paste.value)); return true; } catch (e) {
+      said.replaceChildren(h('span.error-text', (e as Error).message));
+      paste.scrollIntoView({ block: 'center' });
+      return true;
+    }
+  };
+  use.addEventListener('click', () => {
+    if (ready) { apply(ready); return; }
     void (async () => {
       try {
         const items = await unpack(kitFrom(paste.value) ?? paste.value);
@@ -3000,7 +3016,11 @@ function deviceSection(): HTMLElement {
           `The code holds ${what.name ? `the settings of ${what.name}` : 'a player with no name set'}`
           + `${what.hasToken ? ', a tournament-creator token' : ''}`
           + `${what.passwords ? `, and ${what.passwords} remembered tournament password${what.passwords > 1 ? 's' : ''}` : ''}`
-          + '. Press again to go ahead.');
+          + '. Press Replace My Settings to go ahead.');
+        /* Arriving from the QR code's link, or straight after a scan, this is
+           far below the fold on a phone, under the phone's own QR code: brought
+           into view, or the import looks as if nothing happened. */
+        use.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } catch (e) {
         said.replaceChildren(h('span.error-text', (e as Error).message));
       }
@@ -3026,7 +3046,7 @@ function deviceSection(): HTMLElement {
       const svg = qrSvg(`${location.origin}${location.pathname}#kit=${text}`,
         { size: 268, title: 'Your Bridge Break settings, as a code to scan' });
       if (svg) square.replaceChildren(svg);
-      else square.replaceChildren(h('small.muted', 'These settings are too long to put in a square \u2014 use the code below.'));
+      else square.replaceChildren(h('small.muted', 'These settings are too long to put in a QR code \u2014 use the code below.'));
     } catch (e) {
       code.value = '';
       said.replaceChildren(h('span.error-text', (e as Error).message));
@@ -3043,19 +3063,23 @@ function deviceSection(): HTMLElement {
         + 'devices would see you as the same player.'),
       h('div.qrrow', square,
         h('div.qrwords',
-          h('p', h('b', 'On a phone or tablet:'), ' point its camera at this square, open the link it offers, '
-            + 'and the settings come across with it.'),
+          h('p', h('b', 'To copy these settings to a phone or tablet:'), ' keep this window open. On the phone, open '
+            + 'bridgebreak.org, go to Settings \u2192 Playing on more than one device, press Scan QR Code, point the '
+            + 'camera at this QR code, and press Replace My Settings.'),
+          h('small.muted', 'The phone\u2019s own camera app can read it too, but it may open the link in a different '
+            + 'browser from the one you play in, and the settings then go to that browser instead.'),
           h('small.muted', h('span.warn-text', 'Treat it like a password. '),
-            'The square and the code both carry your player key, your settings, any tournament passwords you '
+            'The QR code and the text code both carry your player key, your settings, any tournament passwords you '
             + 'have been given and your tournament-creator token if you have one.'))),
       h('div.row', copy, reveal),
       h('div.row', h('span.muted', 'Email it to yourself with:'), gmail, outlook, mail),
       codeBox,
-      h('label', h('span', 'Settings from Another Device'), paste,
+      h('h3.device-in', 'Copy settings from another device to this one'),
+      h('label', h('span', 'Paste the code, or scan the QR code shown in Settings on the other device'), paste,
         h('small', 'Everything on this device is replaced by what the code holds, and the page starts again.')),
       h('div.row', use, canScan() ? h('button', {
         type: 'button',
-        title: 'Point this device\u2019s camera at the square on your other device.',
+        title: 'Point this device\u2019s camera at the QR code in Settings on your other device.',
         onclick: () => scanKit((code) => {
           paste.value = code;
           arm();
@@ -3063,7 +3087,7 @@ function deviceSection(): HTMLElement {
              second press is still the one that replaces anything. */
           use.click();
         }),
-      }, 'Scan the Square') : null),
+      }, 'Scan QR Code') : null),
       said));
 }
 
@@ -4696,14 +4720,15 @@ function scanKit(found: (code: string) => void): void {
     done = true;
     for (const t of stream?.getTracks() ?? []) t.stop();
   };
-  dialog('Scan the Square', (close) => {
+  dialog('Scan QR Code', (close) => {
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
         if (done) { stop(); return; }
         video.srcObject = stream;
         await video.play();
-        note.textContent = 'Point the camera at the square on your other device: Settings \u2192 Playing on more than one device.';
+        note.textContent = 'Point the camera at the QR code on your other device, in Settings \u2192 Playing on more than one device. '
+          + 'Keep Bridge Break open on both devices.';
         type Detector = { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
         const BD = (globalThis as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
         let detector: Detector | null = null;
@@ -4728,7 +4753,7 @@ function scanKit(found: (code: string) => void): void {
           }
           const code = text ? kitFrom(text) : null;
           if (code) { stop(); close(); found(code); return; }
-          if (text) note.textContent = 'That square is not a Bridge Break settings code.';
+          if (text) note.textContent = 'That QR code is not a Bridge Break settings code.';
           setTimeout(() => void look(), 250);
         };
         void look();
