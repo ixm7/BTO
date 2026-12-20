@@ -1022,6 +1022,9 @@ button .short, .phone-only, .menu-wrap { display: none; }
   /* The tags' own line under each row, across the three columns beside the name. */
   table.list.tournaments tr.tags-row { display: table-row; }
   table.list.tournaments tr.has-tags td { border-bottom: 0; padding-bottom: 2px; }
+  /* The name's cell reaches down beside the tags, so the row's line is its to draw. */
+  table.list.tournaments tr.has-tags td:first-child { border-bottom: 1px solid var(--line); }
+  table.list.tournaments tbody tr.has-tags:nth-last-child(2) td:first-child { border-bottom: 0; }
   table.list.tournaments tr.tags-row td { padding-top: 0; }
   table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   table.list.tournaments td.start .until { display: none; }
