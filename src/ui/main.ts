@@ -857,15 +857,17 @@ function when(l: Listing): HTMLElement {
 }
 
 /** The scoring, as a tag coloured by kind, so matchpoint and IMP games are told apart at a glance. */
-const scoringTag = (scoring: Listing['meta']['scoring']): HTMLElement =>
-  h(`span.scoring.${scoring === 'imps' ? 'imps' : 'mp'}`, scoringName(scoring));
+/* On a phone, Matchpoints is MP: room for the robots' tag beside it. */
+const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLElement => scoring === 'imps' || !short
+  ? h(`span.scoring.${scoring === 'imps' ? 'imps' : 'mp'}`, scoringName(scoring))
+  : h('span.scoring.mp', { title: scoringName(scoring) },
+    h('span.not-phone', scoringName(scoring)), h('span.phone-only', 'MP'));
 
 /* The system the robots bid, beside the type on the list: a player who
-   partners a robot wants to know which before entering. Not on a phone,
-   where the row has no room for a third tag. */
+   partners a robot wants to know which before entering. */
 const robotsTag = (meta: Listing['meta']): HTMLElement => meta.robots === '2/1'
-  ? h('span.scoring.robots-21.not-phone', { title: 'Robots bid 2/1 (Two-over-One game forcing)' }, '2/1 Robots')
-  : h('span.scoring.robots-sayc.not-phone', { title: 'Robots bid SAYC (Standard American)' }, 'SAYC Robots');
+  ? h('span.scoring.robots-21', { title: 'Robots bid 2/1 (Two-over-One game forcing)' }, '2/1 Robots')
+  : h('span.scoring.robots-sayc', { title: 'Robots bid SAYC (Standard American)' }, 'SAYC Robots');
 
 const badge = (status: string): HTMLElement => h(`span.badge.${status.replace(' ', '-')}`, status);
 
@@ -1108,7 +1110,7 @@ function listTable(rows: Listing[]): HTMLElement {
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
-      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta),
+      h('td', h('div', when(l)), h('div', scoringTag(l.meta.scoring, true), ' ', robotsTag(l.meta),
         amEntered(l) ? [' ', registeredTag(l)] : null)),
       h('td.num', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
