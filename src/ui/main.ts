@@ -1724,7 +1724,7 @@ function detailView(l: Listing): HTMLElement {
         h('dt', 'Players'), h('dd', { title: regs ? '' : l.readError ?? '' }, regs
           ? `${regs.length} of ${l.meta.capacity}${full ? ' \u2014 full' : ''}`
           : `? of ${l.meta.capacity}${l.skimmed ? ' (still loading)' : ''}`),
-        h('dt', 'Type'), h('dd', scoringTag(l.meta.scoring), ` \u00b7 robots bid ${l.meta.robots === '2/1' ? '2/1' : 'SAYC'}`),
+        h('dt', 'Type'), h('dd', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta)),
         h('dt', 'Open to'), h('dd', levelText(l.meta),
           l.meta.lock ? h('span', ` \u00b7 \u{1F512} password needed${rememberedPassword(l.number) ? ' (you have it)' : ' \u2014 ask the director'}`) : null),
         h('dt', 'Boards'), ((controls) => h('dd', `${boardCount(l.meta)}:  ${boardsText(l.meta)}`,
