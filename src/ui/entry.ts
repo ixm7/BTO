@@ -25,7 +25,38 @@ function start(): void {
   if (started) return;
   started = true;
   document.getElementById('app')!.replaceChildren();
-  void import('./main');
+  import('./main').then(() => {
+    try { sessionStorage.removeItem(RETRIED); } catch { /* storage blocked */ }
+  }, couldNotLoad);
+}
+
+/*
+ * A page the browser kept from before a deploy, restored when the tab or the
+ * browser reopens, asks for the rest of the app by the old build's file
+ * names. Should one be gone, the import fails without a word and the page
+ * stays blank. Reloading fetches the current page, which names files that
+ * are there: done once by itself, and offered after that rather than tried
+ * over and over.
+ */
+const RETRIED = 'bridgebreak:reloaded-after-failed-load';
+
+function couldNotLoad(): void {
+  let tried = false;
+  try {
+    tried = sessionStorage.getItem(RETRIED) !== null;
+    if (!tried) sessionStorage.setItem(RETRIED, String(Date.now()));
+  } catch { tried = true; /* storage blocked: no way to tell, so do not loop */ }
+  if (!tried) { location.reload(); return; }
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'max-width:34rem;margin:12vh auto;padding:0 20px;text-align:center';
+  const text = document.createElement('p');
+  text.textContent = 'Bridge Break could not finish loading. Check the connection, then reload.';
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'Reload';
+  again.onclick = () => location.reload();
+  wrap.append(text, again);
+  document.getElementById('app')!.replaceChildren(wrap);
 }
 
 /** Hold the lock until the tab closes; if another tab takes it, step aside. */
