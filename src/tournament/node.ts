@@ -45,6 +45,12 @@ export interface Me {
 export interface RobotBrain {
   call(hand: readonly Card[], auction: AuctionState, seat: Seat, system: RobotSystem): { call: Call; alert?: string };
   card(play: PlayState, seat: Seat, auction: AuctionState | null, system: RobotSystem): Promise<Card>;
+  /**
+   * Whether a robot accepts a claim or concession that gives declarer's side
+   * `toDeclarer` of the tricks still to come. `role` is the robot's side.
+   * Without it, robots refuse every claim and the hand is played out.
+   */
+  judgeClaim?(play: PlayState, toDeclarer: number, role: 'declarer' | 'defence'): Promise<boolean>;
 }
 
 /*
@@ -55,6 +61,9 @@ export interface RobotBrain {
  * nobody at them play with no pause at all.
  */
 export const ROBOT_DELAY_MS = 1250;
+
+/** The least time a robot takes over a claim, so the people at the table can read it first. */
+export const CLAIM_READ_MS = 2500;
 
 /**
  * How long a table looks back at the board it has just finished before the
@@ -745,6 +754,7 @@ export class TournamentNode {
       if (table.claim && table.boardNo !== null) {
         if (this.lapseClaim(table, now)) { this.scheduleAuto(); return; }
         robotsWaiting = true; // keep the clock running until it is answered
+        this.robotsAnswerClaim(table);
         continue;
       }
       const turn = turnAt(table);
@@ -843,6 +853,52 @@ export class TournamentNode {
   }
 
   /**
+   * Robots with a say in a claim answer it: each side once, the robot
+   * declarer for itself and the robot defenders together, since they see the
+   * same cards. The answer is recorded only if the same claim is still waiting.
+   */
+  private robotsAnswerClaim(table: TableState): void {
+    const c = table.claim;
+    const play = table.play;
+    if (!c || !play || table.boardNo === null) return;
+    const bots = claimWaitingOn(table).filter((s) => table.seats[s].bot);
+    if (bots.length === 0) return;
+    const declarerSide = (s: Seat): boolean => s === play.contract.declarer || s === play.dummy;
+    for (const role of ['declarer', 'defence'] as const) {
+      const seats = bots.filter((s) => declarerSide(s) === (role === 'declarer'));
+      if (seats.length === 0) continue;
+      const key = `${table.index}:${table.boardNo}:claim:${play.cardsPlayed}:${c.seat}:${c.toDeclarer}:${role}`;
+      if (this.thinking.has(key)) continue;
+      this.thinking.add(key);
+      const at = { table: table.index, board: table.boardNo, cards: play.cardsPlayed, seat: c.seat, toDeclarer: c.toDeclarer };
+      const asked = this.o.now();
+      const settle = (accept: boolean): void => {
+        if (this.closed || !this.state) return;
+        /* A moment to read the claim before the answer lands, as a person would take. */
+        const pause = Math.max(0, CLAIM_READ_MS - (this.o.now() - asked));
+        this.o.wake(() => {
+          /* Free to be asked again: the same claim made afresh is judged afresh. */
+          this.thinking.delete(key);
+          if (this.closed || !this.state) return;
+          const t = this.state.tables[at.table];
+          const still = t?.claim;
+          if (!t || t.boardNo !== at.board || !t.play || t.play.cardsPlayed !== at.cards || !still
+            || still.seat !== at.seat || still.toDeclarer !== at.toDeclarer) return;
+          for (const s of seats) {
+            if (!claimWaitingOn(t).includes(s) || !t.seats[s].bot) continue;
+            if (!this.append({ t: 'claimAnswer', table: at.table, board: at.board, seat: s, accept })) break;
+            if (!accept) break;
+          }
+          this.scheduleAuto();
+        }, this.o.botDelayMs > 0 ? pause : 0);
+      };
+      const brain = this.o.robot;
+      const judged = brain?.judgeClaim ? brain.judgeClaim(play, c.toDeclarer, role) : Promise.resolve(false);
+      judged.then(settle, () => settle(false));
+    }
+  }
+
+  /**
    * A claim nobody answers must not hold the table for ever. It lapses after
    * the director's time limit, or sooner if a player who has to answer it has
    * dropped off. Nobody loses a seat over it: play simply resumes. Returns
@@ -858,6 +914,8 @@ export class TournamentNode {
     const limit = this.state.config.idleTimeoutMs ?? this.o.idleTimeoutMs;
     let gone = false;
     for (const s of [c.seat, ...claimWaitingOn(table)]) {
+      /* A robot is always there; it answers in its own time, above. */
+      if (table.seats[s].bot) continue;
       const id = table.seats[s].id;
       if (this.isPresent(id)) { this.absentSince.delete(id); continue; }
       const since = this.absentSince.get(id) ?? now;

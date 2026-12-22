@@ -537,7 +537,8 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   let status = '';
   const ended = table.claimEnd;
   if (play && ended) {
-    status = ended.why === 'refused' ? `${SEAT_NAMES[ended.by ?? ended.seat]} did not accept the claim. Play on. `
+    const robot = ended.by !== undefined && table.seats[ended.by].bot;
+    status = ended.why === 'refused' ? `${SEAT_NAMES[ended.by ?? ended.seat]}${robot ? ' (robot)' : ''} did not accept the claim. Play on. `
       : ended.why === 'withdrawn' ? `${SEAT_NAMES[ended.seat]} withdrew the claim. Play on. `
       : 'The claim was not answered in time. Play on. ';
   }
@@ -579,15 +580,11 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   if (play && mySeat && o.onClaim && !table.claim && claimParties(play).includes(mySeat) && play.cardsPlayed > 0) {
     const why = claimBlocked(table, mySeat);
     const label = mySeat === play.contract.declarer ? 'Claim…' : 'Concede…';
-    /* A phone leaves it off when there is a robot at the table: a robot can
-       be outplayed to the last card, and on a phone the button's room is the
-       timeout bar's. */
-    const phoneOff = SEATS.some((s) => table.seats[s].bot) ? '.not-phone' : '';
-    const btn = h(`button.claim-btn${phoneOff}`, { onclick: () => o.onClaim?.(), disabled: !!why }, label);
+    const btn = h('button.claim-btn', { onclick: () => o.onClaim?.(), disabled: !!why }, label);
     /* Kept in sight even when it cannot be used, with the reason on hover:
        a control that disappears leaves a player wondering where it went. The
        tip hangs on the wrapper, since a disabled button answers no hover. */
-    claimBtn = why ? h(`span.tip${phoneOff}`, { 'data-tip': why, 'aria-label': why }, btn) : btn;
+    claimBtn = why ? h('span.tip', { 'data-tip': why, 'aria-label': why }, btn) : btn;
   }
   out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', said()) : said(), o.frozen ? null : o.clock ?? null), claimBtn));
   return out;
@@ -609,7 +606,8 @@ function claimBox(table: TableState, mySeat: Seat | null, o: TableViewOptions): 
   const p = table.play!;
   const waiting = claimWaitingOn(table);
   const outcome = resultToString(p.contract, p.declarerTricks + c.toDeclarer);
-  const names = waiting.map((s) => SEAT_NAMES[s]).join(' and ');
+  /* A robot weighs the claim itself: say so, so nobody waits on a person who is not there. */
+  const names = waiting.map((s) => table.seats[s].bot ? `${SEAT_NAMES[s]} (robot, considering)` : SEAT_NAMES[s]).join(' and ');
   let foot: HTMLElement;
   if (mySeat && waiting.includes(mySeat)) {
     foot = h('div.claim-actions',

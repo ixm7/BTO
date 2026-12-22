@@ -5,6 +5,7 @@
  */
 import { makeSolver, type DdsModule, type Solve } from '../engine/dds';
 import { thinkCard } from '../engine/playEngine';
+import { judgeClaim, type ClaimRole } from '../engine/claim';
 import { readAuction, type System } from '../engine/sayc';
 import type { AuctionState } from '../engine/bidding';
 import type { PlayState } from '../engine/play';
@@ -12,11 +13,13 @@ import type { Seat } from '../engine/cards';
 
 export interface Ask {
   id: number; base: string; play: PlayState; seat: Seat; auction: AuctionState | null; system?: System;
+  /** Set when the question is a claim to answer rather than a card to choose. */
+  claim?: { toDeclarer: number; role: ClaimRole };
   /** How hard to think. Left out, the robot takes its usual time. */
   budgetMs?: number;
   maxSamples?: number;
 }
-export interface Answer { id: number; card?: number; samples?: number; ms?: number; error?: string }
+export interface Answer { id: number; card?: number; accept?: boolean; samples?: number; ms?: number; error?: string }
 
 interface Scope {
   importScripts(...urls: string[]): void;
@@ -41,6 +44,11 @@ scope.onmessage = (e) => {
   void (async () => {
     try {
       const solve = await load(q.base);
+      if (q.claim) {
+        const v = judgeClaim(q.play, q.claim.toDeclarer, q.claim.role, { solve });
+        scope.postMessage({ id: q.id, accept: v.accept });
+        return;
+      }
       const know = q.auction ? readAuction(q.auction, q.system ?? 'sayc').know : undefined;
       const t = thinkCard(q.play, q.seat, {
         solve, know,

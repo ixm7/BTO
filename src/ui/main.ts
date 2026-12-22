@@ -11,7 +11,7 @@ import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './re
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
-import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
+import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, claimParties, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
 import { wakeIn } from './ticker';
@@ -4532,6 +4532,10 @@ function openClaim(n: TournamentNode): void {
     h('div.row', pick, h('span', declaring ? 'tricks for you' : 'tricks to declarer')),
     preview,
     h('p.muted', `Your hand is shown to the table while ${who} decide. Play stops until they both accept; if either rejects, play carries on.`),
+    claimParties(p).some((s) => s !== at.seat && at.table.seats[s].bot)
+      ? h('p.muted', 'A robot accepts only a claim that holds however the rest is played, carelessly included: '
+        + 'if declarer\u2019s side could lose a trick on any normal line \u2014 cashing a side suit before drawing trumps, say \u2014 it refuses, as the laws of bridge do.')
+      : null,
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
       h('button.primary', { onclick: () => { n.claim(Number(pick.value)); close(); } }, declaring ? 'Claim' : 'Concede'))));

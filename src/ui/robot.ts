@@ -51,6 +51,19 @@ export function makeRobot(effort: RobotEffort = {}): RobotBrain {
          opponent should never have to guess what a robot meant. */
       return { call: c.call, ...(c.call.type !== 'pass' && c.says ? { alert: c.says } : {}) };
     },
+    judgeClaim(play, toDeclarer, role) {
+      const w = start();
+      /* No solver, no judgement: a claim nobody can check is refused, and the
+         hand is simply played out. */
+      if (!w) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const id = next++;
+        const timer = setTimeout(() => { waiting.delete(id); resolve(false); }, GIVE_UP_MS);
+        waiting.set(id, (a) => { clearTimeout(timer); resolve(a.accept === true); });
+        const ask: Ask = { id, base, play, seat: play.turn, auction: null, claim: { toDeclarer, role } };
+        w.postMessage(ask);
+      });
+    },
     card(play, seat, auction, system) {
       const w = start();
       robotStats.asked++;

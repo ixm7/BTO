@@ -412,8 +412,8 @@ export function claimWaitingOn(table: TableState): Seat[] {
 }
 
 /**
- * Why `seat` may not claim now, or null if it may. A robot cannot weigh a
- * claim, so one is only possible when declarer and both defenders are people.
+ * Why `seat` may not claim now, or null if it may. Robots with a say in it
+ * answer for themselves; see the coordinator, and engine/claim for how.
  */
 export function claimBlocked(table: TableState, seat: Seat): string | null {
   const p = table.play;
@@ -422,15 +422,15 @@ export function claimBlocked(table: TableState, seat: Seat): string | null {
   if (p.cardsPlayed === 0) return 'Wait until the opening lead has been made';
   if (tricksLeft(p) <= 0) return 'There are no tricks left';
   if (table.claim) return 'A claim is already waiting for an answer';
-  if (claimParties(p).some((s) => table.seats[s].bot)) return 'Claims are only possible when declarer and both defenders are people — a robot cannot agree to one';
+  if (table.seats[seat].bot) return 'A robot does not claim';
   return null;
 }
 
-/** A robot has taken a seat with a say in the claim: nobody is left to answer it. */
+/** A robot has taken the seat of the player who claimed: nobody is left to stand by it. */
 function dropClaimForRobots(t: TableState): void {
   const c = t.claim;
   if (!c || !t.play) return;
-  if (claimParties(t.play).some((s) => t.seats[s].bot)) {
+  if (t.seats[c.seat].bot) {
     t.claim = null;
     t.claimEnd = { seat: c.seat, why: 'lapsed' };
   }

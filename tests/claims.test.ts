@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { chooseCall, chooseCard } from '../src/engine/bot';
 import { nsScore } from '../src/engine/scoring';
 import { MemoryHub } from '../src/net/transport';
-import { TournamentNode, type Me } from '../src/tournament/node';
+import { TournamentNode, type Me, type RobotBrain } from '../src/tournament/node';
 import { planConfig } from '../src/tournament/plan';
 import {
   claimBlocked, claimParties, claimWaitingOn, reduce, tricksLeft, turnAt,
@@ -117,16 +117,30 @@ describe('claims and concessions', () => {
     expect(() => reduce(s, ev(s, { t: 'claim', seat: p.contract.declarer, toDeclarer: 1.5 }))).toThrow();
   });
 
-  it('is off when a robot is among declarer and the defenders, and lapses if one takes a seat', () => {
+  it('lets a claim stand when a robot takes a defender\'s seat, and lapses it when the claimer leaves', () => {
     let s = playTo(started(), 2);
     const p = tbl(s).play!;
     const decl = p.contract.declarer;
     const def = claimParties(p).find((x) => x !== decl)!;
     s = reduce(s, ev(s, { t: 'claim', seat: decl, toDeclarer: 5 }));
+    /* A defender leaves: the robot in their seat will answer instead. */
     s = reduce(s, { t: 'retire', playerId: tbl(s).seats[def].id });
+    expect(tbl(s).claim?.toDeclarer).toBe(5);
+    expect(claimWaitingOn(tbl(s))).toContain(def);
+    /* The claimer leaves: nobody stands by the claim any more. */
+    s = reduce(s, { t: 'retire', playerId: tbl(s).seats[decl].id });
     expect(tbl(s).claim).toBeNull();
     expect(tbl(s).claimEnd?.why).toBe('lapsed');
-    expect(claimBlocked(tbl(s), decl)).toMatch(/robot/);
+  });
+
+  it('allows a claim with robots among declarer and the defenders, but not one by a robot', () => {
+    let s = playTo(started(), 2);
+    const p = tbl(s).play!;
+    const decl = p.contract.declarer;
+    const def = claimParties(p).find((x) => x !== decl)!;
+    s = reduce(s, { t: 'retire', playerId: tbl(s).seats[def].id });
+    expect(claimBlocked(tbl(s), decl)).toBeNull();
+    expect(claimBlocked(tbl(s), def)).toMatch(/robot/);
   });
 
   it('does not mind a robot as dummy', () => {
@@ -206,4 +220,55 @@ describe('claims between peers', () => {
     expect(all[0]!.state!.retired).toEqual([]);
     expect(all[0]!.state!.tables[0]!.claim).toBeNull();
   });
+});
+
+/* ------------------------------------------------------- robots answering */
+
+describe('robots answering a claim', () => {
+  async function soloClaim(accept: boolean): Promise<{ n: TournamentNode; asked: { role: string; toDeclarer: number }[] }> {
+    const asked: { role: string; toDeclarer: number }[] = [];
+    const brain: RobotBrain = {
+      call: (hand, auction, seat) => ({ call: chooseCall(hand, auction, seat) }),
+      card: async (play, seat) => { await sleep(15); return chooseCard(play, seat); },
+      judgeClaim: async (_play, toDeclarer, role) => { asked.push({ role, toDeclarer }); await sleep(5); return accept; },
+    };
+    const n = new TournamentNode(new MemoryHub().connect(), { playerId: 'solo', name: 'Solo', deviceScore: 50, isDirector: true },
+      { botDelayMs: 0, tickMs: 20, idleTimeoutMs: 0, robot: brain });
+    nodes.push(n);
+    n.start({ id: 'r', name: 'R', boardsPerRound: 4, rounds: 1, seed: 'robot-claims' });
+    await until(() => n.state !== null);
+    /* Play as the simple robot would until this person is declarer or a defender with cards out, then claim. */
+    for (const t0 = Date.now(); ; await sleep(2)) {
+      if (Date.now() - t0 > 20000) throw new Error('never got to claim');
+      const at = n.mySeat();
+      if (!at) continue;
+      const t = at.table;
+      const p = t.play;
+      if (p && p.cardsPlayed > 0 && p.cardsPlayed < 48 && !t.claim && at.seat !== p.dummy) {
+        const left = tricksLeft(p);
+        n.claim(at.seat === p.contract.declarer ? left : 0);
+        await until(() => !!n.mySeat()?.table.claim || n.mySeat()?.table.boardNo !== t.boardNo, 2000).catch(() => {});
+        if (n.mySeat()?.table.claim) return { n, asked };
+        continue;
+      }
+      const turn = turnAt(t);
+      if (turn && t.seats[turn.controller].id === 'solo') {
+        if (turn.phase === 'auction') n.call(chooseCall(t.deal![turn.seat], t.auction!, turn.seat));
+        else n.play(turn.seat, chooseCard(t.play!, turn.seat));
+      }
+    }
+  }
+
+  it('records the robots\' acceptance, and the board ends on the claim', async () => {
+    const { n, asked } = await soloClaim(true);
+    const board = n.mySeat()!.table.boardNo;
+    await until(() => n.state!.results.some((r) => r.board === board && r.claimed === true));
+    expect(asked.length).toBeGreaterThan(0);
+  }, 30000);
+
+  it('records a robot\'s refusal, and play goes on', async () => {
+    const { n } = await soloClaim(false);
+    await until(() => n.mySeat()!.table.claimEnd?.why === 'refused');
+    expect(n.mySeat()!.table.claim).toBeNull();
+  }, 30000);
 });
