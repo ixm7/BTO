@@ -1382,11 +1382,63 @@ async function stopSeries(l: Listing): Promise<void> {
   } catch (e) { fail(e); }
 }
 
+/**
+ * How a tournament's times are laid out, for saying what Delete takes with
+ * it: every time still to come that the same filling-in of the form made,
+ * hour by hour, day by day, and week by week.
+ */
+interface Schedule { count: number; first: string; last: string; weekly: boolean; days: string[]; hourly: boolean; from: string; to: string; perDay: number }
+
+function scheduleOf(l: Listing): Schedule | null {
+  const d = directory();
+  const these = d ? d.upcomingOf(l) : [{ number: l.number, meta: l.meta, by: l.initiatorLogin }];
+  const weekly = these.some((x) => x.meta.repeat === 'weekly');
+  const day = new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: localTimeZone() });
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: localTimeZone() });
+  const days: string[] = [];
+  const perDate = new Map<string, number>();
+  for (const x of these) {
+    const t = new Date(x.meta.startUtc);
+    const name = day.format(t);
+    if (!days.includes(name)) days.push(name);
+    const k = date.format(t);
+    perDate.set(k, (perDate.get(k) ?? 0) + 1);
+  }
+  const perDay = Math.max(0, ...perDate.values());
+  const hourly = perDay > 1;
+  /* The hours of the day it runs, read from its busiest day. */
+  const busiest = [...perDate.entries()].find(([, n]) => n === perDay)?.[0];
+  const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: localTimeZone() });
+  const times = these.filter((x) => date.format(new Date(x.meta.startUtc)) === busiest).map((x) => new Date(x.meta.startUtc));
+  if (these.length <= 1 && !weekly) return null;
+  return {
+    count: these.length, weekly, days, hourly, perDay,
+    from: times[0] ? clock.format(times[0]) : '', to: times.length ? clock.format(times[times.length - 1]!) : '',
+    first: these[0]?.meta.startUtc ?? l.meta.startUtc,
+    last: these[these.length - 1]?.meta.startUtc ?? l.meta.startUtc,
+  };
+}
+
+/** The schedule in a few words: "every hour from 6:00 PM to 11:00 PM (6 a day), on Monday and Wednesday, every week". */
+function scheduleWords(s: Schedule): string {
+  const list = (xs: string[]): string => xs.length < 2 ? (xs[0] ?? '')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  const parts: string[] = [];
+  if (s.hourly) parts.push(`every hour from ${s.from} to ${s.to} (${s.perDay} a day)`);
+  if (s.days.length > 1 || s.hourly || s.weekly) parts.push(`on ${list(s.days)}`);
+  if (s.weekly) parts.push('every week');
+  return parts.join(', ');
+}
+
 function deleteButton(l: Listing): HTMLElement {
-  return h('button.danger.solid', {
-    title: 'Delete this tournament. Only one that nobody has entered can be deleted.',
-    onclick: () => askDelete(l),
-  }, 'Delete');
+  const s = scheduleOf(l);
+  const tip = s
+    ? ['Delete this tournament.',
+      `It repeats (${scheduleWords(s)}): Delete removes all ${s.count} times still to come, not just this one.`,
+      ...(s.weekly ? ['It stops repeating every week.'] : []),
+      'Only while nobody has registered for any of them.'].join('\n')
+    : 'Delete this tournament.\nOnly while nobody has registered for it.';
+  return h('button.danger.solid', { 'data-tip': tip, onclick: () => askDelete(l) }, 'Delete');
 }
 
 /**
@@ -1407,11 +1459,23 @@ function askDelete(l: Listing): void {
   const first = these[0]?.meta.startUtc ?? l.meta.startUtc;
   const last = these[these.length - 1]?.meta.startUtc ?? l.meta.startUtc;
   const repeats = these.some((x) => x.meta.repeat === 'weekly');
+  const s = scheduleOf(l);
   dialog('Delete Tournament?', (close) => h('div',
     many
       ? h('p', `${l.meta.name} will be deleted: all ${these.length} times it is still to be held, from ${at(first)} to ${at(last)}.`)
       : h('p', `${l.meta.name}, starting ${at(l.meta.startUtc)}, will be deleted.`),
-    repeats ? h('p', 'It repeats every week, and will not repeat any more.') : null,
+    s ? h('div.note', { style: 'margin:0 0 10px' },
+      h('p', { style: 'margin:0 0 6px' }, h('b', 'How Delete works for a repeating tournament')),
+      h('ul', { style: 'margin:0;padding-left:1.2em' },
+        h('li', `This tournament was set up with one schedule: ${scheduleWords(s)}. `
+          + 'Every time that schedule made counts as the same tournament.'),
+        h('li', `Delete removes all ${s.count} of them that are still to come, not only the one you opened. `
+          + 'One time on its own cannot be deleted.'),
+        repeats ? h('li', 'The weekly repeat stops: no new week is added after the last one shown.') : null,
+        h('li', 'Times already played stay, with their results.'),
+        h('li', 'If anybody has registered for any of the times, nothing at all is deleted.'),
+        h('li', 'To change the schedule instead, use Clone: it makes a new tournament from this one, '
+          + 'and offers to delete this one at the same time.'))) : null,
     h('p.muted', many
       ? 'Only while nobody has registered for any of them. This cannot be undone.'
       : 'This cannot be undone.'),
