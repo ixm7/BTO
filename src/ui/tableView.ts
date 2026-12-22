@@ -350,7 +350,7 @@ function lastTrickBox(key: string, trick: readonly TrickCard[], winner: Seat, po
   },
   trick.map((tc) => h(`div.lt-card.lt-${pos[tc.seat]}${tc.seat === winner ? '.won' : ''}`,
     h('span.lt-seat', { 'aria-label': SEAT_NAMES[tc.seat] }, tc.seat), cardFace(tc.card))),
-  h('div.lt-foot', `${SEAT_NAMES[(trick[0] as TrickCard).seat]} led, ${SEAT_NAMES[winner]} won`));
+  h('div.lt-foot', `Last Trick: ${(trick[0] as TrickCard).seat} led, ${winner} won`));
 }
 
 function trickCounts(won: number, lost: number, last: { key: string; box: HTMLElement } | null): HTMLElement {
