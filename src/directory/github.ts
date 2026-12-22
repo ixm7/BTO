@@ -1705,8 +1705,20 @@ export class Directory {
     return asked;
   }
 
-  /** Every tournament the last reading of the list found, for following a series. */
-  private series: SeriesEntry[] = [];
+  /**
+   * Every tournament the last reading of the list found, for following a
+   * series and for knowing which times are one tournament. Kept per
+   * repository rather than per reader: the page makes a fresh reader for
+   * every request, and one that had not read the list itself took each
+   * repeating tournament for a single time, so Delete removed only that one.
+   */
+  private static seen = new Map<string, SeriesEntry[]>();
+  private get series(): SeriesEntry[] {
+    return Directory.seen.get(`${this.repo.owner}/${this.repo.repo}`.toLowerCase()) ?? [];
+  }
+  private set series(v: SeriesEntry[]) {
+    Directory.seen.set(`${this.repo.owner}/${this.repo.repo}`.toLowerCase(), v);
+  }
 
   /**
    * Delete a tournament nobody has entered. One of a weekly series ends the
@@ -1735,6 +1747,21 @@ export class Directory {
    * time of it still to come — all the hours and days it was made with, and
    * the weeks those have reached. Soonest first. Read from the last listing.
    */
+  /** Add every open tournament to what is known, however far back it was made. */
+  async readAllOpen(): Promise<void> {
+    const known = new Map(this.series.map((o) => [o.number, o]));
+    for (let page = 1; page <= 50; page++) {
+      const batch = await this.req<RawIssue[]>(this.api(`/issues?state=open&per_page=100&sort=created&direction=desc&page=${page}`));
+      for (const issue of batch) {
+        if (issue.pull_request || known.has(issue.number)) continue;
+        const meta = parseMeta(issue.body);
+        if (meta) known.set(issue.number, { number: issue.number, meta, by: issue.user?.login ?? '' });
+      }
+      if (batch.length < 100) break;
+    }
+    this.series = [...known.values()];
+  }
+
   upcomingOf(l: Listing, now: number = Date.now()): SeriesEntry[] {
     const me: SeriesEntry = this.series.find((o) => o.number === l.number) ?? { number: l.number, meta: l.meta, by: l.initiatorLogin };
     const all = this.series.some((o) => o.number === l.number) ? this.series : [...this.series, me];
@@ -1752,6 +1779,11 @@ export class Directory {
   async deleteAll(l: Listing, onProgress?: (done: number, of: number) => void, now: number = Date.now()):
     Promise<{ deleted: number; closed: number }> {
     if (!this.token) throw new Error('A token is needed to delete this tournament.');
+    /* Which times are this tournament comes from the list, and the list the
+       page reads stops at the newest few hundred: a tournament that runs
+       every hour has times older than that. So every open one is read here,
+       or the times past that point would stay behind. */
+    await this.readAllOpen();
     const doomed = this.upcomingOf(l, now);
     const full: Listing[] = [];
     let entered = 0;

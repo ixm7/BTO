@@ -1425,7 +1425,8 @@ function scheduleWords(s: Schedule): string {
     : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
   const parts: string[] = [];
   if (s.hourly) parts.push(`every hour from ${s.from} to ${s.to} (${s.perDay} a day)`);
-  if (s.days.length > 1 || s.hourly || s.weekly) parts.push(`on ${list(s.days)}`);
+  if (s.days.length === 7) parts.push('every day');
+  else if (s.days.length > 1 || s.hourly || s.weekly) parts.push(`on ${list(s.days)}`);
   if (s.weekly) parts.push('every week');
   return parts.join(', ');
 }
@@ -1434,22 +1435,25 @@ function deleteButton(l: Listing): HTMLElement {
   const s = scheduleOf(l);
   const tip = s
     ? ['Delete this tournament.',
-      `It repeats (${scheduleWords(s)}): Delete removes all ${s.count} times still to come, not just this one.`,
-      ...(s.weekly ? ['It stops repeating every week.'] : []),
-      'Only while nobody has registered for any of them.'].join('\n')
-    : 'Delete this tournament.\nOnly while nobody has registered for it.';
-  return h('button.danger.solid', { 'data-tip': tip, onclick: () => askDelete(l) }, 'Delete');
+      `It repeats (${scheduleWords(s)}): Delete removes all of its scheduled times, not just this one.`,
+      ...(s.weekly ? ['It also stops the weekly repeat.'] : []),
+      'The Delete runs only if all scheduled times have zero registrations.'].join('\n')
+    : 'Delete this tournament.\nThe Delete runs only if it has zero registrations.';
+  return h('button.danger.solid', { 'data-tip': tip, onclick: () => void askDelete(l) }, 'Delete');
 }
 
 /**
  * Delete, after asking. Whether anybody has entered is asked of GitHub when
  * the button is pressed, so an entry made a moment ago is not missed.
  */
-function askDelete(l: Listing): void {
+async function askDelete(l: Listing): Promise<void> {
   const d = directory();
   if (!d) return;
   const known = l.registrations?.length ?? 0;
   if (known > 0) { cannotDelete(known); return; }
+  /* The count the dialog gives must be the count Delete removes, and the page
+     has read only the newest few hundred: the rest are read first. */
+  try { await d.readAllOpen(); } catch (x) { fail(x); return; }
   /* A tournament is everything one filling-in of the form made, and the
      weeks those have reached: deleting it deletes every time of it still to
      come, and it repeats no more. */
@@ -1473,11 +1477,12 @@ function askDelete(l: Listing): void {
           + 'One time on its own cannot be deleted.'),
         repeats ? h('li', 'The weekly repeat stops: no new week is added after the last one shown.') : null,
         h('li', 'Times already played stay, with their results.'),
-        h('li', 'If anybody has registered for any of the times, nothing at all is deleted.'),
+        h('li', 'The Delete runs only if all scheduled times have zero registrations. '
+          + 'If even one has a registration, nothing at all is deleted.'),
         h('li', 'To change the schedule instead, use Clone: it makes a new tournament from this one, '
           + 'and offers to delete this one at the same time.'))) : null,
     h('p.muted', many
-      ? 'Only while nobody has registered for any of them. This cannot be undone.'
+      ? 'This cannot be undone.'
       : 'This cannot be undone.'),
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),

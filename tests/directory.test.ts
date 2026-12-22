@@ -914,6 +914,23 @@ describe('deleting a tournament', () => {
     expect(gh.issues[m - 1].deleted).toBe(true);
   });
 
+  it('knows every time of a tournament from a fresh reader, as the page makes one for each request', async () => {
+    const gh = fakeGitHub();
+    const repo = 'club/bridge';
+    const maker = new Directory(repo, 'ido', gh.fetcher as FetchLike);
+    const batch = 'fresh0reader1';
+    const made: number[] = [];
+    for (const start of ['2026-11-19T14:30', '2026-11-19T15:30', '2026-11-21T14:30']) {
+      made.push(await maker.create(makeMeta({ ...base, start, repeat: 'weekly', batch })));
+    }
+    const now = Date.parse('2026-11-18T12:00:00Z');
+    const l = (await new Directory(repo, 'ido', gh.fetcher as FetchLike).list(now)).find((x) => x.number === made[0])!;
+    /* Another reader, which has not read the list itself. */
+    expect(new Directory(repo, 'ido', gh.fetcher as FetchLike).upcomingOf(l, now).map((x) => x.number)).toEqual(made);
+    const r = await new Directory(repo, 'ido', gh.fetcher as FetchLike).deleteAll(l, undefined, now);
+    expect(r).toEqual({ deleted: 3, closed: 0 });
+  });
+
   it('deletes every time still to come of a tournament made in one go, and stops it repeating', async () => {
     const gh = fakeGitHub();
     const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
