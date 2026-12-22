@@ -111,6 +111,19 @@ let loading = false;
 let errorMsg: string | null = null;
 let notice: string | null = null;
 let detail: Listing | null = null;
+/** The tournament an address names, or null when it names none. */
+const addressed = (): number | null => {
+  const m = /^#t=(\d+)$/.exec(location.hash);
+  return m ? Number(m[1]) : null;
+};
+/**
+ * The tournament on its way to the screen, while there is nothing of it to
+ * show yet. Set from the address before the first draw, so that a reload of
+ * a tournament's page does not show the list on the way to it.
+ */
+let opening: number | null = addressed();
+/** Set when that one could not be reached, for the next refresh that gets through. */
+let openAgain = false;
 let node: TournamentNode | null = null;
 let room: RoomInfo | null = null;
 let watchTable = 0;
@@ -334,6 +347,7 @@ const isGone = (e: unknown): boolean => e instanceof GitHubError && (e.status ==
 function leaveGone(): void {
   if (node) return;
   detail = null;
+  opening = null;
   notice = 'That tournament is no longer available: it has been deleted.';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   render();
@@ -812,6 +826,8 @@ async function refresh(expect?: number): Promise<void> {
   loading = false; render();
   notePartnershipChanges();
   autoSeat();
+  /* The connection is back, and a page is still waiting on it. */
+  if (openAgain && !node) void route();
 }
 
 /** Weekly tournaments this page has already asked to continue, so it asks once. */
@@ -1265,6 +1281,14 @@ function directoryView(): HTMLElement {
         ...(d.canWrite ? {} : { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE }),
       }, 'New Tournament') : null),
     body);
+}
+
+/** In place of a tournament's page until there is something to put on it. */
+function openingView(): HTMLElement {
+  return h('div',
+    h('div.row.backrow',
+      h('button.open.inline', { onclick: () => { location.hash = ''; } }, '\u2190 All Tournaments')),
+    h('div.panel', { style: 'margin-top:10px' }, h('p.muted', 'Loading tournament\u2026')));
 }
 
 /** The hours of the day, as a person reads them. */
@@ -4779,7 +4803,8 @@ function render(): void {
   const view = frozen && room ? frozenRoom(room)
     : room && (awaitingStart || session) && !node ? waitingRoom(room)
     : node && room ? roomView(node, room)
-    : detail ? detailView(detail) : directoryView();
+    : detail ? detailView(detail)
+    : opening !== null ? openingView() : directoryView();
   /*
    * Everything but the felt is held in. A page of panels stretched across a
    * large window stands its columns an inch apart and is read worse for the
@@ -4956,10 +4981,11 @@ function openTournament(number: number): void {
 
 async function route(): Promise<void> {
   if (takeScannedKit()) { openSettings(); return; }
-  const m = /^#t=(\d+)$/.exec(location.hash);
-  if (!m) { detail = null; render(); return; }
-  const number = Number(m[1]);
+  const number = addressed();
+  openAgain = false;
+  if (number === null) { detail = null; opening = null; render(); return; }
   detail = listings?.find((l) => l.number === number) ?? null;
+  opening = detail ? null : number;
   render();
   startPolling(); // catches a partner's invite/accept/unregister while this page stays open
   /*
@@ -4972,7 +4998,7 @@ async function route(): Promise<void> {
    */
   if (!detail || detail.skimmed) {
     const d = directory();
-    if (!d) return;
+    if (!d) { opening = null; render(); return; }
     try {
       let l = await d.get(number);
       l = await applyAutoRegister(d, l);
@@ -4982,11 +5008,15 @@ async function route(): Promise<void> {
          screen, and pressing that tournament changes nothing about the
          address — so nothing happens at all. */
       if (location.hash === `#t=${number}` && !node) detail = l;
+      if (opening === number) opening = null;
       syncListing(l);
     } catch (e) {
       if (isGone(e)) leaveGone();
-      else if (unreachable(e)) { if (!unreachableSince) unreachableSince = Date.now(); retrySoon(); }
-      else fail(e);
+      else if (unreachable(e)) {
+        if (opening === number) openAgain = true;
+        if (!unreachableSince) unreachableSince = Date.now();
+        retrySoon();
+      } else { if (opening === number) opening = null; fail(e); }
     }
   }
 }
