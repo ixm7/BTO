@@ -37,17 +37,27 @@ describe('a robot weighing a claim', () => {
     expect(v.best).toBe(3);
   });
 
-  it('refuses a claim that needs trumps drawn first, as the laws do when the claimer has not said so', () => {
-    /* Hearts are trumps and West still holds one. Drawing it first makes all
-       three tricks, so with perfect play the claim is good, but cashing the
-       clubs first lets West ruff: a careless line, and a normal one. */
+  it('takes it that a claimer draws the defenders\' last trump first', () => {
+    /* Hearts are trumps and West still holds one: drawn first, all three tricks are there. */
     const p = ending('H', { S: 'HA CA CK', N: 'D2 D3 D4', E: 'S2 S3 S4', W: 'HJ S5 S6' }, 'S', 7);
-    expect(bestForDeclarer(p, solve)).toBe(3);
-    const v = judgeClaim(p, 3, 'defence', { solve });
+    expect(judgeClaim(p, 3, 'defence', { solve }).accept).toBe(true);
+  });
+
+  it('accepts a cross-ruff claim, ruffing high enough not to be overruffed', () => {
+    /* From a table: declarer North in diamonds, eight tricks left, all of them his. */
+    const h = { N: cards('S7 S6 H9 DA D9 D7 D4 D2'), S: cards('HA HT DK DQ DJ DT D8 D3'), E: cards('HK HQ HJ H8 D6 CK CQ CJ'), W: cards('H7 H6 H4 H3 D5 CA CT C9') };
+    const p: PlayState = { contract: { level: 5, strain: 'D', declarer: 'N', doubled: 0 } as PlayState['contract'], dummy: 'S', hands: h,
+      trick: [], lastTrick: null, lastWinner: 'N', turn: 'N', played: [], declarerTricks: 5, defenderTricks: 0, cardsPlayed: 20 };
+    expect(judgeClaim(p, 8, 'defence', { solve })).toMatchObject({ accept: true, best: 8 });
+  });
+
+  it('still refuses a claim that depends on playing the suits in the right order', () => {
+    /* Cashing the two aces first and then crossing to dummy's clubs makes all
+       four; crossing first leaves dummy on lead with a losing diamond. */
+    const p = ending('N', { S: 'C2 SA HA H2', N: 'CA CK CQ D2', E: 'S2 S3 S4 S5', W: 'D3 D4 D5 D6' }, 'S', 6);
+    const v = judgeClaim(p, 4, 'defence', { solve });
+    expect(v.best).toBe(4);
     expect(v.accept).toBe(false);
-    expect(v.careless).toBe(2);
-    /* Two of the three is safe on any line. */
-    expect(judgeClaim(p, 2, 'defence', { solve }).accept).toBe(true);
   });
 
   it('refuses a claim for more than declarer could make even with perfect play', () => {

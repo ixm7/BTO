@@ -245,7 +245,8 @@ form.grid label.check input { width: auto; padding: 0; margin: 0; flex: none; }
 span.tip { display: inline-flex; }
 
 /* Claim and concede, beside the running commentary on the hand. */
-.status-line .claim-btn { padding: 4px 12px; font-size: 14px; }
+.status-line .claim-btn { padding: 4px 12px; font-size: 14px; font-weight: 600; background: var(--nav); border-color: var(--nav); color: #fff; }
+.status-line .claim-btn:hover:not(:disabled) { background: var(--nav-dark); border-color: var(--nav-dark); }
 .status-line .claim-btn:disabled { opacity: .55; cursor: not-allowed; }
 
 /* Tournament Director subsection in Settings */

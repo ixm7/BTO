@@ -762,6 +762,9 @@ export class TournamentNode {
       /* The table is still looking at the board before: nobody acts for
          anyone and no clock runs until the look is over. */
       if (this.reviewing(table, now)) { robotsWaiting = true; continue; }
+      /* A claim has just come to nothing: let the table read why before the
+         robots play on, which would clear it. */
+      if (this.readingClaimEnd(table, now)) { robotsWaiting = true; continue; }
       const player = table.seats[turn.controller];
       let auto = !!player.bot;
       if (!auto) {
@@ -850,6 +853,20 @@ export class TournamentNode {
       return true;
     }
     return now - seen.at < this.o.boardReviewMs;
+  }
+
+  /** When each table's last claim came to nothing, as first seen here. */
+  private claimEndSeen = new Map<number, { key: string; at: number }>();
+
+  /** Whether the table is still being given time to read how a claim ended. */
+  private readingClaimEnd(table: TableState, now: number): boolean {
+    const e = table.claimEnd;
+    if (!e || table.claim || !table.play || table.boardNo === null) return false;
+    if (!(this.o.botDelayMs > 0) || Object.values(table.seats).every((p) => p.bot)) return false;
+    const key = `${table.boardNo}:${table.play.cardsPlayed}:${e.seat}:${e.why}`;
+    const seen = this.claimEndSeen.get(table.index);
+    if (!seen || seen.key !== key) { this.claimEndSeen.set(table.index, { key, at: now }); return true; }
+    return now - seen.at < CLAIM_READ_MS;
   }
 
   /**

@@ -6,13 +6,18 @@
  * left. Nothing about the cards is unknown, and the question is only how the
  * rest of the hand would go.
  *
- * The answer follows the laws of bridge (Law 70): a doubtful point goes
+ * The answer is semi-strict. After the laws (Law 70), a doubtful point goes
  * against the claimer, and a claim must hold however declarer's side plays
- * the rest, so long as that play is normal — careless or inferior, but not
- * irrational. So the claimer's side is played out a number of plain, careless
- * ways — cashing winners from the top in some order, ruffing when it can,
- * throwing its lowest card — against the best defence the solver can find,
- * and the claim stands only if it holds in every one of them.
+ * the rest, so long as that play is normal. But a player who has just laid
+ * their cards down is not playing at random either, so the lines tried leave
+ * out the plainly bad: trumps the defenders still hold are drawn first, and
+ * once they have none declarer's own are kept for ruffing and cashed last; a
+ * ruff goes in high enough not to be overruffed, a trick is won as cheaply as
+ * it can be and partner's winner is not overtaken. What is left to chance is
+ * the order the side suits are played in, which is where a claim that has
+ * not counted its entries or its losers comes unstuck. Each such line is
+ * played out against the best defence the solver can find, and the claim
+ * stands only if it holds in every one of them.
  *
  * `toDeclarer` is how many of the tricks still to come (the one in progress
  * included) declarer's side takes under the claim, whoever made it.
@@ -97,22 +102,42 @@ function carelessCard(p: PlayState, order: readonly Suit[], topDown: boolean): C
   const low = (cs: Card[]): Card => [...cs].sort((a, b) => cardRank(a) - cardRank(b))[0] as Card;
   const high = (cs: Card[]): Card => [...cs].sort((a, b) => cardRank(b) - cardRank(a))[0] as Card;
   const trump = p.contract.strain;
+  /* The defenders' trumps: drawn first, and not ruffed under. */
+  const theirTrumps = trump === 'N' ? [] : (['N', 'E', 'S', 'W'] as Seat[])
+    .filter((s) => !declaring(p, s)).flatMap((s) => p.hands[s].filter((c) => cardSuit(c) === trump));
   if (p.trick.length === 0) {
+    if (theirTrumps.length > 0 && hand.some((c) => cardSuit(c) === trump)) {
+      return high(hand.filter((c) => cardSuit(c) === trump));
+    }
     const suit = order.find((s) => hand.some((c) => cardSuit(c) === s)) as Suit;
     return high(hand.filter((c) => cardSuit(c) === suit));
   }
   const led = cardSuit((p.trick[0] as { card: Card }).card);
   const w = winning(p) as { seat: Seat; card: Card };
-  const partnerHas = w.seat === partnerOf(p.turn);
+  /* Partner's card is only as good as the trick is safe: a defender still to
+     play who can beat it means the trick still needs winning. */
+  const toPlay = (['N', 'E', 'S', 'W'] as Seat[]).filter((s) => !declaring(p, s) && !p.trick.some((t) => t.seat === s));
+  const canBeat = (s: Seat, card: Card): boolean => {
+    const follow = p.hands[s].filter((c) => cardSuit(c) === led);
+    return (follow.length ? follow : p.hands[s]).some((c) => beats(c, card, trump));
+  };
+  /* A card that takes the trick whatever the defenders still to play hold. */
+  const sure = (card: Card): boolean => !toPlay.some((s) => canBeat(s, card));
+  const partnerHas = w.seat === partnerOf(p.turn) && sure(w.card);
   const following = legal.every((c) => cardSuit(c) === led);
   if (following) {
     if (topDown) return high(legal);
     if (partnerHas) return low(legal);
-    const winners = legal.filter((c) => beats(c, w.card, trump));
+    /* Win it for certain as cheaply as possible; if it cannot be won for
+       certain, nothing is thrown away trying. */
+    const winners = legal.filter((c) => beats(c, w.card, trump) && sure(c));
     return winners.length ? low(winners) : low(legal);
   }
   if (!partnerHas && trump !== 'N') {
     const ruffs = legal.filter((c) => cardSuit(c) === trump && beats(c, w.card, trump));
+    /* High enough that a defender still to play cannot overruff, if it can be. */
+    const safe = ruffs.filter(sure);
+    if (safe.length) return low(safe);
     if (ruffs.length) return low(ruffs);
   }
   const throws = legal.filter((c) => cardSuit(c) !== trump);
@@ -150,6 +175,14 @@ function orders(p: PlayState, n: number): Suit[][] {
     seen.add(o.join(''));
     out.push(o);
   }
+  /* With the defenders out of trumps, declarer's own are kept for ruffing
+     and cashed last: nobody claims and then throws their ruffers away. */
+  const theirs = trump !== 'N' && (['N', 'E', 'S', 'W'] as Seat[])
+    .some((s) => !declaring(p, s) && p.hands[s].some((c) => cardSuit(c) === trump));
+  if (trump !== 'N' && !theirs) {
+    const last = out.map((o) => [...o.filter((x) => x !== trump), trump as Suit]);
+    return last.filter((o, i) => last.findIndex((x) => x.join('') === o.join('')) === i);
+  }
   return out;
 }
 
@@ -165,7 +198,7 @@ export function judgeClaim(p: PlayState, toDeclarer: number, role: ClaimRole, o:
   let fewest = left(p);
   let lines = 0;
   for (const order of orders(p, o.lines ?? 7)) {
-    for (const topDown of [false, true]) {
+    for (const topDown of [false]) {
       const made = playOut(p, o.solve, order, topDown);
       lines++;
       fewest = Math.min(fewest, made);
