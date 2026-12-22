@@ -1529,7 +1529,8 @@ function askClone(l: Listing): void {
     h('p', n > 1
       ? `Do you also want this one deleted, with all ${n} of its times still to come? Nobody has registered for any of them yet.`
       : 'Do you also want this one deleted? Nobody has registered for it yet.'),
-    h('p.muted', 'It is deleted only once the new one has been made.'),
+    h('p.muted', 'It is deleted when you press Create in the form, just before the new one is made, so nobody can register for it in between. '
+      + 'If making the new one then fails, create it by hand.'),
     h('div.row', { style: 'flex-wrap:wrap' }, h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
       h('button', { onclick: () => { close(); openCreate(l); } }, 'Clone Only'),
@@ -3310,6 +3311,31 @@ function openCreate(from?: Listing, replace = false): void {
         close();
         /* Held only for a run of them, or for deleting the old one after. */
         if (metas.length > 1 || old) release = holdPage();
+        /* The old one goes first, with every time of it still to come: nobody
+           can register for it while the new one is being made. Should the
+           making fail, the director creates what they want by hand. */
+        let oldGone = '';
+        if (old) {
+          try {
+            notice = `Deleting the old tournament\u2026 ${KEEP_OPEN}`;
+            render();
+            const r = await d.deleteAll(old, (k, of) => {
+              notice = `Deleting the old tournament\u2026 ${k} of ${of}. ${KEEP_OPEN}`;
+              render();
+            });
+            const n = r.deleted + r.closed;
+            oldGone = ` The old one was deleted${n > 1 ? ` (all ${n} of its times)` : ''}.`;
+          } catch (x) {
+            notice = null;
+            errorMsg = x instanceof EntrantsError
+              ? 'The old tournament could not be deleted: somebody has registered for it. Nothing was changed, and the new one was not created.'
+              : `The old tournament could not be deleted: ${(x as Error).message} The new one was not created.`;
+            release();
+            await refresh();
+            render();
+            return;
+          }
+        }
         let first = 0;
         let made = 0;
         try {
@@ -3329,7 +3355,7 @@ function openCreate(from?: Listing, replace = false): void {
           /* The dialog has gone, so this has to be said on the page itself. */
           notice = null;
           errorMsg = `${made} of ${metas.length} tournaments were created, and then GitHub refused: ${(x as Error).message}`
-            + (old ? ' The old one has not been deleted.' : '');
+            + (old ? `${oldGone} Create the rest of the new one by hand.` : '');
           render();
           release();
           if (made > 0) await refresh(first);
@@ -3338,32 +3364,9 @@ function openCreate(from?: Listing, replace = false): void {
         /* Only say it is done once it is on the list, so that going back to
            the list shows it there. */
         await refresh(first);
-        const done = metas.length === 1 ? 'Tournament created.' : `${metas.length} tournaments created.`;
+        const done = (metas.length === 1 ? 'Tournament created.' : `${metas.length} tournaments created.`) + oldGone;
         notice = listings?.some((x) => x.number === first) ? done : `${done} They may take a moment to appear on the list.`;
         render();
-        /* The new one is made: now the old one goes, with every time of it
-           still to come. Somebody may have entered it while the form was
-           open; then it stays, and is said so. */
-        if (old) {
-          const madeNote = notice;
-          try {
-            notice = `${madeNote} Deleting the old one\u2026 ${KEEP_OPEN}`;
-            render();
-            const r = await d.deleteAll(old, (k, of) => {
-              notice = `${madeNote} Deleting the old one\u2026 ${k} of ${of}. ${KEEP_OPEN}`;
-              render();
-            });
-            const n = r.deleted + r.closed;
-            notice = `${madeNote} The old one was deleted${n > 1 ? ` (all ${n} of its times)` : ''}.`;
-          } catch (x) {
-            notice = madeNote;
-            errorMsg = x instanceof EntrantsError
-              ? 'The old tournament was not deleted: somebody has registered for it since. It is still on the list.'
-              : `The old tournament was not deleted: ${(x as Error).message}`;
-          }
-          await refresh(first);
-          render();
-        }
         release();
       } catch (x) { release(); err.replaceChildren(h('div.error', (x as Error).message)); render(); }
     } },
