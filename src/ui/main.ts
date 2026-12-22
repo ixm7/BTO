@@ -305,6 +305,40 @@ const spareRobot = makeRobot({ budgetMs: 600, maxSamples: 10 });
 
 const fail = (e: unknown): void => { errorMsg = e instanceof Error ? e.message : String(e); render(); };
 
+/*
+ * A request that never reached anybody: the browser says only "Failed to
+ * fetch" (Chrome), "NetworkError…" (Firefox) or "Load failed" (Safari). It is
+ * what a tab gets for asking the moment it is looked at again, after the
+ * computer slept or the phone dropped its connection, before the network is
+ * back. Not worth a red line: tried again shortly, and said only if it lasts.
+ */
+const unreachable = (e: unknown): boolean => e instanceof TypeError
+  || /failed to fetch|networkerror|load failed|network request failed/i.test(e instanceof Error ? e.message : String(e));
+/** When the list was first out of reach in the present run of failures, or 0. */
+let unreachableSince = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+const OUT_OF_REACH_SAY_AFTER_MS = 45_000;
+
+function retrySoon(): void {
+  if (retryTimer) return;
+  const out = Date.now() - unreachableSince;
+  /* Soon at first, then less often: a waking network is usually back in seconds. */
+  const wait = out < 10_000 ? 3_000 : out < 60_000 ? 10_000 : 30_000;
+  retryTimer = setTimeout(() => { retryTimer = null; if (!node) void refresh(); }, wait);
+}
+
+/** A tournament that GitHub no longer has: deleted, or never was. */
+const isGone = (e: unknown): boolean => e instanceof GitHubError && (e.status === 404 || e.status === 410);
+
+/** Leave the page of a tournament that has gone, for the list, saying why. */
+function leaveGone(): void {
+  if (node) return;
+  detail = null;
+  notice = 'That tournament is no longer available: it has been deleted.';
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  render();
+}
+
 /* ------------------------------------------------------------ directory */
 
 /** Keep `detail` and `listings` in sync with a Listing fetched elsewhere (e.g. from
@@ -738,6 +772,12 @@ async function refresh(expect?: number): Promise<void> {
       await sleep(900);
       listings = await d.list();
     }
+    unreachableSince = 0;
+    /* The tournament this page shows is not on the list: ask for it by
+       number, and leave the page for the list if GitHub no longer has it. */
+    if (detail && !node && !listings.some((l) => l.number === detail?.number)) {
+      try { await d.get(detail.number); } catch (e) { if (isGone(e)) leaveGone(); }
+    }
     if (detail) {
       let updated = listings.find((l) => l.number === detail?.number) ?? detail;
       updated = await applyAutoRegister(d, updated);
@@ -754,6 +794,14 @@ async function refresh(expect?: number): Promise<void> {
       d.due = [];
     }
   } catch (e) {
+    if (unreachable(e)) {
+      if (!unreachableSince) unreachableSince = Date.now();
+      errorMsg = Date.now() - unreachableSince > OUT_OF_REACH_SAY_AFTER_MS
+        ? 'The tournament list cannot be reached: check the connection. Trying again\u2026' : null;
+      retrySoon();
+      loading = false; render();
+      return;
+    }
     errorMsg = (e as Error).message;
     /* Asked too often: stop asking until it will answer again, and leave the
        list we already have on screen rather than replacing it with an error. */
@@ -4935,7 +4983,11 @@ async function route(): Promise<void> {
          address — so nothing happens at all. */
       if (location.hash === `#t=${number}` && !node) detail = l;
       syncListing(l);
-    } catch (e) { fail(e); }
+    } catch (e) {
+      if (isGone(e)) leaveGone();
+      else if (unreachable(e)) { if (!unreachableSince) unreachableSince = Date.now(); retrySoon(); }
+      else fail(e);
+    }
   }
 }
 
@@ -4954,6 +5006,8 @@ armSound();
 pruneKept();
 window.addEventListener('hashchange', () => { if (!node) void route(); else render(); });
 window.addEventListener('pagehide', () => node?.close());
+/* The connection is back: catch up now rather than at the next turn of the clock. */
+window.addEventListener('online', () => { if (!node && Date.now() >= quietUntil) void refresh(); });
 render();
 /* Ask the relay first — it answers in a few milliseconds, or not at all — so
    the very first look at the list already goes the right way. */
