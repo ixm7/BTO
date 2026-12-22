@@ -4533,8 +4533,9 @@ function openClaim(n: TournamentNode): void {
     preview,
     h('p.muted', `Your hand is shown to the table while ${who} decide. Play stops until they both accept; if either rejects, play carries on.`),
     claimParties(p).some((s) => s !== at.seat && at.table.seats[s].bot)
-      ? h('p.muted', 'A robot accepts only a claim that holds however the rest is played, carelessly included: '
-        + 'if declarer\u2019s side could lose a trick on any normal line \u2014 cashing a side suit before drawing trumps, say \u2014 it refuses, as the laws of bridge do.')
+      ? h('p.muted', 'A robot accepts a claim that holds on any sensible line of play, with the suits taken in any order. '
+        + 'It allows for nothing silly, but a claim that works only if the suits are played in the right order \u2014 '
+        + 'to keep an entry, say \u2014 is refused.')
       : null,
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
