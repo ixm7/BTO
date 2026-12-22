@@ -377,6 +377,29 @@ dialog:has(.about) { width: min(680px, calc(100vw - 32px)); }
    not any more, so they are the size they are worth. */
 .felt .tcount { font-size: clamp(1rem, 1.2vw, 1.35rem); }
 
+/* The last trick, opened from either count: the four cards where they were
+   played, over the table beside the counts, with the winner's edged in gold. */
+.tricks { position: relative; }
+.tcount.peek { cursor: pointer; }
+.last-trick {
+  --card-w: clamp(38px, 3vw, 54px);
+  position: absolute; z-index: 20; left: calc(100% + 10px); top: 0;
+  display: grid; grid-template-columns: repeat(3, auto); gap: 5px 9px;
+  grid-template-areas: ". top ." "left . right" ". bottom ." "foot foot foot";
+  justify-items: center; align-items: center;
+  padding: 10px 12px 8px; border-radius: 10px; cursor: pointer;
+  background: #12382a; color: var(--felt-ink);
+  border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+}
+.last-trick .lt-card { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.last-trick .lt-seat { font-size: .75rem; font-weight: 700; line-height: 1.1; }
+.last-trick .pc { margin: 0; font-size: calc(var(--card-w) * .5); }
+.last-trick .won .pc { box-shadow: 0 0 0 3px var(--gold); }
+.lt-top { grid-area: top; } .lt-left { grid-area: left; } .lt-right { grid-area: right; } .lt-bottom { grid-area: bottom; }
+.last-trick .lt-foot { grid-area: foot; font-size: .8rem; white-space: nowrap; margin-top: 3px; }
+/* The counts are at the right-hand end of a phone's top line: it opens below them. */
+@media (max-width: 640px) { .last-trick { left: auto; right: 0; top: calc(100% + 6px); } }
+
 /* ---- seats & player labels (BBO-style compact badge) ---- */
 .seat { text-align: center; min-width: 0; }
 .seat.top { grid-area: top; } .seat.left { grid-area: left; align-self: center; }

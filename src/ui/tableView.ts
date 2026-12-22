@@ -1,7 +1,7 @@
 import { SEATS, STRAINS, SUIT_SYMBOLS, cardSuit, legalPlays, nextSeat, partnerOf, rankChar, sideOf, sortForDisplay, type Card, type Seat, type Strain, type Suit } from '../engine/cards';
 import { legalCalls, type AuctionState, type Call, type Contract } from '../engine/bidding';
 import { isVulnerable } from '../engine/deal';
-import { isDummyVisible } from '../engine/play';
+import { isDummyVisible, type TrickCard } from '../engine/play';
 import { contractToString, resultToString } from '../engine/scoring';
 import { SentenceList, fold, type Sentence } from './sentences';
 import { ALERT_MAX, claimBlocked, claimParties, claimWaitingOn, tricksLeft, turnAt, type TableState } from '../tournament/state';
@@ -306,12 +306,68 @@ function contractBox(c: Contract): HTMLElement {
    the colour agrees with them rather than being the only thing carrying it,
    which is what makes the pair readable to a colour-blind eye. ---- */
 
-function trickCounts(won: number, lost: number): HTMLElement {
-  return h('div.tricks',
-    h('div.tcount.won', { title: `${won} trick${won === 1 ? '' : 's'} won` },
-      h('i.mark', { 'aria-hidden': 'true' }, '\u2713'), h('span', String(won))),
-    h('div.tcount.lost', { title: `${lost} trick${lost === 1 ? '' : 's'} lost` },
-      h('i.mark', { 'aria-hidden': 'true' }, '\u2717'), h('span', String(lost))));
+/* ---- The last trick, looked back at ----
+   Pointing at either count shows the trick just completed, as on BBO; a
+   finger has nothing to point with, so there a tap opens it and a tap on it,
+   or anywhere else, puts it away. The table is redrawn for anything at all,
+   which replaces the count under the pointer without the pointer having
+   moved, so whether it is open is kept here rather than read off the element.
+   It is drawn from the play each time: a trick that ends while it is open is
+   the one it goes on to show. */
+let peekHover = false;
+/** The table and board it was opened at by a tap or a key; it does not outlast them. */
+let peekPinned: string | null = null;
+
+function showPeek(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('.last-trick')) {
+    el.hidden = !peekHover && peekPinned !== el.dataset.key;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  const within = (e: Event, sel: string): boolean => e.target instanceof Element && !!e.target.closest(sel);
+  const hover = (on: boolean): void => { if (peekHover !== on) { peekHover = on; showPeek(); } };
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') hover(within(e, '.tcount'));
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => hover(false));
+  window.addEventListener('blur', () => hover(false));
+  /* A press on the trick itself waits for the click: taken away sooner, the
+     rest of the tap would land on whatever card lies underneath. */
+  document.addEventListener('pointerdown', (e) => {
+    if (peekPinned !== null && !within(e, '.tcount, .last-trick')) { peekPinned = null; showPeek(); }
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && peekPinned !== null) { peekPinned = null; showPeek(); }
+  });
+}
+
+function lastTrickBox(key: string, trick: readonly TrickCard[], winner: Seat, pos: Record<Seat, string>): HTMLElement {
+  return h('div.last-trick', {
+    role: 'group', 'aria-label': 'Last trick', 'data-key': key,
+    hidden: !peekHover && peekPinned !== key,
+    onclick: () => { peekPinned = null; peekHover = false; showPeek(); },
+  },
+  trick.map((tc) => h(`div.lt-card.lt-${pos[tc.seat]}${tc.seat === winner ? '.won' : ''}`,
+    h('span.lt-seat', { 'aria-label': SEAT_NAMES[tc.seat] }, tc.seat), cardFace(tc.card))),
+  h('div.lt-foot', `${SEAT_NAMES[(trick[0] as TrickCard).seat]} led, ${SEAT_NAMES[winner]} won`));
+}
+
+function trickCounts(won: number, lost: number, last: { key: string; box: HTMLElement } | null): HTMLElement {
+  const count = (cls: 'won' | 'lost', n: number, mark: string): HTMLElement => {
+    const label = `${n} trick${n === 1 ? '' : 's'} ${cls}`;
+    const inner = [h('i.mark', { 'aria-hidden': 'true' }, mark), h('span', String(n))];
+    /* Nothing to look back at until a trick is complete. */
+    if (!last) return h(`div.tcount.${cls}`, { title: label }, inner);
+    const toggle = (): void => { peekPinned = peekPinned === last.key ? null : last.key; showPeek(); };
+    return h(`div.tcount.${cls}.peek`, {
+      role: 'button', tabindex: 0, 'aria-label': `${label}. Show the last trick`,
+      /* A mouse is already showing it by being here. */
+      onclick: () => { if (!peekHover) toggle(); },
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
+    }, inner);
+  };
+  return h('div.tricks', count('won', won, '\u2713'), count('lost', lost, '\u2717'), last?.box);
 }
 
 /* ---- Auction cell (bid display in the history table) ---- */
@@ -516,6 +572,10 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   const won = play ? (declaring ? play.declarerTricks : play.defenderTricks) : 0;
   const lost = play ? (declaring ? play.defenderTricks : play.declarerTricks) : 0;
 
+  const peekKey = `${table.index}:${table.boardNo}`;
+  const lastTrick = play?.lastTrick && play.lastWinner
+    ? { key: peekKey, box: lastTrickBox(peekKey, play.lastTrick, play.lastWinner, pos) } : null;
+
   /*
    * What is left in the corner of the table is what belongs to the table
    * itself: which table it is, which board, who dealt it, and what is being
@@ -529,7 +589,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
       h('span', `Board ${table.boardNo ?? '\u2013'}`),
       h('span', `${SEAT_NAMES[table.dealer]} deals`)),
     play ? contractBox(play.contract) : h('div.contract-box.pending', h('span.decl', 'Bidding')),
-    play ? trickCounts(won, lost) : null,
+    play ? trickCounts(won, lost, lastTrick) : null,
     play && !o.panel ? auction : null,
   );
   if (play && o.panel) o.panel.append(auction);
