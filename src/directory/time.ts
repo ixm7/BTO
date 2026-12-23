@@ -68,7 +68,8 @@ export function allTimeZones(): string[] {
 }
 
 /**
- * How long until a tournament starts, as [hh:mm], and in the last minute as
+ * How long until a tournament starts, as [hh:mm]; within the hour as minutes,
+ * [6m], since [00:06] reads as six seconds; and in the last minute as
  * seconds, [45s]: whole minutes rounded down left [00:00] standing for a full
  * minute, which looked like a start that had stalled. A clock means different
  * things in different places; this means the same everywhere, so a player
@@ -80,6 +81,7 @@ export function countdown(startUtc: string, now: number = Date.now()): string | 
   if (!Number.isFinite(left) || left < 0 || left >= 24 * 3600_000) return null;
   if (left < 60_000) return `[${Math.max(1, Math.ceil(left / 1000))}s]`;
   const minutes = Math.floor(left / 60_000);
+  if (minutes < 60) return `[${minutes}m]`;
   return `[${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}]`;
 }
 

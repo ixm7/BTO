@@ -800,9 +800,12 @@ describe('the countdown to a start', () => {
 
   it('counts hours and minutes, within a day of the start', () => {
     expect(countdown(at(2 * 3600_000 + 15 * 60_000), now)).toBe('[02:15]');
-    expect(countdown(at(45 * 60_000), now)).toBe('[00:45]');
-    expect(countdown(at(90_000), now)).toBe('[00:01]');
-    expect(countdown(at(60_000), now)).toBe('[00:01]');
+    expect(countdown(at(45 * 60_000), now)).toBe('[45m]');
+    expect(countdown(at(60 * 60_000), now)).toBe('[01:00]');
+    expect(countdown(at(60 * 60_000 - 1), now)).toBe('[59m]');   // within the hour, in minutes
+    expect(countdown(at(6 * 60_000), now)).toBe('[6m]');
+    expect(countdown(at(90_000), now)).toBe('[1m]');
+    expect(countdown(at(60_000), now)).toBe('[1m]');
     expect(countdown(at(59_999), now)).toBe('[60s]');            // the last minute, in seconds
     expect(countdown(at(30_000), now)).toBe('[30s]');
     expect(countdown(at(400), now)).toBe('[1s]');
