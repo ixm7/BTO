@@ -522,11 +522,11 @@ export function renderTable(o: TableViewOptions): HTMLElement {
         onclick: (e: MouseEvent) => { e.stopPropagation(); o.onPlayerInfo?.(details); },
         onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.onPlayerInfo?.(details); } },
       },
-      /* A robot is a robot face rather than the word: the same thing said in a
-         sixth of the room. On a phone its name and system go too (they are in
+      /* A robot has a robot face before its name, so it is never taken for a
+         person. On a phone its name and system go too (they are in
          the tooltip), leaving the face and what it is doing this board. */
-      player.bot && /^Robot\s+/.test(player.name)
-        ? [h('span.boticon', { role: 'img', 'aria-label': 'Robot' }, '\u{1F916}'), h('span.nm', ` ${player.name.replace(/^Robot\s+/, '')}`)]
+      player.bot
+        ? [h('span.boticon', { role: 'img', 'aria-label': 'Robot' }, '\u{1F916}'), h('span.nm', ` ${player.name}`)]
         : h('span.nm', player.name),
       seat === mySeat ? ' (you)' : '',
       info?.pairSystem ? h('span.sys', ` · ${info.pairSystem}`) : null,

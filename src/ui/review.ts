@@ -10,7 +10,7 @@ import { SUIT_SYMBOLS, cardSuit, rankChar, sortForDisplay, type Card, type Seat 
 import { isVulnerable, type Vulnerability } from '../engine/deal';
 import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
-import { standings, type BoardResult, type TState } from '../tournament/state';
+import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
 import { h } from './dom';
 
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -168,7 +168,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
     ? traveller.map((t: TravellerRow) => {
         const s = fromOurSide(t.result, weAreNS, t.nsMatchpoints, t.top);
         const names = [pairAt(state, t.result.nsPair), pairAt(state, t.result.ewPair)]
-          .map((p) => (p ? p.players.map((x) => x.name).join(' & ') : '—')).join(' v ');
+          .map((p) => (p ? pairName(p) : '—')).join(' v ');
         return h(`tr.pick${t.mine ? '.me' : ''}${t.result.table === view.table ? '.sel' : ''}`,
           { onclick: () => on.pickTable(t.result.table), title: `Table ${t.result.table + 1}: ${names}` },
           h('td', String(t.result.board)), h('td', t.result.text),

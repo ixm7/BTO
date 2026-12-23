@@ -55,8 +55,12 @@ export interface TournamentConfig {
 }
 
 export type RobotSystem = 'sayc' | '2/1';
-/** The system as it appears in a robot's name. */
-export const robotLabel = (s: RobotSystem | undefined): string => (s === '2/1' ? '2/1' : 'SAYC');
+/**
+ * What every robot is called. Not its seat, which a movement may change
+ * under it, and not its system, which the table shows beside it: where one
+ * has to be told from another, the pair's number does it (`pairName`).
+ */
+export const ROBOT_NAME = 'Robot';
 
 export type Scoring = 'matchpoints' | 'imps';
 
@@ -246,7 +250,7 @@ function reseat(state: TState): void {
     const seats = { ...t.seats };
     for (const s of SEATS) {
       const original = originalAt(state.config, t, s);
-      if (original) seats[s] = occupant(original, gone, state.substitutes, state.config.robots);
+      if (original) seats[s] = occupant(original, gone, state.substitutes);
     }
     t.seats = seats;
   }
@@ -308,6 +312,17 @@ function setBoard(c: TournamentConfig, table: TableState, boardNo: number | null
  * is derived from theirs so the other players can see who it stood in for, and
  * the id from theirs so every peer produces exactly the same seat.
  */
+/**
+ * A pair as the standings and the records name it. Two robots together are
+ * told from the next two by the pair's number, which holds whichever way the
+ * pair sits. It goes by the names, since records written down keep no more
+ * than those; older ones, whose robots had names of their own, read as before.
+ */
+export function pairName(pair: Pair): string {
+  const [a, b] = pair.players;
+  return a.name === ROBOT_NAME && b.name === ROBOT_NAME ? `Robots (Pair ${pair.id + 1})` : `${a.name} & ${b.name}`;
+}
+
 /** The entry list's own player for a seat id, if there is one. */
 export function ownerOf(c: TournamentConfig, playerId: string): PlayerRef | undefined {
   for (const pair of c.pairs) for (const p of pair.players) if (p.id === playerId) return p;
@@ -327,17 +342,17 @@ export function seatingOf(state: TState, tables: readonly TableState[]): Seating
   return out;
 }
 
-export function standIn(p: PlayerRef, system?: RobotSystem): PlayerRef {
+export function standIn(p: PlayerRef): PlayerRef {
   const who = p.name.trim().slice(0, 24) || p.id;
-  return { id: `bot:${p.id}`, name: `Robot ${robotLabel(system)} for ${who}`, bot: true };
+  return { id: `bot:${p.id}`, name: `${ROBOT_NAME} for ${who}`, bot: true };
 }
 
 /**
  * Who actually sits in a seat: whoever has taken it over, else a robot if its
  * owner has gone, else the owner.
  */
-function occupant(ref: PlayerRef, retired: ReadonlySet<string>, subs: Record<string, PlayerRef>, system?: RobotSystem): PlayerRef {
-  return subs[ref.id] ?? (retired.has(ref.id) ? standIn(ref, system) : ref);
+function occupant(ref: PlayerRef, retired: ReadonlySet<string>, subs: Record<string, PlayerRef>): PlayerRef {
+  return subs[ref.id] ?? (retired.has(ref.id) ? standIn(ref) : ref);
 }
 
 function seatTables(c: TournamentConfig, round: number, previous?: TableState[], retired: readonly string[] = [], subs: Record<string, PlayerRef> = {}): TableState[] {
@@ -352,7 +367,7 @@ function seatTables(c: TournamentConfig, round: number, previous?: TableState[],
     /* Whether humans were dealt into this table, before any of them were
        replaced: a table that lost its players still counts as having had them. */
     const hadHuman = SEATS.some((s) => !seated[s].bot);
-    for (const s of SEATS) seated[s] = occupant(seated[s], gone, subs, c.robots);
+    for (const s of SEATS) seated[s] = occupant(seated[s], gone, subs);
     const table: TableState = {
       index: t, nsPair, ewPair,
       seats: seated,
@@ -571,7 +586,7 @@ export function reduce(prev: TState | null, ev: TEvent): TState {
       const seats = { ...t.seats };
       let changed = false;
       for (const s of SEATS) {
-        if (seats[s].id === ev.playerId && !seats[s].bot) { seats[s] = standIn(seats[s], state.config.robots); changed = true; }
+        if (seats[s].id === ev.playerId && !seats[s].bot) { seats[s] = standIn(seats[s]); changed = true; }
       }
       if (changed) { t.seats = seats; dropClaimForRobots(t); }
     }
@@ -749,11 +764,8 @@ function shuffle<T>(items: readonly T[], seed: string): T[] {
 }
 
 let botCounter = 0;
-/* "SAYC" is the system they bid, said in the name so nobody has to ask — and so a robot playing another system can be told apart. */
-const BOT_NAMES = ['Ada', 'Blaise', 'Culbertson', 'Dorothy', 'Ely', 'Fritz', 'Goren', 'Helen'];
-let botSystem: RobotSystem | undefined;
 function makeBot(n: number): PlayerRef {
-  return { id: `bot:${n}`, name: `Robot ${robotLabel(botSystem)} ${BOT_NAMES[n % BOT_NAMES.length]}` + (n >= BOT_NAMES.length ? ` ${Math.floor(n / BOT_NAMES.length) + 1}` : ''), bot: true };
+  return { id: `bot:${n}`, name: ROBOT_NAME, bot: true };
 }
 
 /**
@@ -780,7 +792,6 @@ export function buildConfig(opts: {
   idleTimeoutMs?: number; scoring?: Scoring; robots?: RobotSystem; deals?: readonly string[];
 }): TournamentConfig {
   botCounter = 0;
-  botSystem = opts.robots;
   let players = [...opts.players].sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
   if (opts.capacity && players.length > opts.capacity) players = players.slice(0, opts.capacity);
 

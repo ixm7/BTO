@@ -11,7 +11,7 @@ import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './re
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
-import { firstBoardOfRound, originalSeatId, ownerOf, standings, tricksLeft, claimParties, turnAt, type Standing, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
+import { firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
 import { wakeIn } from './ticker';
@@ -4045,8 +4045,6 @@ function startDemo(): void {
   render();
 }
 
-const pairNames = (s: Standing): string => s.pair.players.map((p) => p.name).join(' & ');
-
 /**
  * The player's own card, which is what a player at a table actually wants
  * beside them: where they stand, and then every board they have played with
@@ -4127,7 +4125,7 @@ function toResults(state: TState): TournamentResults {
     v: 1, ...(state.config.scoring === 'imps' ? { scoring: 'imps' as const } : {}),
     finishedAt: new Date().toISOString(), tables: state.config.tables,
     boards: state.config.rounds * state.config.boardsPerRound,
-    rankings: standings(state).map((s) => ({ rank: s.rank, players: pairNames(s), direction: s.direction, percent: s.percent, matchpoints: s.matchpoints, maxMatchpoints: s.maxMatchpoints, ...(state.config.scoring === 'imps' ? { imps: s.imps } : {}) })),
+    rankings: standings(state).map((s) => ({ rank: s.rank, players: pairName(s.pair), direction: s.direction, percent: s.percent, matchpoints: s.matchpoints, maxMatchpoints: s.maxMatchpoints, ...(state.config.scoring === 'imps' ? { imps: s.imps } : {}) })),
   };
 }
 

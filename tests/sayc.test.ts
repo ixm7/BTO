@@ -245,18 +245,18 @@ describe('two-over-one', () => {
     }
   });
 
-  it('names the robots for their system and carries it with the tournament', () => {
+  it('carries the system of the robots with the tournament, and keeps it out of their names', () => {
     const roster = [{ id: 'a', name: 'Ann', joinedAt: 1 }, { id: 'b', name: 'Bob', joinedAt: 2 }];
     const cfg = planConfig({ id: 'x', name: 'X', seed: 's', roster, boardsPerRound: 1, rounds: 1, robots: '2/1' });
     expect(cfg.robots).toBe('2/1');
-    expect(cfg.pairs.flatMap((p) => p.players).filter((p) => p.bot).every((p) => p.name.startsWith('Robot 2/1 '))).toBe(true);
+    expect(cfg.pairs.flatMap((p) => p.players).filter((p) => p.bot).every((p) => p.name === 'Robot')).toBe(true);
     const sayc = planConfig({ id: 'x', name: 'X', seed: 's', roster, boardsPerRound: 1, rounds: 1 });
     expect(sayc.robots).toBeUndefined();
-    expect(sayc.pairs.flatMap((p) => p.players).filter((p) => p.bot).every((p) => p.name.startsWith('Robot SAYC '))).toBe(true);
-    /* A robot that takes over a seat is named for the system too. */
+    expect(sayc.pairs.flatMap((p) => p.players).filter((p) => p.bot).every((p) => p.name === 'Robot')).toBe(true);
+    /* A robot that takes over a seat is named for whose it is. */
     let s = reduce(null, { t: 'start', config: cfg });
     s = reduce(s, { t: 'retire', playerId: 'a' });
-    expect(s.tables.flatMap((t) => Object.values(t.seats)).some((p) => p.name === 'Robot 2/1 for Ann')).toBe(true);
+    expect(s.tables.flatMap((t) => Object.values(t.seats)).some((p) => p.name === 'Robot for Ann')).toBe(true);
 
     const meta = makeMeta({ name: 'T', director: 'Ido', start: '2030-01-01T19:30', timeZone: 'UTC', capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Expert'], robots: '2/1' } as never);
     expect(issueBody(meta)).toContain('| **Robots** | 2/1 |');

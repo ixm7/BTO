@@ -6,7 +6,7 @@ import { boardComplete, reviewBoard, scorecard } from '../src/tournament/review'
 import { dealText } from '../src/engine/boards';
 import { chooseCall, chooseCard } from '../src/engine/bot';
 import { planConfig } from '../src/tournament/plan';
-import { boardFor, reduce, turnAt, type LobbyPlayer, type TState } from '../src/tournament/state';
+import { boardFor, buildConfig, pairName, reduce, turnAt, type LobbyPlayer, type TState } from '../src/tournament/state';
 
 const roster = (n: number): LobbyPlayer[] =>
   Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Player ${i}`, joinedAt: i }));
@@ -204,5 +204,24 @@ describe('records too big for one page', () => {
 
   it('say so rather than posting half a tournament', () => {
     expect(() => fitRecords(good(), 10)).toThrow(/page will hold/);
+  });
+});
+
+describe('robot pairs by number', () => {
+  it('names each robot pair apart, live and written down alike', () => {
+    /* One person at two tables: a robot partner, and three pairs of robots. */
+    const config = buildConfig({ id: 'r', name: 'R', seed: 's', players: roster(1), boardsPerRound: 1, rounds: 1, minTables: 2 });
+    const names = config.pairs.map(pairName);
+    expect(names).toContain('Player 0 & Robot');
+    expect(names.filter((x) => /^Robots \(Pair \d+\)$/.test(x))).toHaveLength(3);
+    expect(new Set(names).size).toBe(names.length);
+    const state = reduce(null, { t: 'start', config });
+    expect(stateOfRecords(recordsOf(state)).config.pairs.map(pairName)).toEqual(names);
+  });
+
+  it('leaves the names in older records as they were', () => {
+    expect(pairName({ id: 2, players: [{ id: 'a', name: 'Robot SAYC Ada' }, { id: 'b', name: 'Robot SAYC Ely' }] }))
+      .toBe('Robot SAYC Ada & Robot SAYC Ely');
+    expect(pairName({ id: 2, players: [{ id: 'a', name: 'Tom' }, { id: 'b', name: 'Robot' }] })).toBe('Tom & Robot');
   });
 });
