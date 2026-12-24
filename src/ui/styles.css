@@ -272,6 +272,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
    than a form does, and a scroll of its own rather than a very tall box. */
 dialog:has(.about) { width: min(760px, calc(100vw - 32px)); }
 .about { display: grid; gap: 10px; max-height: min(76vh, 760px); overflow-y: auto; padding-right: 4px; }
+dialog:has(.example) { width: fit-content; max-width: calc(100vw - 32px); }
+.about .example { max-width: 100%; height: auto; display: block; }
 .about h3 { margin: 8px 0 0; font-size: 1em; }
 .about p, .about ul, .about ol { margin: 0; }
 .about ul, .about ol { padding-left: 20px; display: grid; gap: 6px; }

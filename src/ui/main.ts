@@ -2535,6 +2535,21 @@ function phoneMenu(): HTMLElement {
       items.map(([label, what]) => h('button', { role: 'menuitem', onclick: go(what) }, label))) : null);
 }
 
+/** A picture of something the site shows, for a reader who has not played a tournament to see it in. */
+function openExample(title: string, file: string, width: number, height: number, alt: string): void {
+  dialog(title, () => h('div.about', h('img.example', {
+    src: new URL(`./${file}`, document.baseURI).href, width, height, alt,
+  })), undefined, 'Close');
+}
+
+const openResultsExample = (): void => openExample('Results Analysis', 'results-analysis.png', 872, 205,
+  'Final results of a tournament. Beside each pair\u2019s rank and score, a Double Dummy bar shows the share of '
+  + 'boards on which they exceeded (dark blue), met (pale blue) or fell short of (orange) the double dummy result for the contract played.');
+
+const openScoreBoxExample = (): void => openExample('Score Boxes', 'score-box.png', 560, 446,
+  'A score box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
+  + 'with Par Score 100 and Par East-West four hearts doubled, down one. Beside it, the tooltip that explains double dummy, the table and par.');
+
 function openAbout(): void {
   /* The version sits in the heading, so the whole dialog fits without scrolling,
      and a player can still say which code they were running when something
@@ -2557,9 +2572,11 @@ function openAbout(): void {
       h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
-      h('li', h('b', 'Results Analysis.'), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
+      h('li', h('a.more', { href: '#', 'data-tip': 'See an example', 'aria-label': 'Results Analysis: see an example',
+        onclick: (e: Event) => { e.preventDefault(); openResultsExample(); } }, 'Results Analysis'), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
         + 'short of the best possible result for the contracts played.'),
-      h('li', h('b', 'Score Boxes.'), ' For every board, hand records use the solver to show the tricks each player '
+      h('li', h('a.more', { href: '#', 'data-tip': 'See an example', 'aria-label': 'Score Boxes: see an example',
+        onclick: (e: Event) => { e.preventDefault(); openScoreBoxExample(); } }, 'Score Boxes'), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
