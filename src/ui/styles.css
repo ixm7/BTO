@@ -838,6 +838,48 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .ddtable th.r { color: var(--red); }
 .ddblock .par { font-weight: 700; margin-top: 4px; max-width: 13em; }
 
+/* A line of play: the numbers in the box are buttons, and so are the cards
+   that may be played, blue where a card gives nothing away and orange where
+   it does, the two told apart in any common kind of colour blindness. */
+.ddtable tbody td:has(.sq) { padding: 0; }
+.ddtable .sq { display: block; width: 100%; min-height: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
+.ddtable .sq:hover { background: #dcebf5; }
+.ddtable .sq.on { background: #0b5394; color: #fff; font-weight: 700; }
+.linehint { font-size: .85rem; margin-top: 4px; max-width: 15em; }
+.deal-wrap > .ddblock:has(.linepanel) { cursor: auto; align-self: flex-start; }
+.linepanel { width: 15.5em; max-width: 100%; margin-top: 10px; font-size: .92rem; }
+.linekey { display: flex; align-items: center; gap: 5px; margin: 5px 0; font-size: .85rem; }
+.linekey i { width: 1em; height: 1em; border: 1px solid #55625c; border-radius: 3px; }
+.linekey i.costs { margin-left: 9px; }
+.lc.keeps, .linekey .keeps { background: #b9dcf2; }
+.lc.costs, .linekey .costs { background: #f5b45c; }
+.linectl { display: flex; flex-wrap: wrap; gap: 6px; }
+.linectl button { padding: 5px 9px; font-size: .88rem; min-height: 0; }
+.linelog { border-collapse: collapse; margin-top: 10px; width: 100%; background: #fff; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.linelog th, .linelog td { border: 1px solid #c9d0cb; padding: 1px 3px; text-align: center; }
+.linelog th { background: #eceade; font-weight: 700; }
+.linelog .r { color: var(--red); }
+.linelog .led { text-decoration: underline; }
+.linelog .won { font-weight: 700; background: #f3e3ae; }
+.handblock.turn { box-shadow: 0 0 0 3px var(--gold); }
+@media (min-width: 641px) { .deal.lining .handblock { min-width: clamp(118px, 13vw, 190px); } }
+.deal.lining .hl { align-items: baseline; }
+.lcs { display: flex; flex-wrap: wrap; gap: 2px 3px; letter-spacing: 0; }
+.lcs .lc { min-width: 1em; text-align: center; }
+.lcs .gone { opacity: .28; font-weight: 400; }
+.lcs .table { outline: 2px solid var(--gold); outline-offset: 0; border-radius: 3px; }
+.lcs button.lc { min-height: 0; margin: 0; padding: 0 3px; border: 1px solid #55625c; border-radius: 4px; box-shadow: none; color: inherit; font: inherit; line-height: 1.3; cursor: pointer; }
+.lcs button.lc:hover { outline: 2px solid var(--ink); }
+.lcs button.lc sub { font-size: .66em; font-weight: 700; color: #1f2420; margin-left: 1px; vertical-align: -.2em; line-height: 0; }
+.on-table { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; min-height: 1.5em; font-weight: 700; }
+.on-table .r { color: var(--red); }
+.on-table small { color: var(--muted); font-weight: 400; margin-right: 2px; }
+@media (pointer: coarse) {
+  .lcs { gap: 5px 4px; }
+  .lcs button.lc { padding: 4px 5px; }
+  .ddtable .sq { padding: 7px 0; }
+}
+
 /* ---- claims: the question sits on the felt where the trick would be ---- */
 .center .claimbox {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;

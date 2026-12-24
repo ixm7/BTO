@@ -2550,6 +2550,15 @@ const openScoreBoxExample = (): void => openExample('Score Boxes', 'score-box.pn
   'A score box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
   + 'with Par Score 100 and Par East-West four hearts doubled, down one. Beside it, the tooltip that explains double dummy, the table and par.');
 
+/**
+ * A link to an example. Its address is the picture's own, so that a copy of
+ * the link, or a new tab opened from it, is the picture and not this site;
+ * an ordinary click shows it here.
+ */
+const exampleLink = (label: string, file: string, open: () => void): HTMLElement =>
+  h('a.more', { href: new URL(`./${file}`, document.baseURI).href, 'data-tip': 'See an example', 'aria-label': `${label}: see an example`,
+    onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); open(); } }, label);
+
 function openAbout(): void {
   /* The version sits in the heading, so the whole dialog fits without scrolling,
      and a player can still say which code they were running when something
@@ -2572,11 +2581,9 @@ function openAbout(): void {
       h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
-      h('li', h('a.more', { href: '#', 'data-tip': 'See an example', 'aria-label': 'Results Analysis: see an example',
-        onclick: (e: Event) => { e.preventDefault(); openResultsExample(); } }, 'Results Analysis'), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
+      h('li', exampleLink('Results Analysis', 'results-analysis.png', openResultsExample), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
         + 'short of the best possible result for the contracts played.'),
-      h('li', h('a.more', { href: '#', 'data-tip': 'See an example', 'aria-label': 'Score Boxes: see an example',
-        onclick: (e: Event) => { e.preventDefault(); openScoreBoxExample(); } }, 'Score Boxes'), ' For every board, hand records use the solver to show the tricks each player '
+      h('li', exampleLink('Score Boxes', 'score-box.png', openScoreBoxExample), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 

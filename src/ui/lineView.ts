@@ -1,0 +1,131 @@
+/**
+ * Playing a finished deal through against the solver. A number picked in the
+ * score box sets the contract; from there every card that may be played
+ * carries the tricks its side ends up with, and a click plays it.
+ */
+import { SEATS, SUIT_SYMBOLS, cardSuit, rankChar, sideOf, sortForDisplay, type Card, type Seat, type Strain } from '../engine/cards';
+import { isPlayOver, type PlayState } from '../engine/play';
+import type { Square } from '../tournament/doubleDummy';
+import { bestCard, lineAt, lineTotals, lineTricks, tricksOf } from '../tournament/playLine';
+import { ddFailed, ddPosition, keyOf, redraw } from './ddClient';
+import { h } from './dom';
+
+type Deal = Record<Seat, readonly Card[]>;
+const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+const SIDE_NAMES = { NS: 'N-S', EW: 'E-W' } as const;
+const isRed = (s: string): boolean => s === 'H' || s === 'D';
+const rankText = (c: Card): string => (rankChar(c) === 'T' ? '10' : rankChar(c));
+
+/** The line being looked at. It belongs to one deal, and is dropped with it. */
+let at: { deal: string; square: Square; played: Card[] } | null = null;
+
+export interface Line {
+  square: Square;
+  play: PlayState;
+  /** The number on each card that may be played; null while it is worked out. */
+  totals: Map<Card, number> | null;
+}
+
+/** The line on this deal, if one has been opened. */
+export function lineOn(hands: Deal): Line | null {
+  if (!at) return null;
+  if (at.deal !== keyOf(hands)) { at = null; return null; }
+  const play = lineAt(hands as Record<Seat, Card[]>, at.square, at.played);
+  if (isPlayOver(play)) return { square: at.square, play, totals: null };
+  const solved = ddPosition(play);
+  return { square: at.square, play, totals: solved && lineTotals(play, solved) };
+}
+
+/* The page is drawn afresh after each step, and again when the solver has
+   answered, and somebody working from the keyboard would be put back at the
+   top of it: their place is found again, once the numbers are there. */
+let place: string | null = null;
+function go(e: Event, next: typeof at): void {
+  place = (e as MouseEvent).detail === 0 ? (e.currentTarget as HTMLElement).dataset.place ?? null : null;
+  at = next;
+  redraw();
+}
+function backToPlace(settled: boolean): void {
+  const want = place;
+  if (!want) return;
+  setTimeout(() => {
+    const find = (p: string): HTMLButtonElement | null => document.querySelector(`.deal-wrap button[data-place="${p}"]:not(:disabled)`);
+    (find(want) ?? (settled ? find('card') ?? find('undo') : null))?.focus({ preventScroll: true });
+    if (settled && place === want) place = null;
+  }, 0);
+}
+
+/** A number in the score box: opens its line, or closes the one that is open. */
+export function squareButton(hands: Deal, square: Square, tricks: number, line: Line | null): HTMLElement {
+  const on = line?.square === square;
+  return h(`button.sq${on ? '.on' : ''}`, {
+    'data-place': `sq-${square}`, 'aria-pressed': on ? 'true' : 'false',
+    'aria-label': `${tricks} tricks for ${SEAT_NAMES[square[0] as Seat]} in ${square[1] === 'N' ? 'no trumps' : SUIT_SYMBOLS[square[1] as Strain]}. ${on ? 'Close the line of play' : 'Play it through'}`,
+    onclick: (e: Event) => go(e, on ? null : { deal: keyOf(hands), square, played: [] }),
+  }, String(tricks));
+}
+
+/** One suit of a hand in a line of play: cards gone are faded, cards that may be played are buttons. */
+export function lineSuit(cards: readonly Card[], seat: Seat, suit: string, line: Line): HTMLElement {
+  const { play, totals } = line;
+  const best = totals ? Math.max(...totals.values()) : 0;
+  const mine = play.turn === seat && !isPlayOver(play);
+  const out = sortForDisplay(cards.filter((c) => cardSuit(c) === suit)).map((c) => {
+    const n = mine ? totals?.get(c) : undefined;
+    if (n !== undefined) {
+      return h(`button.lc${n === best ? '.keeps' : '.costs'}`, {
+        'data-place': 'card',
+        'aria-label': `${rankText(c)}${SUIT_SYMBOLS[cardSuit(c)]}: ${n} tricks for ${SIDE_NAMES[sideOf(seat)]}`,
+        onclick: (e: Event) => { if (at) go(e, { ...at, played: [...at.played, c] }); },
+      }, rankText(c), h('sub', String(n)));
+    }
+    if (play.trick.some((t) => t.card === c)) return h('span.lc.table', rankText(c));
+    return h(`span.lc${play.hands[seat].includes(c) ? '' : '.gone'}`, rankText(c));
+  });
+  return h('span.hr.lcs', out.length ? out : '\u2014');
+}
+
+/** What the middle of the diagram says of the line: the contract, the tricks, and the trick in progress. */
+export function lineMiddle(line: Line, tricks: number | undefined): HTMLElement[] {
+  const { play, square } = line;
+  const strain = square[1] as Strain;
+  /* What it makes is the contract; short of seven tricks there is none to name. */
+  const level = tricks !== undefined && tricks >= 7 ? String(tricks - 6) : '';
+  return [
+    h('div', h('b', `${level}${SUIT_SYMBOLS[strain]} by ${SEAT_NAMES[square[0] as Seat]}`)),
+    h('div', `N-S ${tricksOf(play, 'NS')} \u00b7 E-W ${tricksOf(play, 'EW')}`),
+    h('div.on-table', play.trick.length
+      ? play.trick.map((t) => h(`span${isRed(cardSuit(t.card)) ? '.r' : ''}`, h('small', t.seat), `${SUIT_SYMBOLS[cardSuit(t.card)]}${rankText(t.card)}`))
+      : '\u00a0'),
+  ];
+}
+
+/** Under the box: whose card it is, what the colours mean, the controls, and the tricks so far. */
+export function linePanel(hands: Deal, line: Line): HTMLElement {
+  const { play, totals, square } = line;
+  const over = isPlayOver(play);
+  const played = at?.played ?? [];
+  const side = SIDE_NAMES[sideOf(play.turn)];
+  const best = totals && bestCard(totals);
+  const control = (place: string, label: string, what: string, off: boolean, next: () => typeof at): HTMLElement =>
+    h('button.small', { 'data-place': place, 'data-tip': what, disabled: off, onclick: (e: Event) => go(e, next()) }, label);
+  backToPlace(totals !== null || over || ddFailed());
+  const tricks = lineTricks(hands as Record<Seat, Card[]>, square, played);
+  return h('div.linepanel',
+    h('div.linesay', { 'aria-live': 'polite' }, over ? 'All thirteen tricks are played.'
+      : totals ? [h('b', `${SEAT_NAMES[play.turn]} to play.`), ` Best for ${side}: ${Math.max(...totals.values())} tricks.`]
+      : ddFailed() ? 'The solver could not be loaded.' : [h('b', `${SEAT_NAMES[play.turn]} to play.`), ' Solving\u2026']),
+    h('div.linekey', h('i.keeps'), 'Best ', h('i.costs'), 'Costs tricks'),
+    h('div.linectl',
+      control('undo', '\u2039 Undo', 'Take back the last card', played.length === 0, () => at && { ...at, played: played.slice(0, -1) }),
+      control('best', 'Best Card', 'Let the solver play the next card', best === null, () => (at && best !== null ? { ...at, played: [...played, best] } : at)),
+      control('again', 'Restart', 'Back to the opening lead', played.length === 0, () => at && { ...at, played: [] }),
+      control('close', 'Close', 'Back to the hands as they were dealt', false, () => null)),
+    tricks.length ? h('table.linelog', { 'aria-label': 'Tricks so far' },
+      h('thead', h('tr', h('th', ''), SEATS.map((s) => h('th', s)))),
+      h('tbody', tricks.map((t, i) => h('tr', h('th', String(i + 1)), SEATS.map((s) => {
+        const c = t.cards.find((x) => x.seat === s)?.card;
+        const cls = `${c !== undefined && isRed(cardSuit(c)) ? '.r' : ''}${t.winner === s ? '.won' : ''}${t.cards[0]?.seat === s ? '.led' : ''}`;
+        return h(`td${cls}`, c === undefined ? '' : `${SUIT_SYMBOLS[cardSuit(c)]}${rankText(c)}`);
+      }))))) : null);
+}

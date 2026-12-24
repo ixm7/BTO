@@ -13,6 +13,7 @@ import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, score
 import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
 import { parOf } from '../tournament/doubleDummy';
 import { ddFailed, ddTricks } from './ddClient';
+import { lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
 import { h } from './dom';
 
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -36,13 +37,15 @@ export interface RecordsHandlers {
 }
 
 /** One hand written the way a hand record prints it: a line per suit. */
-function handBlock(cards: readonly Card[], label: string, highlight: boolean, vul: boolean): HTMLElement {
+function handBlock(cards: readonly Card[], seat: Seat, highlight: boolean, vul: boolean, line?: Line | null): HTMLElement {
+  const label = SEAT_NAMES[seat];
   const lines = SUIT_ORDER.map((suit) => {
+    if (line) return h(`div.hl${isRed(suit) ? '.r' : ''}`, h('span.hs', SUIT_SYMBOLS[suit]), lineSuit(cards, seat, suit, line));
     const inSuit = sortForDisplay(cards.filter((c) => cardSuit(c) === suit));
     const ranks = inSuit.map((c) => (rankChar(c) === 'T' ? '10' : rankChar(c))).join('');
     return h(`div.hl${isRed(suit) ? '.r' : ''}`, h('span.hs', SUIT_SYMBOLS[suit]), h('span.hr', ranks || '—'));
   });
-  return h(`div.handblock${highlight ? '.me' : ''}`,
+  return h(`div.handblock${highlight ? '.me' : ''}${line && line.play.cardsPlayed < 52 && line.play.turn === seat ? '.turn' : ''}`,
     h(`div.hname${vul ? '.vul' : ''}`, { title: vul ? `${label} is vulnerable` : '' }, label), ...lines);
 }
 
@@ -105,18 +108,20 @@ export function dealDiagram(o: {
   ourSeats: string;
   /** Anything to add under the board's own particulars, such as the result. */
   foot?: (HTMLElement | null)[] | null;
+  /** Set while a line of play is being walked through: the hands are then the cards to play. */
+  line?: Line | null;
 }): HTMLElement {
   const red = (seat: Seat): boolean => isVulnerable(o.vul, seat === 'N' || seat === 'S' ? 'NS' : 'EW');
-  return h('div.deal',
-    h('div.d-top', handBlock(o.hands.N, 'North', o.ourSeats.includes('N'), red('N'))),
-    h('div.d-left', handBlock(o.hands.W, 'West', o.ourSeats.includes('W'), red('W'))),
+  return h(`div.deal${o.line ? '.lining' : ''}`,
+    h('div.d-top', handBlock(o.hands.N, 'N', o.ourSeats.includes('N'), red('N'), o.line)),
+    h('div.d-left', handBlock(o.hands.W, 'W', o.ourSeats.includes('W'), red('W'), o.line)),
     h('div.d-mid',
       h('div', h('b', `Board ${o.board}`)),
       h('div.muted', `Dealer ${SEAT_NAMES[o.dealer]}`),
       h('div.muted', `Vul ${o.vul}`),
       ...(o.foot ?? [])),
-    h('div.d-right', handBlock(o.hands.E, 'East', o.ourSeats.includes('E'), red('E'))),
-    h('div.d-bottom', handBlock(o.hands.S, 'South', o.ourSeats.includes('S'), red('S'))));
+    h('div.d-right', handBlock(o.hands.E, 'E', o.ourSeats.includes('E'), red('E'), o.line)),
+    h('div.d-bottom', handBlock(o.hands.S, 'S', o.ourSeats.includes('S'), red('S'), o.line)));
 }
 
 const SOLVER_TIP = [
@@ -127,25 +132,28 @@ const SOLVER_TIP = [
     + 'It takes in the vulnerability, who dealt, and sacrifices: going down doubled when that costs less than the other side\u2019s contract.',
   'Par Score: plus is good for North-South, minus is good for East-West.',
   'Par contract: who plays it and what. \u201cEW\u201d means either of them can; \u201cx\u201d is doubled; +1 or -1 is tricks over or under.',
+  'Lines of play: click any number to play that contract through, card by card, with the tricks each card leads to.',
 ].join('\n\n');
 
 /**
  * What each hand could make in each strain with every card on view, and the
  * par that comes of it: the box a printed hand record has in its corner.
  */
-function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability): HTMLElement {
+function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability, line: Line | null): HTMLElement {
   const tricks = ddTricks(hands);
   const par = tricks && parOf(tricks, dealer, vul);
   const rows: Seat[] = ['N', 'S', 'E', 'W'];
-  return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
+  /* With a line open the box is a control panel, and the explanation of it would only be in the way. */
+  return h('div.ddblock', line ? {} : { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
     h('table.ddtable', { 'aria-label': 'Double dummy tricks by declarer and strain' },
       h('thead', h('tr', h('td', ''), STRAINS.map((s) => h(`th${isRed(s) ? '.r' : ''}`, { scope: 'col' }, SUIT_SYMBOLS[s])))),
       h('tbody', rows.map((d) => h('tr', h('th', { scope: 'row', 'aria-label': SEAT_NAMES[d] }, d),
-        STRAINS.map((s) => h('td', tricks ? String(tricks[`${d}${s}`]) : ddFailed() ? '\u2014' : '\u00b7')))))),
+        STRAINS.map((s) => h('td', tricks ? squareButton(hands, `${d}${s}`, tricks[`${d}${s}`] as number, line) : ddFailed() ? '\u2014' : '\u00b7')))))),
     par
       ? [h('div.par', `Par Score: ${par.score}`),
          h('div.par', 'Par: ', par.contracts.length ? par.contracts.map((c, i) => [i ? ', ' : '', h('span', c.replace(/ /g, '\u00a0'))]) : 'Passed out')]
-      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'));
+      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'),
+    line ? linePanel(hands, line) : tricks ? h('div.muted.linehint', 'Click a number to play it through.') : null);
 }
 
 const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
@@ -220,9 +228,11 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
   const { N, E, S, W } = review.hands;
   const ourSeats = review.own ? (review.own.result.nsPair === myPair ? 'NS' : 'EW') : '';
 
+  const line = lineOn(review.hands);
   const diagram = dealDiagram({
+    line,
     hands: review.hands, board, dealer: review.dealer, vul: review.vul, ourSeats,
-    foot: shown ? [h('div.muted', { style: 'margin-top:6px' }, `Table ${shown.result.table + 1}`), h('div', h('b', shown.result.text))] : null,
+    foot: line ? lineMiddle(line, ddTricks(review.hands)?.[line.square]) : shown ? [h('div.muted', { style: 'margin-top:6px' }, `Table ${shown.result.table + 1}`), h('div', h('b', shown.result.text))] : null,
   });
 
   /*
@@ -298,5 +308,5 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
             auctionTable(shown.result.auction, review.vul))
         : null,
       diagram,
-      solverBox(review.hands, review.dealer, review.vul)));
+      solverBox(review.hands, review.dealer, review.vul, line)));
 }
