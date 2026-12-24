@@ -58,9 +58,15 @@ function backToPlace(settled: boolean): void {
   }, 0);
 }
 
-/** A number in the score box: opens its line, or closes the one that is open. */
+/**
+ * A number in the score box: opens its line, or closes the one that is open.
+ * Under seven tricks there is no contract to play, so it is only a number;
+ * it is still marked when the table's own contract, which went down, is the
+ * one being played.
+ */
 export function squareButton(hands: Deal, square: Square, tricks: number, line: Line | null): HTMLElement {
   const on = line?.square === square;
+  if (tricks < 7) return h(`span.sq.low${on ? '.on' : ''}`, String(tricks));
   return h(`button.sq${on ? '.on' : ''}`, {
     'data-place': `sq-${square}`, 'aria-pressed': on ? 'true' : 'false',
     'aria-label': `${tricksText(tricks)} for ${SEAT_NAMES[square[0] as Seat]} in ${square[1] === 'N' ? 'no trumps' : SUIT_SYMBOLS[square[1] as Strain]}. ${on ? 'Close the line of play' : 'Play it through'}`,

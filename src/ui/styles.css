@@ -850,8 +850,9 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
    that may be played, blue where a card gives nothing away and orange where
    it does, the two told apart in any common kind of colour blindness. */
 .ddtable tbody td:has(.sq) { padding: 0; }
-.ddtable .sq { display: block; width: 100%; min-height: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
-.ddtable .sq:hover { background: #dcebf5; }
+.ddtable .sq { display: block; width: 100%; min-height: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.ddtable button.sq { background: #cbe2f3; cursor: pointer; }
+.ddtable button.sq:hover { background: #a9cfea; }
 .ddtable .sq.on { background: #0b5394; color: #fff; font-weight: 700; }
 .linehint { font-weight: 700; margin-bottom: 8px; max-width: 15.5em; }
 .linehint a { color: var(--accent); text-decoration: underline; }

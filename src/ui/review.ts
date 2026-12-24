@@ -134,7 +134,7 @@ const SOLVER_TIP = [
     + 'It takes in the vulnerability, who dealt, and sacrifices: going down doubled when that costs less than the other side\u2019s contract.',
   'Par Score: plus is good for North-South, minus is good for East-West.',
   'Par contract: who plays it and what. \u201cEW\u201d means either of them can; \u201cx\u201d is doubled; +1 or -1 is tricks over or under.',
-  'Lines of play: click any number to play that contract through, card by card, with the tricks each card leads to.',
+  'Lines of play: click any blue number (seven tricks or more) to play that contract through, card by card, with the tricks each card leads to.',
 ].join('\n\n');
 
 /**

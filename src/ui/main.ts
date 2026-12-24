@@ -2590,7 +2590,7 @@ function openAbout(): void {
         + 'short of the best possible result for the contracts played.'),
       h('li', exampleLink('Score Boxes', 'score-box.png', openScoreBoxExample), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
-      h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any number in a Score Box to '
+      h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any blue number in a Score Box to '
         + 'play that contract card by card, with the tricks each card leads to.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
