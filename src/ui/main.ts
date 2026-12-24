@@ -1967,7 +1967,7 @@ function ddCell(r: DdRecord | null | undefined): HTMLElement {
   if (r === null) return h('td.dd', h('span.muted', { 'data-tip': 'The solver is working through the boards.' }, '\u2026'));
   const pct = r && ddPercents(r);
   if (!r || !pct) return h('td.dd', h('span.muted', { 'data-tip': 'No contract here to compare with the double dummy result.' }, '\u2014'));
-  const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short | ${DD_OF}`;
+  const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short\n${DD_OF}`;
   const part = (cls: string, n: number): HTMLElement | null => (n ? h(`i.${cls}`, { style: `flex-grow:${n}` }) : null);
   return h('td.dd', h('div.ddbar', { role: 'img', 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-label': tip },
     part('dd-over', r.exceeded), part('dd-met', r.met), part('dd-short', r.short)));
@@ -1983,7 +1983,7 @@ function resultsTable(r: TournamentResults, boards: TState | 'reading' | null, m
   const state = boards === 'reading' ? null : boards;
   const pairs = state ? pairsOfRanking(r.rankings, state) : null;
   const dd = state ? ddOf(state) : null;
-  const headTip = `Exceeded | Met | Fell Short | ${DD_OF}`;
+  const headTip = `Exceeded | Met | Fell Short\n${DD_OF}`;
   return h('div.table-scroll', h('table.list.gridded.ranking',
     h('thead', h('tr', h('th.num', 'Rank'), h('th', 'Pair'), h('th', 'Dir'),
       byImps ? h('th.num', 'IMPs') : [h('th.num', 'Score'), h('th.num', 'MP')],

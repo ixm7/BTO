@@ -66,7 +66,17 @@ export function installHoverTips(): void {
     const keys = el?.dataset.tipKeys?.split(' ') ?? [];
     const key = `${text}\u0000${pair}\u0000${keys.join(' ')}`;
     if (tip.dataset.key !== key) {
-      if (keys.length === 0) tip.replaceChildren(text);
+      tip.classList.toggle('keyed', keys.length > 0);
+      if (el?.dataset.tipTerms !== undefined) {
+        /* A paragraph to each term, the term itself picked out up to its colon. */
+        tip.replaceChildren(...text.split('\n\n').flatMap((para, i): (Node | string)[] => {
+          const cut = para.indexOf(':') + 1;
+          const term = document.createElement('b');
+          term.className = 'tip-term';
+          term.textContent = para.slice(0, cut);
+          return [i ? '\n\n' : '', term, para.slice(cut)];
+        }));
+      } else if (keys.length === 0) tip.replaceChildren(text);
       else {
         tip.replaceChildren(...text.split(' | ').flatMap((piece, i): (Node | string)[] => {
           const sep = i ? ' | ' : '';

@@ -739,6 +739,10 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
   .ranking th.dd { white-space: normal; }
   .ddbar { width: 62px; }
 }
+/* What is being explained, apart from the explanation. */
+.hover-tip .tip-term { color: #f3cf63; font-weight: 700; }
+/* Two lines, each kept whole where the screen has the room. */
+.hover-tip.keyed { max-width: min(440px, calc(100vw - 16px)); }
 .hover-tip .tip-key { display: inline-block; width: .8em; height: .8em; margin-right: .35em; vertical-align: -.06em; border: 1px solid #f3f1ea; }
 
 /* The row being read, boxed on all four sides rather than barred on one. */
