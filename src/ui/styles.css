@@ -726,6 +726,8 @@ table.list.gridded.entries td button { margin: 0; }
    against the solver. Dark blue, pale blue and orange stay apart in every
    common kind of colour blindness, and in light and dark as well. */
 table.list.gridded.ranking { margin: 0; }
+/* Under its heading and the board numbers, as the ranking is under its own. */
+table.list.gridded.scorecard { margin: 10px 0 0; }
 /* As wide as the table and no wider, so that the button over it ends where
    the table does. */
 .final-results { width: fit-content; max-width: 100%; }
