@@ -9,7 +9,8 @@ import { judgeClaim, type ClaimRole } from '../engine/claim';
 import { readAuction, type System } from '../engine/sayc';
 import type { AuctionState } from '../engine/bidding';
 import type { PlayState } from '../engine/play';
-import type { Seat } from '../engine/cards';
+import type { Card, Seat } from '../engine/cards';
+import { solveSquare, type Square, type Tricks } from '../tournament/doubleDummy';
 
 export interface Ask {
   id: number; base: string; play: PlayState; seat: Seat; auction: AuctionState | null; system?: System;
@@ -19,13 +20,15 @@ export interface Ask {
   budgetMs?: number;
   maxSamples?: number;
 }
-export interface Answer { id: number; card?: number; accept?: boolean; samples?: number; ms?: number; error?: string }
+/** A question about a board already played: what could have been made on it. */
+export interface DdAsk { id: number; base: string; dd: { hands: Record<Seat, readonly Card[]>; squares: readonly Square[] } }
+export interface Answer { id: number; tricks?: Tricks; card?: number; accept?: boolean; samples?: number; ms?: number; error?: string }
 
 interface Scope {
   importScripts(...urls: string[]): void;
   create_dds_module?: (o: { locateFile(f: string): string }) => Promise<DdsModule>;
   postMessage(a: Answer): void;
-  onmessage: ((e: MessageEvent<Ask>) => void) | null;
+  onmessage: ((e: MessageEvent<Ask | DdAsk>) => void) | null;
 }
 const scope = self as unknown as Scope;
 
@@ -44,6 +47,12 @@ scope.onmessage = (e) => {
   void (async () => {
     try {
       const solve = await load(q.base);
+      if ('dd' in q) {
+        const tricks: Tricks = {};
+        for (const s of q.dd.squares) tricks[s] = solveSquare(solve, q.dd.hands, s);
+        scope.postMessage({ id: q.id, tricks });
+        return;
+      }
       if (q.claim) {
         const v = judgeClaim(q.play, q.claim.toDeclarer, q.claim.role, { solve });
         scope.postMessage({ id: q.id, accept: v.accept });

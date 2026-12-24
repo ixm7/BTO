@@ -715,6 +715,32 @@ table.list.gridded.entries { max-width: 900px; }
 table.list.gridded.entries td { padding: 4px 10px; }
 table.list.gridded.entries td button { margin: 0; }
 
+/* The ranking, with the reader's own line picked out, and how each pair did
+   against the solver. Dark blue, pale blue and orange stay apart in every
+   common kind of colour blindness, and in light and dark as well. */
+table.list.gridded.ranking { margin: 0; }
+/* As wide as the table and no wider, so that the button over it ends where
+   the table does. */
+.final-results { width: fit-content; max-width: 100%; }
+.final-results > .row { margin-bottom: 12px; }
+table.list.gridded.ranking tr.me > td { background: #f3e3ae; font-weight: 700; }
+table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 var(--gold); }
+.ranking .dd { text-align: center; }
+.ranking th.dd span { cursor: help; }
+.ddbar { display: flex; width: clamp(84px, 11vw, 140px); height: 14px; margin: 0 auto; gap: 1px; background: #fff; border: 1px solid #55625c; cursor: help; }
+.ddbar i { flex: 1 1 0; min-width: 0; }
+.dd-over { background: #0b5394; }
+.dd-met { background: #b9dcf2; }
+.dd-short { background: #e07b00; }
+/* On a phone the bar is the last column and must still be on the screen. */
+@media (max-width: 640px) {
+  table.list.gridded.ranking th, table.list.gridded.ranking td { padding-left: 5px; padding-right: 5px; }
+  table.list.gridded.ranking th { letter-spacing: 0; font-size: .68rem; }
+  .ranking th.dd { white-space: normal; }
+  .ddbar { width: 62px; }
+}
+.hover-tip .tip-key { display: inline-block; width: .8em; height: .8em; margin-right: .35em; vertical-align: -.06em; border: 1px solid #f3f1ea; }
+
 /* The row being read, boxed on all four sides rather than barred on one. */
 .list.gridded tr.sel > td {
   box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent),
@@ -796,6 +822,15 @@ table.list.gridded.entries td button { margin: 0; }
    own: four boxes with one of them differently bordered reads as a mistake,
    where a glow around two of them reads as the point it is making. */
 .handblock.me { box-shadow: 0 0 0 3px rgba(31, 92, 69, .22); }
+
+/* The solver's box: tricks by declarer and strain, and par under it. */
+.deal-wrap > .ddblock { flex: 0 0 auto; align-self: center; cursor: help; }
+.ddtable { border-collapse: collapse; background: #fff; font-size: clamp(.9rem, 1vw, 1.08rem); font-variant-numeric: tabular-nums; }
+.ddtable th, .ddtable tbody td { border: 1px solid #8d9a94; padding: 2px 0; width: 2.1em; text-align: center; }
+.ddtable th { background: #eceade; font-weight: 700; }
+.ddtable thead td { border: 0; background: var(--card); }
+.ddtable th.r { color: var(--red); }
+.ddblock .par { font-weight: 700; margin-top: 4px; max-width: 13em; }
 
 /* ---- claims: the question sits on the felt where the trick would be ---- */
 .center .claimbox {

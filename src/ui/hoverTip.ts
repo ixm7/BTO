@@ -24,6 +24,20 @@ function place(x: number, y: number): void {
   tip.style.top = `${top}px`;
 }
 
+/** Beside the thing it explains, or above or below it, where it hides none of it. */
+function placeBeside(el: Element): void {
+  if (!tip) return;
+  const gap = 10, b = el.getBoundingClientRect(), r = tip.getBoundingClientRect();
+  const inX = (x: number): number => Math.max(8, Math.min(x, innerWidth - r.width - 8));
+  const inY = (y: number): number => Math.max(8, Math.min(y, innerHeight - r.height - 8));
+  const [left, top] = b.right + gap + r.width <= innerWidth - 8 ? [b.right + gap, inY(b.top)]
+    : b.left - gap - r.width >= 8 ? [b.left - gap - r.width, inY(b.top)]
+    : b.top - gap - r.height >= 8 ? [inX(b.left), b.top - gap - r.height]
+    : [inX(b.left), inY(b.bottom + gap)];
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+
 function hide(): void {
   if (tip) tip.hidden = true;
 }
@@ -36,9 +50,8 @@ export function installHoverTips(): void {
   tip.hidden = true;
   document.body.append(tip);
 
-  document.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
-    const el = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null;
+  const show = (e: PointerEvent | MouseEvent, sel: string): void => {
+    const el = (e.target as Element | null)?.closest?.(sel) as HTMLElement | null;
     const text = el?.dataset.tip;
     if (!text || !tip) { hide(); return; }
     /* A dialog opened with showModal() is painted in the browser's top layer,
@@ -49,9 +62,20 @@ export function installHoverTips(): void {
     /* What a pair has agreed is not what this player said about themselves,
        so it is set apart and in its own colour rather than run on below. */
     const pair = el?.dataset.tipPair ?? '';
-    const key = `${text}\u0000${pair}`;
+    /* A bar's tip carries the bar's own colours, so it says which is which. */
+    const keys = el?.dataset.tipKeys?.split(' ') ?? [];
+    const key = `${text}\u0000${pair}\u0000${keys.join(' ')}`;
     if (tip.dataset.key !== key) {
-      tip.replaceChildren(text);
+      if (keys.length === 0) tip.replaceChildren(text);
+      else {
+        tip.replaceChildren(...text.split(' | ').flatMap((piece, i): (Node | string)[] => {
+          const sep = i ? ' | ' : '';
+          if (!keys[i]) return [sep + piece];
+          const swatch = document.createElement('i');
+          swatch.className = `tip-key ${keys[i]}`;
+          return [sep, swatch, piece];
+        }));
+      }
       if (pair) {
         const box = document.createElement('div');
         box.className = 'tip-pair';
@@ -64,8 +88,14 @@ export function installHoverTips(): void {
       tip.dataset.key = key;
     }
     tip.hidden = false;
-    place(e.clientX, e.clientY);
-  }, { passive: true });
+    if (el?.dataset.tipTap !== undefined) placeBeside(el); else place(e.clientX, e.clientY);
+  };
+  document.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') show(e, '[data-tip]'); }, { passive: true });
+  /* A finger cannot point, so where a tip is all that explains a thing, and
+     a tap on it does nothing else, the tap shows it. */
+  let touched = false;
+  document.addEventListener('pointerdown', (e) => { touched = e.pointerType === 'touch'; }, { capture: true, passive: true });
+  document.addEventListener('click', (e) => { if (touched) show(e, '[data-tip-keys], [data-tip-tap]'); });
   /* Leaving the window, scrolling or clicking puts it away. */
   document.addEventListener('pointerleave', hide);
   document.addEventListener('pointerdown', hide, { passive: true });

@@ -1,16 +1,18 @@
 /**
  * Looking back over the boards, in the two views a scorecard has: every board
  * you played at your own table, or every table's result on one board. Both
- * read in the same columns — what we scored, what they scored, and the
- * percentage each way — so switching between them does not change how the
+ * read in the same columns — what we scored, what they scored, and our
+ * percentage — so switching between them does not change how the
  * numbers are read. The deal sits underneath, with the bidding that produced
  * whichever line is selected.
  */
-import { SUIT_SYMBOLS, cardSuit, rankChar, sortForDisplay, type Card, type Seat } from '../engine/cards';
+import { STRAINS, SUIT_SYMBOLS, cardSuit, rankChar, sortForDisplay, type Card, type Seat } from '../engine/cards';
 import { isVulnerable, type Vulnerability } from '../engine/deal';
 import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
 import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
+import { parOf } from '../tournament/doubleDummy';
+import { ddFailed, ddTricks } from './ddClient';
 import { h } from './dom';
 
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -81,7 +83,6 @@ function fromOurSide(result: BoardResult, weAreNS: boolean, nsMp: number, top: n
     we: ourScore > 0 ? String(ourScore) : '',
     they: ourScore < 0 ? String(-ourScore) : '',
     wePct: `${pct}%`,
-    theyPct: `${Math.round((100 - pct) * 10) / 10}%`,
   };
 }
 
@@ -118,7 +119,36 @@ export function dealDiagram(o: {
     h('div.d-bottom', handBlock(o.hands.S, 'South', o.ourSeats.includes('S'), red('S'))));
 }
 
-const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %', 'They %'];
+const SOLVER_TIP = [
+  'Double dummy: what best play by all four players would give if everyone could see all the cards.',
+  'The table: each number is the tricks that player would take as declarer (N, S, E or W) with that suit as trumps, or in no trumps (NT). '
+    + 'For example, 10 in the E row under \u2660 means East makes 4\u2660 exactly.',
+  'Par: the result when both sides also bid perfectly, so that neither could do better by bidding on. '
+    + 'It takes in the vulnerability, who dealt, and sacrifices: going down doubled when that costs less than the other side\u2019s contract.',
+  'Par Score: plus is good for North-South, minus is good for East-West.',
+  'Par contract: who plays it and what. \u201cEW\u201d means either of them can; \u201cx\u201d is doubled; +1 or -1 is tricks over or under.',
+].join('\n\n');
+
+/**
+ * What each hand could make in each strain with every card on view, and the
+ * par that comes of it: the box a printed hand record has in its corner.
+ */
+function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability): HTMLElement {
+  const tricks = ddTricks(hands);
+  const par = tricks && parOf(tricks, dealer, vul);
+  const rows: Seat[] = ['N', 'S', 'E', 'W'];
+  return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '' },
+    h('table.ddtable', { 'aria-label': 'Double dummy tricks by declarer and strain' },
+      h('thead', h('tr', h('td', ''), STRAINS.map((s) => h(`th${isRed(s) ? '.r' : ''}`, { scope: 'col' }, SUIT_SYMBOLS[s])))),
+      h('tbody', rows.map((d) => h('tr', h('th', { scope: 'row', 'aria-label': SEAT_NAMES[d] }, d),
+        STRAINS.map((s) => h('td', tricks ? String(tricks[`${d}${s}`]) : ddFailed() ? '\u2014' : '\u00b7')))))),
+    par
+      ? [h('div.par', `Par Score: ${par.score}`),
+         h('div.par', 'Par: ', par.contracts.length ? par.contracts.map((c, i) => [i ? ', ' : '', h('span', c.replace(/ /g, '\u00a0'))]) : 'Passed out')]
+      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'));
+}
+
+const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
 const IMP_COLUMNS = ['Board', 'Result', 'We', 'They', 'IMPs'];
 
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
@@ -161,7 +191,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         h('td.num', ''), h('td.num', ''),
         ...(byImps
           ? [h('td.num', impText(cardImps(card)))]
-          : [h('td.num', `${total.we}%`), h('td.num.muted', `${total.they}%`)])))
+          : [h('td.num', `${total.we}%`)])))
     : null;
 
   const rows = others
@@ -173,13 +203,13 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
           { onclick: () => on.pickTable(t.result.table), title: `Table ${t.result.table + 1}: ${names}` },
           h('td', String(t.result.board)), h('td', t.result.text),
           h('td.num', s.we), h('td.num', s.they),
-          ...(byImps ? [h('td.num', impText(weAreNS ? t.nsImps : -t.nsImps))] : [h('td.num', s.wePct), h('td.num.muted', s.theyPct)]));
+          ...(byImps ? [h('td.num', impText(weAreNS ? t.nsImps : -t.nsImps))] : [h('td.num', s.wePct)]));
       })
     : card.map((r) => h(`tr.pick${r.board === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(r.board) },
         h('td', String(r.board)), h('td', r.result.text),
         h('td.num', r.weScore === null ? '' : String(r.weScore)),
         h('td.num', r.theyScore === null ? '' : String(r.theyScore)),
-        ...(byImps ? [h('td.num', impText(r.weImps))] : [h('td.num', `${r.wePercent}%`), h('td.num.muted', `${r.theyPercent}%`)])));
+        ...(byImps ? [h('td.num', impText(r.weImps))] : [h('td.num', `${r.wePercent}%`)])));
 
   /* Whichever line is selected supplies the bidding. A reader who was not in
      the field has no line of their own, so the first is shown until they
@@ -251,7 +281,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
          was not, the two sides are just the two sides. */
       h('thead', h('tr', (byImps ? IMP_COLUMNS : COLUMNS)
         .map((t) => (played ? t : t.replace(/^We/, 'N-S').replace(/^They/, 'E-W')))
-        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t)))),
+        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)))),
       h('tbody', rows),
       footer)),
     /*
@@ -267,5 +297,6 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
               : 'My Table Auction'),
             auctionTable(shown.result.auction, review.vul))
         : null,
-      diagram));
+      diagram,
+      solverBox(review.hands, review.dealer, review.vul)));
 }

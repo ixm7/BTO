@@ -8,10 +8,12 @@ import { cardImps, cardTotal, impText, pairOf, scorecard } from '../tournament/r
 import { collect, describe, pack, unpack } from './backup';
 import { qrSvg } from './qr';
 import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
+import { ddFailed, ddTricks, onDdReady } from './ddClient';
+import { ddPercents, ddRecords, pairsOfRanking, squaresPlayed, type DdRecord } from '../tournament/doubleDummy';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
-import { firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
+import { boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
 import { wakeIn } from './ticker';
@@ -207,36 +209,50 @@ function startReveal(board: number, hasPlay: boolean): boolean {
  * the copy the page kept — fetched when somebody asks, because it is the
  * largest thing a tournament carries and most of the time nobody looks.
  */
-let pastRecords: { number: number; data: HandRecords } | null = null;
-let pastLoading = false;
-let pastError: string | null = null;
+const pastRecords = new Map<number, { data?: HandRecords; error?: string }>();
+/** The tournament whose hands are open on its page, if any. */
+let pastOpen: number | null = null;
 
-/** Open the hands of a finished tournament, fetching them the first time. */
-function openPastRecords(l: Listing): void {
-  if (pastRecords?.number === l.number) { pastRecords = null; render(); return; }
+/** Read a finished tournament's hands, once: the results are measured against them too. */
+function fetchPastRecords(l: Listing): void {
   const d = directory();
-  if (!d) return;
-  pastLoading = true; pastError = null; recBoard = null; recTable = null; recMode = 'mine';
-  render();
+  if (!d || pastRecords.has(l.number)) return;
+  const got: { data?: HandRecords; error?: string } = {};
+  pastRecords.set(l.number, got);
   void (async () => {
     try {
       const data = await d.records(l.number);
       if (!data) throw new Error('This tournament did not write its hands down.');
-      pastRecords = { number: l.number, data };
-    } catch (e) { pastError = (e as Error).message; }
-    pastLoading = false;
+      got.data = data;
+    } catch (e) { got.error = (e as Error).message; }
     render();
   })();
 }
 
+/** The name this player is in a tournament under: the one they entered it with. */
+function myNameIn(l: Listing): string {
+  const me = myId();
+  return (me && l.registrations?.find((r) => r.login.toLowerCase() === me)?.name) || settings.name;
+}
+
+/** Open the hands of a finished tournament, fetching them the first time. */
+function openPastRecords(l: Listing): void {
+  if (pastOpen === l.number) { pastOpen = null; render(); return; }
+  pastOpen = l.number; recBoard = null; recTable = null; recMode = 'mine';
+  /* One that could not be read before is tried again when it is asked for. */
+  if (pastRecords.get(l.number)?.error) pastRecords.delete(l.number);
+  fetchPastRecords(l);
+  render();
+}
+
 /** The records panel for a tournament nobody is playing any more. */
 function pastRecordsPanel(l: Listing): HTMLElement | null {
-  if (pastLoading) return h('div.panel', h('p.muted', 'Reading the hands\u2026'));
-  if (pastError) return h('div.panel', h('div.error', pastError));
-  if (pastRecords?.number !== l.number) return null;
-  const data = pastRecords.data;
+  if (pastOpen !== l.number) return null;
+  const { data, error } = pastRecords.get(l.number) ?? {};
+  if (error) return h('div.panel', h('div.error', error));
+  if (!data) return h('div.panel', h('p.muted', 'Reading the hands\u2026'));
   const state = stateOfRecords(data, l.meta.name);
-  return renderRecords(state, pairOfName(data, settings.name), { board: recBoard, table: recTable, mode: recMode }, {
+  return renderRecords(state, pairOfName(data, myNameIn(l)), { board: recBoard, table: recTable, mode: recMode }, {
     pickBoard: (b) => { recBoard = b; recTable = null; render(); },
     pickTable: (t) => { recTable = t; render(); },
     setMode: (m) => { recMode = m; recTable = null; render(); },
@@ -1883,7 +1899,7 @@ function detailView(l: Listing): HTMLElement {
       l.readError ? h('div.error', { style: 'margin-top:10px' },
         `The entry list could not be read, so this page cannot tell who has registered. ${l.readError}`) : null),
     l.results
-      ? h('div.panel', { style: 'margin-top:14px' },
+      ? h('div.panel', { style: 'margin-top:14px' }, h('div.final-results',
           h('div.row', h('h3', 'Final Results'), h('span.spacer'),
             /* The hands outlive the session that played them, so a player can
                go back over a board a week later, from any browser. */
@@ -1891,9 +1907,9 @@ function detailView(l: Listing): HTMLElement {
               ? h('button.open.inline', {
                   onclick: () => openPastRecords(l),
                   title: 'The deal, the bidding at every table and what it scored, board by board',
-                }, pastRecords?.number === l.number ? 'Hide Hand Records' : 'Show Hand Records')
+                }, pastOpen === l.number ? 'Hide Hand Records' : 'Show Hand Records')
               : null),
-          resultsTable(l.results))
+          pastResultsTable(l, l.results)))
       : null,
     l.results ? pastRecordsPanel(l) : null,
     /* The entry list is for a tournament that has not happened yet: who is in,
@@ -1925,16 +1941,61 @@ function detailView(l: Listing): HTMLElement {
           : l.readError ?? 'Could not load registrations.')));
 }
 
-function resultsTable(r: TournamentResults): HTMLElement {
-  if (r.scoring === 'imps') {
-    return h('div.table-scroll', h('table.list.gridded',
-      h('thead', h('tr', h('th.num', 'Rank'), h('th', 'Pair'), h('th', 'Dir'), h('th.num', 'IMPs'))),
-      h('tbody', r.rankings.map((x) => h('tr', h('td.num', x.rank), h('td', x.players), h('td', x.direction), h('td.num', impsText(x.imps ?? 0)))))));
-  }
-  return h('div.table-scroll', h('table.list.gridded',
-    h('thead', h('tr', h('th.num', 'Rank'), h('th', 'Pair'), h('th', 'Dir'), h('th.num', 'Score'), h('th.num', 'MP'))),
-    h('tbody', r.rankings.map((x) => h('tr', h('td.num', x.rank), h('td', x.players), h('td', x.direction),
-      h('td.num', `${Math.round(x.percent)}%`), h('td.num', `${x.matchpoints}/${x.maxMatchpoints}`))))));
+/** The results of a tournament read back from its page, measured against its hands where it kept them. */
+function pastResultsTable(l: Listing, r: TournamentResults): HTMLElement {
+  const name = myNameIn(l).trim().toLowerCase();
+  const isMe = (players: string): boolean => !!name && players.split(' & ').some((x) => x.trim().toLowerCase() === name);
+  if (!l.records) return resultsTable(r, null, isMe);
+  fetchPastRecords(l);
+  const got = pastRecords.get(l.number);
+  if (!got?.data) return resultsTable(r, got?.error ? null : 'reading', isMe);
+  return resultsTable(r, stateOfRecords(got.data, l.meta.name), pairOfName(got.data, myNameIn(l)) ?? isMe);
+}
+
+/** Every pair against the double-dummy result, or null while the solver is at it. */
+function ddOf(state: TState): DdRecord[] | null {
+  const tricks = new Map([...squaresPlayed(state)].map(([board, squares]) =>
+    [board, ddTricks(boardFor(state.config, board), squares)] as const));
+  if (!ddFailed() && [...tricks.values()].includes(null)) return null;
+  return ddRecords(state, (board) => tricks.get(board) ?? null);
+}
+
+const DD_OF = 'of Double Dummy result for the contract played';
+
+/** One pair's boards as a bar: past the target, on it, and short of it. */
+function ddCell(r: DdRecord | null | undefined): HTMLElement {
+  if (r === null) return h('td.dd', h('span.muted', { 'data-tip': 'The solver is working through the boards.' }, '\u2026'));
+  const pct = r && ddPercents(r);
+  if (!r || !pct) return h('td.dd', h('span.muted', { 'data-tip': 'No contract here to compare with the double dummy result.' }, '\u2014'));
+  const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short | ${DD_OF}`;
+  const part = (cls: string, n: number): HTMLElement | null => (n ? h(`i.${cls}`, { style: `flex-grow:${n}` }) : null);
+  return h('td.dd', h('div.ddbar', { role: 'img', 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-label': tip },
+    part('dd-over', r.exceeded), part('dd-met', r.met), part('dd-short', r.short)));
+}
+
+/**
+ * The ranking. Given the boards as well, it carries what each pair made of
+ * their contracts against the solver; `mine` marks the reader's own line, by
+ * pair where the boards say which that is and by name where they do not.
+ */
+function resultsTable(r: TournamentResults, boards: TState | 'reading' | null, mine: number | null | ((players: string) => boolean)): HTMLElement {
+  const byImps = r.scoring === 'imps';
+  const state = boards === 'reading' ? null : boards;
+  const pairs = state ? pairsOfRanking(r.rankings, state) : null;
+  const dd = state ? ddOf(state) : null;
+  const headTip = `Exceeded | Met | Fell Short | ${DD_OF}`;
+  return h('div.table-scroll', h('table.list.gridded.ranking',
+    h('thead', h('tr', h('th.num', 'Rank'), h('th', 'Pair'), h('th', 'Dir'),
+      byImps ? h('th.num', 'IMPs') : [h('th.num', 'Score'), h('th.num', 'MP')],
+      boards ? h('th.dd', h('span', { 'data-tip': headTip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-description': headTip }, 'Double Dummy')) : null)),
+    h('tbody', r.rankings.map((x, i) => {
+      const pair = pairs?.[i] ?? null;
+      const me = typeof mine === 'function' ? mine(x.players) : mine !== null && pair === mine;
+      return h(`tr${me ? '.me' : ''}`, me ? { 'aria-current': 'true' } : {}, h('td.num', x.rank), h('td', x.players), h('td', x.direction),
+        byImps ? h('td.num', impsText(x.imps ?? 0))
+          : [h('td.num', `${Math.round(x.percent)}%`), h('td.num', `${x.matchpoints}/${x.maxMatchpoints}`)],
+        boards ? ddCell(!state || dd === null ? null : pair === null ? undefined : dd[pair]) : null);
+    }))));
 }
 
 /** The system a player prefers, said in the few words they chose. */
@@ -4698,8 +4759,8 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       ? h('div.panel',
           h('h3', 'Tournament Aborted'),
           h('p', 'Every table was left without a player, so the tournament was called off. The boards played so far are below.'),
-          resultsTable(toResults(state)))
-      : h('div.panel', h('h3', 'Tournament Finished'), resultsTable(toResults(state))));
+          resultsTable(toResults(state), state, myPair))
+      : h('div.panel', h('h3', 'Tournament Finished'), resultsTable(toResults(state), state, myPair)));
     const d = directory();
     if (info.listing && d) {
       const l = info.listing;
@@ -5053,6 +5114,7 @@ document.addEventListener('visibilitychange', () => {
   void checkBuild();
   if (node) { timeoutCue(node); render(); }
 });
+onDdReady(() => render());
 installHoverTips();
 /* A countdown that never moves is worse than none, and the list is read far
    less often than once a minute, so the page redraws itself on the minute. */
