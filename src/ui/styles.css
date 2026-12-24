@@ -860,7 +860,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .linehint button.bid { padding: 1px 8px; border-radius: 6px; background: var(--nav); border-color: var(--nav); color: #fff; font: inherit; line-height: 1.35; }
 .linehint button.bid:hover:not(:disabled) { background: var(--nav-dark); border-color: var(--nav-dark); box-shadow: none; }
 .linepanel { width: 15.5em; max-width: 100%; font-size: .92rem; }
-/* The score box goes under the auction, in the corner beside the hands that
+/* The solver box goes under the auction, in the corner beside the hands that
    was empty, and stays there while a line is played: the hands and the box
    keep their places, and the controls come in on the right, or under the
    hands where there is no room to the right. On a screen too narrow for two

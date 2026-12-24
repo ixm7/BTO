@@ -1,6 +1,6 @@
 /**
  * Playing a finished deal through against the solver. A number picked in the
- * score box sets the contract; from there every card that may be played
+ * solver box sets the contract; from there every card that may be played
  * carries the tricks its side ends up with, and a click plays it.
  */
 import { SEATS, SUIT_SYMBOLS, cardSuit, rankChar, sideOf, sortForDisplay, type Card, type Seat, type Strain } from '../engine/cards';
@@ -64,7 +64,7 @@ function backToPlace(settled: boolean): void {
 }
 
 /**
- * A number in the score box: opens its line, or closes the one that is open.
+ * A number in the solver box: opens its line, or closes the one that is open.
  * Under seven tricks there is no contract to play, so it is only a number;
  * it is still marked when the table's own contract, which went down, is the
  * one being played.
@@ -124,7 +124,7 @@ export function lineMiddle(line: Line, tricks: number | undefined): HTMLElement[
   ];
 }
 
-/** Beside the hands, over the score box: whose card it is, what the colours mean, the controls, and the tricks so far. */
+/** Beside the hands, over the solver box: whose card it is, what the colours mean, the controls, and the tricks so far. */
 export function linePanel(hands: Deal, line: Line): HTMLElement {
   const { play, totals, square } = line;
   const over = isPlayOver(play);

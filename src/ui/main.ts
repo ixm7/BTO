@@ -2547,12 +2547,12 @@ const openResultsExample = (): void => openExample('Results Analysis', 'results-
   'Final results of a tournament. Beside each pair\u2019s rank and score, a Double Dummy bar shows the share of '
   + 'boards on which they exceeded (dark blue), met (pale blue) or fell short of (orange) the double dummy result for the contract played.');
 
-const openScoreBoxExample = (): void => openExample('Score Boxes', 'score-box.png', 560, 446,
-  'A score box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
+const openSolverBoxExample = (): void => openExample('Solver Boxes', 'score-box.png', 560, 446,
+  'A solver box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
   + 'with Par Score 100 and Par East-West four hearts doubled, down one. Beside it, the tooltip that explains double dummy, the table and par.');
 
 const openLineExample = (): void => openExample('Play with Solver Hints', 'solver-line-of-play.png', 931, 783,
-  'A line of play in the hand records. East\u2019s nine tricks in spades are picked in the score box, South is on lead, and each of '
+  'A line of play in the hand records. East\u2019s nine tricks in spades are picked in the solver box, South is on lead, and each of '
   + 'South\u2019s cards carries the tricks it leads to: blue for the best cards, orange for those that cost tricks.');
 
 /**
@@ -2588,9 +2588,9 @@ function openAbout(): void {
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
       h('li', exampleLink('Results Analysis', 'results-analysis.png', openResultsExample), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
         + 'short of the best possible result for the contracts played.'),
-      h('li', exampleLink('Score Boxes', 'score-box.png', openScoreBoxExample), ' For every board, hand records use the solver to show the tricks each player '
+      h('li', exampleLink('Solver Boxes', 'score-box.png', openSolverBoxExample), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
-      h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any blue number in a Score Box to '
+      h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any blue number in a Solver Box to '
         + 'play that contract card by card, with the tricks each card leads to.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
