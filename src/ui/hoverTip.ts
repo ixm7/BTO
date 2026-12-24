@@ -68,13 +68,14 @@ export function installHoverTips(): void {
     if (tip.dataset.key !== key) {
       tip.classList.toggle('keyed', keys.length > 0);
       if (el?.dataset.tipTerms !== undefined) {
-        /* A paragraph to each term, the term itself picked out up to its colon. */
+        /* A paragraph to each term, the term itself picked out up to its colon.
+           One with no colon is the title of the rest. */
         tip.replaceChildren(...text.split('\n\n').flatMap((para, i): (Node | string)[] => {
           const cut = para.indexOf(':') + 1;
           const term = document.createElement('b');
-          term.className = 'tip-term';
-          term.textContent = para.slice(0, cut);
-          return [i ? '\n\n' : '', term, para.slice(cut)];
+          term.className = cut ? 'tip-term' : 'tip-title';
+          term.textContent = cut ? para.slice(0, cut) : para;
+          return [i ? '\n\n' : '', term, cut ? para.slice(cut) : ''];
         }));
       } else if (keys.length === 0) tip.replaceChildren(text);
       else {

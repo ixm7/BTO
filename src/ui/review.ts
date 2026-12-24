@@ -127,7 +127,7 @@ export function dealDiagram(o: {
 }
 
 const SOLVER_TIP = [
-  'Double dummy: what best play by all four players would give if everyone could see all the cards.',
+  'Double Dummy Solver Scores',
   'The table: each number is the tricks that player would take as declarer (N, S, E or W) with that suit as trumps. '
     + 'For example, 10 in the E row under \u2660 means East makes 4\u2660 exactly.',
   'Par: the result when both sides also bid perfectly, so that neither could do better by bidding on. '
