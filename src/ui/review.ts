@@ -11,9 +11,9 @@ import { isVulnerable, type Vulnerability } from '../engine/deal';
 import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
 import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
-import { parOf } from '../tournament/doubleDummy';
+import { parOf, readResult } from '../tournament/doubleDummy';
 import { ddFailed, ddTricks } from './ddClient';
-import { lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
+import { contractButton, lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
 import { h } from './dom';
 
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -141,12 +141,14 @@ const SOLVER_TIP = [
  * What each hand could make in each strain with every card on view, and the
  * par that comes of it: the box a printed hand record has in its corner.
  */
-function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability, line: Line | null, showExample: () => void): HTMLElement {
+function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability, line: Line | null, result: string | null, showExample: () => void): HTMLElement {
+  const bid = result === null ? null : readResult(result);
   const tricks = ddTricks(hands);
   const par = tricks && parOf(tricks, dealer, vul);
   const rows: Seat[] = ['N', 'S', 'E', 'W'];
   return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
-    ddFailed() ? null : h('div.linehint', 'Click a number to ', h('a', {
+    ddFailed() ? null : h('div.linehint', 'Click a number ',
+      bid && result ? ['or ', contractButton(hands, bid.square, result.split(' ')[0] as string), ' '] : null, 'to ', h('a', {
       href: new URL('./solver-line-of-play.png', document.baseURI).href,
       onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showExample(); },
     }, 'play with solver hints'), '.'),
@@ -317,5 +319,5 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
          or not anybody is playing it out. */
       h('div.ddside',
         line ? linePanel(review.hands, line) : null,
-        solverBox(review.hands, review.dealer, review.vul, line, on.showLineExample))));
+        solverBox(review.hands, review.dealer, review.vul, line, shown?.result.text ?? null, on.showLineExample))));
 }

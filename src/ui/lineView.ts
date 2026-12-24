@@ -14,13 +14,16 @@ type Deal = Record<Seat, readonly Card[]>;
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
 const SIDE_NAMES = { NS: 'N-S', EW: 'E-W' } as const;
 const isRed = (s: string): boolean => s === 'H' || s === 'D';
+const tricksText = (n: number): string => `${n} trick${n === 1 ? '' : 's'}`;
 const rankText = (c: Card): string => (rankChar(c) === 'T' ? '10' : rankChar(c));
 
 /** The line being looked at. It belongs to one deal, and is dropped with it. */
-let at: { deal: string; square: Square; played: Card[] } | null = null;
+let at: { deal: string; square: Square; played: Card[]; contract?: string } | null = null;
 
 export interface Line {
   square: Square;
+  /** The contract as it was bid at the table, "3NT", where that is what is being played. */
+  contract?: string;
   play: PlayState;
   /** The number on each card that may be played; null while it is worked out. */
   totals: Map<Card, number> | null;
@@ -31,9 +34,9 @@ export function lineOn(hands: Deal): Line | null {
   if (!at) return null;
   if (at.deal !== keyOf(hands)) { at = null; return null; }
   const play = lineAt(hands as Record<Seat, Card[]>, at.square, at.played);
-  if (isPlayOver(play)) return { square: at.square, play, totals: null };
+  if (isPlayOver(play)) return { square: at.square, contract: at.contract, play, totals: null };
   const solved = ddPosition(play);
-  return { square: at.square, play, totals: solved && lineTotals(play, solved) };
+  return { square: at.square, contract: at.contract, play, totals: solved && lineTotals(play, solved) };
 }
 
 /* The page is drawn afresh after each step, and again when the solver has
@@ -60,9 +63,18 @@ export function squareButton(hands: Deal, square: Square, tricks: number, line: 
   const on = line?.square === square;
   return h(`button.sq${on ? '.on' : ''}`, {
     'data-place': `sq-${square}`, 'aria-pressed': on ? 'true' : 'false',
-    'aria-label': `${tricks} tricks for ${SEAT_NAMES[square[0] as Seat]} in ${square[1] === 'N' ? 'no trumps' : SUIT_SYMBOLS[square[1] as Strain]}. ${on ? 'Close the line of play' : 'Play it through'}`,
+    'aria-label': `${tricksText(tricks)} for ${SEAT_NAMES[square[0] as Seat]} in ${square[1] === 'N' ? 'no trumps' : SUIT_SYMBOLS[square[1] as Strain]}. ${on ? 'Close the line of play' : 'Play it through'}`,
     onclick: (e: Event) => go(e, on ? null : { deal: keyOf(hands), square, played: [] }),
   }, String(tricks));
+}
+
+/** The contract a table was in, as a button that plays that one through. */
+export function contractButton(hands: Deal, square: Square, contract: string): HTMLElement {
+  const what = `Play ${contract} by ${SEAT_NAMES[square[0] as Seat]}, the contract at the table`;
+  return h('button.bid', {
+    type: 'button', 'data-place': 'contract', 'aria-label': what,
+    onclick: (e: Event) => go(e, { deal: keyOf(hands), square, played: [], contract }),
+  }, contract);
 }
 
 /** One suit of a hand in a line of play: cards gone are faded, cards that may be played are buttons. */
@@ -75,7 +87,7 @@ export function lineSuit(cards: readonly Card[], seat: Seat, suit: string, line:
     if (n !== undefined) {
       return h(`button.lc${n === best ? '.keeps' : '.costs'}`, {
         'data-place': 'card',
-        'aria-label': `${rankText(c)}${SUIT_SYMBOLS[cardSuit(c)]}: ${n} tricks for ${SIDE_NAMES[sideOf(seat)]}`,
+        'aria-label': `${rankText(c)}${SUIT_SYMBOLS[cardSuit(c)]}: ${tricksText(n)} for ${SIDE_NAMES[sideOf(seat)]}`,
         onclick: (e: Event) => { if (at) go(e, { ...at, played: [...at.played, c] }); },
       }, rankText(c), h('sub', String(n)));
     }
@@ -89,10 +101,11 @@ export function lineSuit(cards: readonly Card[], seat: Seat, suit: string, line:
 export function lineMiddle(line: Line, tricks: number | undefined): HTMLElement[] {
   const { play, square } = line;
   const strain = square[1] as Strain;
-  /* What it makes is the contract; short of seven tricks there is none to name. */
+  /* The table's own contract is what it was. For a number out of the box, what
+     it makes is the contract; short of seven tricks there is none to name. */
   const level = tricks !== undefined && tricks >= 7 ? String(tricks - 6) : '';
   return [
-    h('div', h('b', `${level}${SUIT_SYMBOLS[strain]} by ${SEAT_NAMES[square[0] as Seat]}`)),
+    h('div', h('b', `${line.contract ?? `${level}${SUIT_SYMBOLS[strain]}`} by ${SEAT_NAMES[square[0] as Seat]}`)),
     h('div', `N-S ${tricksOf(play, 'NS')} \u00b7 E-W ${tricksOf(play, 'EW')}`),
     h('div.on-table', play.trick.length
       ? play.trick.map((t) => h(`span${isRed(cardSuit(t.card)) ? '.r' : ''}`, h('small', t.seat), `${SUIT_SYMBOLS[cardSuit(t.card)]}${rankText(t.card)}`))
@@ -113,7 +126,7 @@ export function linePanel(hands: Deal, line: Line): HTMLElement {
   const tricks = lineTricks(hands as Record<Seat, Card[]>, square, played);
   return h('div.linepanel',
     h('div.linesay', { 'aria-live': 'polite' }, over ? 'All thirteen tricks are played.'
-      : totals ? [h('b', `${SEAT_NAMES[play.turn]} to play.`), ` Best for ${side}: ${Math.max(...totals.values())} tricks.`]
+      : totals ? [h('b', `${SEAT_NAMES[play.turn]} to play.`), ` Best for ${side}: ${tricksText(Math.max(...totals.values()))}.`]
       : ddFailed() ? 'The solver could not be loaded.' : [h('b', `${SEAT_NAMES[play.turn]} to play.`), ' Solving\u2026']),
     h('div.linekey', h('i.keeps'), 'Best ', h('i.costs'), 'Costs tricks'),
     h('div.linectl',
