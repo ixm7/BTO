@@ -147,6 +147,7 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
   const par = tricks && parOf(tricks, dealer, vul);
   const rows: Seat[] = ['N', 'S', 'E', 'W'];
   return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
+    h('h4', 'Solver Box'),
     ddFailed() ? null : h('div.linehint', 'Click a blue number ',
       bid && result ? ['or ', contractButton(hands, bid.square, result.split(' ')[0] as string), ' '] : null, 'to ', h('a', {
       href: new URL('./solver-line-of-play.png', document.baseURI).href,
@@ -315,9 +316,8 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         : null,
       diagram,
       /* What goes with the play stands apart from the box, which says what
-         could be made whether or not anybody is playing it out. While
-         somebody is, the box gives way: under the auction where the screen has
-         the room, and otherwise gone until the line is closed. */
+         could be made whether or not anybody is playing it out. The two are
+         placed separately where there is room for columns. */
       h('div.ddside',
         line ? linePanel(review.hands, line) : null,
         solverBox(review.hands, review.dealer, review.vul, line, shown?.result.text ?? null, on.showLineExample))));

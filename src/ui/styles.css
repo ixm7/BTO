@@ -821,7 +821,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 }
 .deal-wrap > .bidblock { flex: 0 0 auto; }
 .deal-wrap > .deal { flex: 0 1 auto; }
-.bidblock h4 { margin: 0 0 6px; }
+.bidblock h4, .ddblock h4 { margin: 0 0 6px; }
 /* The auction sizes its own type to its own width, which beside the deal left
    it set in something half the size of the cards it sits next to. Here it is
    given a width of the hands' order and the hands' type size, so that the two
@@ -860,23 +860,32 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .linehint button.bid { padding: 1px 8px; border-radius: 6px; background: var(--nav); border-color: var(--nav); color: #fff; font: inherit; line-height: 1.35; }
 .linehint button.bid:hover:not(:disabled) { background: var(--nav-dark); border-color: var(--nav-dark); box-shadow: none; }
 .linepanel { width: 15.5em; max-width: 100%; font-size: .92rem; }
-/* While a line is played the score box gives way to it. On a wide screen it
-   goes under the auction, in the corner beside the hands that was empty; on
-   any other it is put away until the line is closed. */
-.deal-wrap.playing .ddblock { display: none; }
-.deal-wrap.playing > .ddside { align-self: flex-start; }
-@media (min-width: 1200px) {
-  .deal-wrap.playing {
+/* The score box goes under the auction, in the corner beside the hands that
+   was empty, and stays there while a line is played: the hands and the box
+   keep their places, and the controls come in on the right, or under the
+   hands where there is no room to the right. On a screen too narrow for two
+   columns everything is stacked, and the box is put away until the line is
+   closed. */
+@media (min-width: 800px) {
+  .deal-wrap {
     display: grid; justify-content: normal; gap: 16px 24px;
+    grid-template-columns: 228px minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+    grid-template-areas: "bid deal" "box deal" "box panel";
+  }
+  .deal-wrap > .ddside { display: contents; }
+  .deal-wrap > .bidblock { grid-area: bid; width: auto; }
+  .deal-wrap > .deal { grid-area: deal; align-self: start; }
+  .deal-wrap .linepanel { grid-area: panel; justify-self: center; }
+  .deal-wrap .ddblock { grid-area: box; align-self: start; }
+}
+@media (min-width: 1200px) {
+  .deal-wrap {
     grid-template-columns: 228px minmax(0, 1fr) 210px; grid-template-rows: auto 1fr;
     grid-template-areas: "bid deal panel" "box deal panel";
   }
-  .deal-wrap.playing > .ddside { display: contents; }
-  .deal-wrap.playing > .bidblock { grid-area: bid; width: auto; }
-  .deal-wrap.playing > .deal { grid-area: deal; align-self: start; }
-  .deal-wrap.playing .linepanel { grid-area: panel; width: auto; }
-  .deal-wrap.playing .ddblock { display: block; grid-area: box; align-self: start; }
+  .deal-wrap .linepanel { width: auto; justify-self: stretch; }
 }
+@media (max-width: 799.98px) { .deal-wrap.playing .ddblock { display: none; } }
 .linekey { display: flex; align-items: center; gap: 5px; margin: 5px 0; font-size: .85rem; }
 .linekey i { width: 1em; height: 1em; border: 1px solid #55625c; border-radius: 3px; }
 .linekey i.costs { margin-left: 9px; }
