@@ -100,7 +100,7 @@ export function lineMiddle(line: Line, tricks: number | undefined): HTMLElement[
   ];
 }
 
-/** Under the box: whose card it is, what the colours mean, the controls, and the tricks so far. */
+/** Beside the hands, over the score box: whose card it is, what the colours mean, the controls, and the tricks so far. */
 export function linePanel(hands: Deal, line: Line): HTMLElement {
   const { play, totals, square } = line;
   const over = isPlayOver(play);

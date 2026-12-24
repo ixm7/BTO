@@ -34,6 +34,8 @@ export interface RecordsHandlers {
   pickBoard(board: number): void;
   pickTable(table: number): void;
   setMode(mode: RecordsMode): void;
+  /** The picture of a line of play, for a reader who has not tried one. */
+  showLineExample(): void;
 }
 
 /** One hand written the way a hand record prints it: a line per suit. */
@@ -139,12 +141,15 @@ const SOLVER_TIP = [
  * What each hand could make in each strain with every card on view, and the
  * par that comes of it: the box a printed hand record has in its corner.
  */
-function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability, line: Line | null): HTMLElement {
+function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vulnerability, line: Line | null, showExample: () => void): HTMLElement {
   const tricks = ddTricks(hands);
   const par = tricks && parOf(tricks, dealer, vul);
   const rows: Seat[] = ['N', 'S', 'E', 'W'];
-  /* With a line open the box is a control panel, and the explanation of it would only be in the way. */
-  return h('div.ddblock', line ? {} : { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
+  return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
+    ddFailed() ? null : h('div.linehint', 'Click a number to ', h('a', {
+      href: new URL('./solver-line-of-play.png', document.baseURI).href,
+      onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showExample(); },
+    }, 'play with solver hints'), '.'),
     h('table.ddtable', { 'aria-label': 'Double dummy tricks by declarer and strain' },
       h('thead', h('tr', h('td', ''), STRAINS.map((s) => h(`th${isRed(s) ? '.r' : ''}`, { scope: 'col' }, SUIT_SYMBOLS[s])))),
       h('tbody', rows.map((d) => h('tr', h('th', { scope: 'row', 'aria-label': SEAT_NAMES[d] }, d),
@@ -152,8 +157,7 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
     par
       ? [h('div.par', `Par Score: ${par.score}`),
          h('div.par', 'Par: ', par.contracts.length ? par.contracts.map((c, i) => [i ? ', ' : '', h('span', c.replace(/ /g, '\u00a0'))]) : 'Passed out')]
-      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'),
-    line ? linePanel(hands, line) : tricks ? h('div.muted.linehint', 'Click a number to play it through.') : null);
+      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'));
 }
 
 const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
@@ -308,5 +312,10 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
             auctionTable(shown.result.auction, review.vul))
         : null,
       diagram,
-      solverBox(review.hands, review.dealer, review.vul, line)));
+      /* What goes with the play stands next to the hands being played, over
+         the box and apart from it: the box says what could be made, whether
+         or not anybody is playing it out. */
+      h('div.ddside',
+        line ? linePanel(review.hands, line) : null,
+        solverBox(review.hands, review.dealer, review.vul, line, on.showLineExample))));
 }

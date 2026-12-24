@@ -105,7 +105,7 @@ export function installHoverTips(): void {
      a tap on it does nothing else, the tap shows it. */
   let touched = false;
   document.addEventListener('pointerdown', (e) => { touched = e.pointerType === 'touch'; }, { capture: true, passive: true });
-  document.addEventListener('click', (e) => { if (touched && !(e.target as Element | null)?.closest?.('button')) show(e, '[data-tip-keys], [data-tip-tap]'); });
+  document.addEventListener('click', (e) => { if (touched && !(e.target as Element | null)?.closest?.('button, a')) show(e, '[data-tip-keys], [data-tip-tap]'); });
   /* Leaving the window, scrolling or clicking puts it away. */
   document.addEventListener('pointerleave', hide);
   document.addEventListener('pointerdown', hide, { passive: true });

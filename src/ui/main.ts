@@ -255,6 +255,7 @@ function pastRecordsPanel(l: Listing): HTMLElement | null {
   return renderRecords(state, pairOfName(data, myNameIn(l)), { board: recBoard, table: recTable, mode: recMode }, {
     pickBoard: (b) => { recBoard = b; recTable = null; render(); },
     pickTable: (t) => { recTable = t; render(); },
+    showLineExample: openLineExample,
     setMode: (m) => { recMode = m; recTable = null; render(); },
   });
 }
@@ -2550,6 +2551,10 @@ const openScoreBoxExample = (): void => openExample('Score Boxes', 'score-box.pn
   'A score box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
   + 'with Par Score 100 and Par East-West four hearts doubled, down one. Beside it, the tooltip that explains double dummy, the table and par.');
 
+const openLineExample = (): void => openExample('Play with Solver Hints', 'solver-line-of-play.png', 931, 783,
+  'A line of play in the hand records. East\u2019s nine tricks in spades are picked in the score box, South is on lead, and each of '
+  + 'South\u2019s cards carries the tricks it leads to: blue for the best cards, orange for those that cost tricks.');
+
 /**
  * A link to an example. Its address is the picture's own, so that a copy of
  * the link, or a new tab opened from it, is the picture and not this site;
@@ -2585,6 +2590,8 @@ function openAbout(): void {
         + 'short of the best possible result for the contracts played.'),
       h('li', exampleLink('Score Boxes', 'score-box.png', openScoreBoxExample), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
+      h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any number in a Score Box to '
+        + 'play that contract card by card, with the tricks each card leads to.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),
@@ -4737,6 +4744,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
     return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode }, {
       pickBoard: (b) => { recBoard = b; recTable = null; render(); },
       pickTable: (t) => { recTable = t; render(); },
+      showLineExample: openLineExample,
       setMode: (m) => { recMode = m; recTable = null; render(); },
     }));
   }

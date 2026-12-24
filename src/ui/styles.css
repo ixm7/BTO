@@ -273,7 +273,7 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 dialog:has(.about) { width: min(760px, calc(100vw - 32px)); }
 .about { display: grid; gap: 10px; max-height: min(76vh, 760px); overflow-y: auto; padding-right: 4px; }
 dialog:has(.example) { width: fit-content; max-width: calc(100vw - 32px); }
-.about .example { max-width: 100%; height: auto; display: block; }
+.about .example { width: auto; height: auto; max-width: 100%; max-height: calc(76vh - 24px); display: block; }
 .about h3 { margin: 8px 0 0; font-size: 1em; }
 .about p, .about ul, .about ol { margin: 0; }
 .about ul, .about ol { padding-left: 20px; display: grid; gap: 6px; }
@@ -830,7 +830,8 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .handblock.me { box-shadow: 0 0 0 3px rgba(31, 92, 69, .22); }
 
 /* The solver's box: tricks by declarer and strain, and par under it. */
-.deal-wrap > .ddblock { flex: 0 0 auto; align-self: center; cursor: help; }
+.deal-wrap > .ddside { flex: 0 0 auto; align-self: center; }
+.ddblock { width: fit-content; cursor: help; }
 .ddtable { border-collapse: collapse; background: #fff; font-size: clamp(.9rem, 1vw, 1.08rem); font-variant-numeric: tabular-nums; }
 .ddtable th, .ddtable tbody td { border: 1px solid #8d9a94; padding: 2px 0; width: 2.1em; text-align: center; }
 .ddtable th { background: #eceade; font-weight: 700; }
@@ -845,9 +846,10 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .ddtable .sq { display: block; width: 100%; min-height: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
 .ddtable .sq:hover { background: #dcebf5; }
 .ddtable .sq.on { background: #0b5394; color: #fff; font-weight: 700; }
-.linehint { font-size: .85rem; margin-top: 4px; max-width: 15em; }
-.deal-wrap > .ddblock:has(.linepanel) { cursor: auto; align-self: flex-start; }
-.linepanel { width: 15.5em; max-width: 100%; margin-top: 10px; font-size: .92rem; }
+.linehint { font-weight: 700; margin-bottom: 8px; max-width: 15.5em; }
+.linehint a { color: var(--accent); text-decoration: underline; }
+.deal-wrap > .ddside:has(.linepanel) { align-self: flex-start; }
+.linepanel { width: 15.5em; max-width: 100%; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-size: .92rem; }
 .linekey { display: flex; align-items: center; gap: 5px; margin: 5px 0; font-size: .85rem; }
 .linekey i { width: 1em; height: 1em; border: 1px solid #55625c; border-radius: 3px; }
 .linekey i.costs { margin-left: 9px; }
