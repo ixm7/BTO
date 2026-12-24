@@ -270,8 +270,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 
 /* The About dialog: a page of prose, so it wants a wider, calmer measure
    than a form does, and a scroll of its own rather than a very tall box. */
-dialog:has(.about) { width: min(680px, calc(100vw - 32px)); }
-.about { display: grid; gap: 10px; max-height: min(70vh, 760px); overflow-y: auto; padding-right: 4px; }
+dialog:has(.about) { width: min(760px, calc(100vw - 32px)); }
+.about { display: grid; gap: 10px; max-height: min(76vh, 760px); overflow-y: auto; padding-right: 4px; }
 .about h3 { margin: 8px 0 0; font-size: 1em; }
 .about p, .about ul, .about ol { margin: 0; }
 .about ul, .about ol { padding-left: 20px; display: grid; gap: 6px; }

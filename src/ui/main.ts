@@ -2557,6 +2557,10 @@ function openAbout(): void {
       h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
+      h('li', h('b', 'Results Analysis.'), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
+        + 'short of the best possible result for the contracts played.'),
+      h('li', h('b', 'Score Boxes.'), ' For every board, hand records use the solver to show the tricks each player '
+        + 'can make in each suit and no trumps, plus the par score and contract.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),
