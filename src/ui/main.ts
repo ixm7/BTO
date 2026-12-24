@@ -2547,13 +2547,13 @@ const openResultsExample = (): void => openExample('Results Analysis', 'results-
   'Final results of a tournament. Beside each pair\u2019s rank and score, a Double Dummy bar shows the share of '
   + 'boards on which they exceeded (dark blue), met (pale blue) or fell short of (orange) the double dummy result for the contract played.');
 
-const openSolverBoxExample = (): void => openExample('Solver Boxes', 'score-box.png', 560, 446,
+const openSolverBoxExample = (): void => openExample('Solver Boxes', 'score-box.png', 858, 463,
   'A solver box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
-  + 'with Par Score 100 and Par East-West four hearts doubled, down one. Beside it, the tooltip that explains double dummy, the table and par.');
+  + 'with Par Score minus 660 and Par East-West three no trumps with two overtricks. It sits under the auction, and beside it is the tooltip that explains the table, par and lines of play.');
 
-const openLineExample = (): void => openExample('Play with Solver Hints', 'solver-line-of-play.png', 931, 783,
-  'A line of play in the hand records. East\u2019s nine tricks in spades are picked in the solver box, South is on lead, and each of '
-  + 'South\u2019s cards carries the tricks it leads to: blue for the best cards, orange for those that cost tricks.');
+const openLineExample = (): void => openExample('Play with Solver Hints', 'solver-line-of-play.png', 1159, 466,
+  'A line of play in the hand records. West\u2019s eleven tricks in no trumps are picked in the solver box, East is to play, and each of '
+  + 'East\u2019s cards carries the tricks it leads to: blue for the best cards, orange for those that cost tricks.');
 
 /**
  * A link to an example. Its address is the picture's own, so that a copy of
