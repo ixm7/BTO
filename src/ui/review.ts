@@ -147,7 +147,7 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
   const par = tricks && parOf(tricks, dealer, vul);
   const rows: Seat[] = ['N', 'S', 'E', 'W'];
   return h('div.ddblock', { 'data-tip': SOLVER_TIP, 'data-tip-tap': '', 'data-tip-terms': '' },
-    ddFailed() ? null : h('div.linehint', 'Click a number ',
+    ddFailed() ? null : h('div.linehint', 'Click a blue number ',
       bid && result ? ['or ', contractButton(hands, bid.square, result.split(' ')[0] as string), ' '] : null, 'to ', h('a', {
       href: new URL('./solver-line-of-play.png', document.baseURI).href,
       onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showExample(); },
