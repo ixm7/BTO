@@ -859,8 +859,24 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 /* The table's own contract, in the blue of a button that goes somewhere. */
 .linehint button.bid { padding: 1px 8px; border-radius: 6px; background: var(--nav); border-color: var(--nav); color: #fff; font: inherit; line-height: 1.35; }
 .linehint button.bid:hover:not(:disabled) { background: var(--nav-dark); border-color: var(--nav-dark); box-shadow: none; }
-.deal-wrap > .ddside:has(.linepanel) { align-self: flex-start; }
-.linepanel { width: 15.5em; max-width: 100%; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.linepanel { width: 15.5em; max-width: 100%; font-size: .92rem; }
+/* While a line is played the score box gives way to it. On a wide screen it
+   goes under the auction, in the corner beside the hands that was empty; on
+   any other it is put away until the line is closed. */
+.deal-wrap.playing .ddblock { display: none; }
+.deal-wrap.playing > .ddside { align-self: flex-start; }
+@media (min-width: 1200px) {
+  .deal-wrap.playing {
+    display: grid; justify-content: normal; gap: 16px 24px;
+    grid-template-columns: 228px minmax(0, 1fr) 210px; grid-template-rows: auto 1fr;
+    grid-template-areas: "bid deal panel" "box deal panel";
+  }
+  .deal-wrap.playing > .ddside { display: contents; }
+  .deal-wrap.playing > .bidblock { grid-area: bid; width: auto; }
+  .deal-wrap.playing > .deal { grid-area: deal; align-self: start; }
+  .deal-wrap.playing .linepanel { grid-area: panel; width: auto; }
+  .deal-wrap.playing .ddblock { display: block; grid-area: box; align-self: start; }
+}
 .linekey { display: flex; align-items: center; gap: 5px; margin: 5px 0; font-size: .85rem; }
 .linekey i { width: 1em; height: 1em; border: 1px solid #55625c; border-radius: 3px; }
 .linekey i.costs { margin-left: 9px; }

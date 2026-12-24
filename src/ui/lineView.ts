@@ -45,14 +45,19 @@ export function lineOn(hands: Deal): Line | null {
 let place: string | null = null;
 function go(e: Event, next: typeof at): void {
   place = (e as MouseEvent).detail === 0 ? (e.currentTarget as HTMLElement).dataset.place ?? null : null;
+  /* The box a line is opened from is below the hands on a small screen, and
+     goes when it opens: the hands to play from are brought into view. */
+  const opening = next !== null && next.played.length === 0 && next.square !== at?.square;
   at = next;
   redraw();
+  if (opening) setTimeout(() => document.querySelector('.deal-wrap.playing > .deal')?.scrollIntoView({ block: 'nearest' }), 20);
 }
 function backToPlace(settled: boolean): void {
   const want = place;
   if (!want) return;
   setTimeout(() => {
-    const find = (p: string): HTMLButtonElement | null => document.querySelector(`.deal-wrap button[data-place="${p}"]:not(:disabled)`);
+    const find = (p: string): HTMLButtonElement | undefined =>
+      [...document.querySelectorAll<HTMLButtonElement>(`.deal-wrap button[data-place="${p}"]:not(:disabled)`)].find((b) => b.offsetParent !== null);
     (find(want) ?? (settled ? find('card') ?? find('undo') : null))?.focus({ preventScroll: true });
     if (settled && place === want) place = null;
   }, 0);

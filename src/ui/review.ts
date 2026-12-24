@@ -306,7 +306,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
      * level with the hands, instead of below the whole diagram where it was
      * a scroll away. Too narrow for both and it drops back underneath.
      */
-    h('div.deal-wrap',
+    h(`div.deal-wrap${line ? '.playing' : ''}`,
       shown?.result.auction
         ? h('div.bidblock', h('h4', !played || (others && view.table !== null)
               ? `Table ${shown.result.table + 1} Auction`
@@ -314,9 +314,10 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
             auctionTable(shown.result.auction, review.vul))
         : null,
       diagram,
-      /* What goes with the play stands next to the hands being played, over
-         the box and apart from it: the box says what could be made, whether
-         or not anybody is playing it out. */
+      /* What goes with the play stands apart from the box, which says what
+         could be made whether or not anybody is playing it out. While
+         somebody is, the box gives way: under the auction where the screen has
+         the room, and otherwise gone until the line is closed. */
       h('div.ddside',
         line ? linePanel(review.hands, line) : null,
         solverBox(review.hands, review.dealer, review.vul, line, shown?.result.text ?? null, on.showLineExample))));
