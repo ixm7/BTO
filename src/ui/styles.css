@@ -821,7 +821,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 }
 .deal-wrap > .bidblock { flex: 0 0 auto; }
 .deal-wrap > .deal { flex: 0 1 auto; }
-.bidblock h4, .ddblock h4 { margin: 0 0 6px; }
+.bidblock h4 { margin: 0 0 6px; }
 /* The auction sizes its own type to its own width, which beside the deal left
    it set in something half the size of the cards it sits next to. Here it is
    given a width of the hands' order and the hands' type size, so that the two
