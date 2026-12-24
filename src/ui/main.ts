@@ -2538,9 +2538,13 @@ function phoneMenu(): HTMLElement {
 
 /** A picture of something the site shows, for a reader who has not played a tournament to see it in. */
 function openExample(title: string, file: string, width: number, height: number, alt: string): void {
-  dialog(title, () => h('div.about', h('img.example', {
-    src: new URL(`./${file}`, document.baseURI).href, width, height, alt,
-  })), undefined, 'Close');
+  /* On a phone it is shrunk past reading. On a page of its own the browser
+     lets it be zoomed, and coming back finds the site where it was. */
+  const src = new URL(`./${file}`, document.baseURI).href;
+  dialog(title, () => h('div.about',
+    h('a.example-link', { href: src, target: '_blank', rel: 'noopener', title: 'Open in a new tab' },
+      h('img.example', { src, width, height, alt })),
+    h('span.phone-only.muted', 'Tap the picture, then pinch to zoom.')), undefined, 'Close');
 }
 
 const openResultsExample = (): void => openExample('Results Analysis', 'results-analysis.png', 872, 205,
