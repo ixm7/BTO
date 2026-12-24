@@ -1,5 +1,9 @@
 :root {
   --paper: #f5f2ea;
+  /* The page behind everything: a pale sage, from the table's own green, so that
+     the cream of the boxes and the buttons lifts off it. Quiet text that sits
+     straight on it is set darker than the same text inside a box. */
+  --page: #c8d7ce;
   --card: #fffdf8;
   --ink: #1c2a24;
   --muted: #5f6d66;
@@ -48,7 +52,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  background: var(--paper); color: var(--ink);
+  background: var(--page); color: var(--ink);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 0; text-wrap: balance; }
@@ -135,14 +139,15 @@ button.open.entered.starting { animation: entered-blink 1.1s ease-in-out infinit
 }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.wrap { max-width: var(--page-max); margin: 0 auto; padding: 16px; }
+.wrap { max-width: var(--page-max); margin: 0 auto; padding: 16px; --muted: #46544d; }
+.panel, dialog, .felt { --muted: #5f6d66; }
 /* The table, where width is the game rather than empty page. */
 .wrap.wide { max-width: var(--wrap-max); }
 header.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
 header.top .brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; }
 header.top .brand span { color: var(--muted); font-size: .85rem; }
 .suits b:nth-child(2), .suits b:nth-child(3), .red { color: var(--red); }
-.panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.panel { background: var(--card); border: 1px solid #a3b5aa; border-radius: var(--radius); padding: 14px; }
 .muted { color: var(--muted); }
 .error { background: #fbe9e7; border: 1px solid #e6b3ad; color: #7a1c15; padding: 8px 12px; border-radius: 8px; margin: 10px 0; }
 .note { background: #eef5f0; border: 1px solid #c5dccf; padding: 8px 12px; border-radius: 8px; margin: 10px 0; }
@@ -868,7 +873,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .deal.lining .hl { align-items: baseline; }
 .lcs { display: flex; flex-wrap: wrap; gap: 2px 3px; letter-spacing: 0; }
 .lcs .lc { min-width: 1em; text-align: center; }
-.lcs .gone { opacity: .28; font-weight: 400; }
+.lcs .gone { opacity: .45; font-weight: 400; }
 .lcs .table { outline: 2px solid var(--gold); outline-offset: 0; border-radius: 3px; }
 .lcs button.lc { min-height: 0; margin: 0; padding: 0 3px; border: 1px solid #55625c; border-radius: 4px; box-shadow: none; color: inherit; font: inherit; line-height: 1.3; cursor: pointer; }
 .lcs button.lc:hover { outline: 2px solid var(--ink); }
