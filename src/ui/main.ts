@@ -1329,7 +1329,7 @@ function directoryView(): HTMLElement {
 function openingView(): HTMLElement {
   return h('div',
     h('div.row.backrow',
-      h('button.open.inline', { onclick: () => { location.hash = ''; } }, '\u2190 All Tournaments')),
+      h('button.open.inline', { onclick: toList }, '\u2190 All Tournaments')),
     h('div.panel', { style: 'margin-top:10px' }, h('p.muted', 'Loading tournament\u2026')));
 }
 
@@ -1614,7 +1614,7 @@ async function askDelete(l: Listing): Promise<void> {
             ? (n === 1 ? 'Tournament deleted.' : `${n} tournaments deleted.`)
             : `${r.deleted} deleted and ${r.closed} closed: GitHub allows only closing them from here, and they are off the list.`;
           release();
-          location.hash = '';
+          toList();
           await refresh();
         } catch (x) {
           release();
@@ -1887,7 +1887,7 @@ function detailView(l: Listing): HTMLElement {
        from this view, and where it cannot — registering without a token — the
        link sits with the action it belongs to. */
     h('div.row.backrow',
-      h('button.open.inline', { onclick: () => { location.hash = ''; } }, '← All Tournaments'),
+      h('button.open.inline', { onclick: toList }, '← All Tournaments'),
       noticeTag()),
     whyNot ? h('div.note', { style: 'margin-top:10px' }, whyNot) : null,
     l.noPlayers ? h('div.note', { style: 'margin-top:10px' },
@@ -5106,6 +5106,17 @@ function staleBanner(): HTMLElement | null {
 function openTournament(number: number): void {
   if (location.hash === `#t=${number}`) { if (!node) void route(); }
   else location.hash = `t=${number}`;
+}
+
+/**
+ * Back to the list. Clearing the address does it, by way of `hashchange`,
+ * unless it is clear already: the phone's Back button pressed at a table
+ * empties it without leaving the table, and the tournament's page shown
+ * afterwards would then have no way out.
+ */
+function toList(): void {
+  if (location.hash) location.hash = '';
+  else void route();
 }
 
 async function route(): Promise<void> {
