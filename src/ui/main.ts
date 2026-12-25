@@ -7,9 +7,9 @@ import { planConfig, unmannedTables } from '../tournament/plan';
 import { cardImps, cardTotal, impText, pairOf, scorecard } from '../tournament/review';
 import { collect, describe, pack, unpack } from './backup';
 import { qrSvg } from './qr';
-import { auctionTable, dealDiagram, renderRecords, type RecordsMode } from './review';
+import { auctionTable, ddCell, ddHead, dealDiagram, renderRecords, type RecordsMode } from './review';
 import { ddFailed, ddTricks, onDdReady } from './ddClient';
-import { ddPercents, ddRecords, pairsOfRanking, squaresPlayed, type DdRecord } from '../tournament/doubleDummy';
+import { ddRecords, pairsOfRanking, squaresPlayed, type DdRecord } from '../tournament/doubleDummy';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
@@ -1969,19 +1969,6 @@ function ddOf(state: TState): DdRecord[] | null {
   return ddRecords(state, (board) => tricks.get(board) ?? null);
 }
 
-const DD_OF = 'of Double Dummy result for the contract played';
-
-/** One pair's boards as a bar: past the target, on it, and short of it. */
-function ddCell(r: DdRecord | null | undefined): HTMLElement {
-  if (r === null) return h('td.dd', h('div.ddbar.solving', { role: 'img', 'data-tip': 'The solver is working through the boards.', 'aria-label': 'Solving' }));
-  const pct = r && ddPercents(r);
-  if (!r || !pct) return h('td.dd', h('span.muted', { 'data-tip': 'No contract here to compare with the double dummy result.' }, '\u2014'));
-  const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short\n${DD_OF}`;
-  const part = (cls: string, n: number): HTMLElement | null => (n ? h(`i.${cls}`, { style: `flex-grow:${n}` }) : null);
-  return h('td.dd', h('div.ddbar', { role: 'img', 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-label': tip },
-    part('dd-over', r.exceeded), part('dd-met', r.met), part('dd-short', r.short)));
-}
-
 /**
  * The ranking. Given the boards as well, it carries what each pair made of
  * their contracts against the solver; `mine` marks the reader's own line, by
@@ -1992,11 +1979,10 @@ function resultsTable(r: TournamentResults, boards: TState | 'reading' | null, m
   const state = boards === 'reading' ? null : boards;
   const pairs = state ? pairsOfRanking(r.rankings, state) : null;
   const dd = state ? ddOf(state) : null;
-  const headTip = `Exceeded | Met | Fell Short\n${DD_OF}`;
   return h('div.table-scroll', h('table.list.gridded.ranking',
     h('thead', h('tr', h('th.num', 'Rank'), h('th', 'Pair'), h('th', 'Dir'),
       byImps ? h('th.num', 'IMPs') : [h('th.num', 'Score'), h('th.num', 'MP')],
-      boards ? h('th.dd', h('span', { 'data-tip': headTip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-description': headTip }, 'Double Dummy')) : null)),
+      boards ? ddHead() : null)),
     h('tbody', r.rankings.map((x, i) => {
       const pair = pairs?.[i] ?? null;
       const me = typeof mine === 'function' ? mine(x.players) : mine !== null && pair === mine;

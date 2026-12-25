@@ -6,12 +6,12 @@
  * numbers are read. The deal sits underneath, with the bidding that produced
  * whichever line is selected.
  */
-import { STRAINS, SUIT_SYMBOLS, cardSuit, rankChar, sortForDisplay, type Card, type Seat } from '../engine/cards';
+import { STRAINS, SUIT_SYMBOLS, cardSuit, rankChar, sideOf, sortForDisplay, type Card, type Seat } from '../engine/cards';
 import { isVulnerable, type Vulnerability } from '../engine/deal';
 import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
-import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
-import { parOf, readResult } from '../tournament/doubleDummy';
+import { boardFor, pairName, standings, type BoardResult, type TState } from '../tournament/state';
+import { ddPercents, overTarget, parOf, readResult, type DdRecord } from '../tournament/doubleDummy';
 import { ddFailed, ddRetry, ddTricks } from './ddClient';
 import { contractButton, lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
 import { h } from './dom';
@@ -163,6 +163,54 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
       : h('div.muted', ddFailed() ? ['The solver stopped. ', h('button.link', { type: 'button', onclick: ddRetry }, 'Try Again')] : 'Solving\u2026'));
 }
 
+const DD_OF = 'of Double Dummy result for the contract played';
+
+/** The heading of a column that measures results against the solver. */
+export function ddHead(): HTMLElement {
+  const tip = `Exceeded | Met | Fell Short\n${DD_OF}`;
+  return h('th.dd', h('span', { 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-description': tip }, 'Double Dummy'));
+}
+
+const ddSolving = (): HTMLElement =>
+  h('td.dd', h('div.ddbar.solving', { role: 'img', 'data-tip': 'The solver is working through the boards.', 'aria-label': 'Solving' }));
+const ddNothing = (): HTMLElement =>
+  h('td.dd', h('span.muted', { 'data-tip': 'No contract here to compare with the double dummy result.' }, '\u2014'));
+
+/** One pair's boards as a bar: past the target, on it, and short of it. Null while they are worked out. */
+export function ddCell(r: DdRecord | null | undefined): HTMLElement {
+  if (r === null) return ddSolving();
+  const pct = r && ddPercents(r);
+  if (!r || !pct) return ddNothing();
+  const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short\n${DD_OF}`;
+  const part = (cls: string, n: number): HTMLElement | null => (n ? h(`i.${cls}`, { style: `flex-grow:${n}` }) : null);
+  return h('td.dd', h('div.ddbar', { role: 'img', 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-label': tip },
+    part('dd-over', r.exceeded), part('dd-met', r.met), part('dd-short', r.short)));
+}
+
+/** One result against the solver, in tricks for one side: null while it is worked out, undefined with nothing to say. */
+function ddOver(state: TState, r: BoardResult, side: 'NS' | 'EW'): number | null | undefined {
+  const got = readResult(r.text);
+  if (!got) return undefined;
+  const target = ddTricks(boardFor(state.config, r.board), [got.square])?.[got.square];
+  if (target === undefined) return ddFailed() ? undefined : null;
+  return overTarget(r.text, side, target) ?? undefined;
+}
+
+/** That, as a number in the colour the bars give it. */
+function ddBoardCell(state: TState, r: BoardResult, side: 'NS' | 'EW', we: boolean): HTMLElement {
+  const n = ddOver(state, r, side);
+  if (n === null) return ddSolving();
+  if (n === undefined) return ddNothing();
+  const got = readResult(r.text)!;
+  const target = got.took - (sideOf(got.square[0] as Seat) === side ? n : -n);
+  const who = we ? 'Your side' : side === 'NS' ? 'North-South' : 'East-West';
+  const by = `${Math.abs(n)} trick${Math.abs(n) === 1 ? '' : 's'}`;
+  const tip = `${n === 0 ? `${who} met the double dummy result.` : `${who} did ${by} ${n > 0 ? 'better' : 'worse'} than double dummy.`}\n`
+    + `Declarer took ${got.took}; double dummy is ${target}.`;
+  return h('td.dd', h(`span.ddn.${n > 0 ? 'dd-over' : n < 0 ? 'dd-short' : 'dd-met'}`, { 'data-tip': tip, 'aria-label': tip },
+    n === 0 ? '=' : n > 0 ? `+${n}` : `\u2212${-n}`));
+}
+
 const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
 const IMP_COLUMNS = ['Board', 'Result', 'We', 'They', 'IMPs'];
 
@@ -198,6 +246,12 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
    */
   const total = cardTotal(card);
   const mySeat = myPair === null ? undefined : standings(state).find((x) => x.pair.id === myPair);
+  /* The whole card against the solver, once every board on it is worked out. */
+  const sideOn = (r: BoardResult): 'NS' | 'EW' => (r.nsPair === myPair ? 'NS' : 'EW');
+  const overs = played && !others ? card.map((r) => ddOver(state, r.result, sideOn(r.result))) : [];
+  const count = (is: (n: number) => boolean): number => overs.filter((n) => typeof n === 'number' && is(n)).length;
+  const against: DdRecord | null = overs.includes(null) ? null
+    : { exceeded: count((n) => n > 0), met: count((n) => n === 0), short: count((n) => n < 0), none: count(() => false) };
   const footer = played && !others
     ? h('tfoot', h('tr.total',
         h('td', { colSpan: 2 }, mySeat && mySeat.boardsPlayed > 0
@@ -206,7 +260,8 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         h('td.num', ''), h('td.num', ''),
         ...(byImps
           ? [h('td.num', impText(cardImps(card)))]
-          : [h('td.num', `${total.we}%`)])))
+          : [h('td.num', `${total.we}%`)]),
+        ddCell(against)))
     : null;
 
   const rows = others
@@ -218,13 +273,15 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
           { onclick: () => on.pickTable(t.result.table), title: `Table ${t.result.table + 1}: ${names}` },
           h('td', String(t.result.board)), h('td', t.result.text),
           h('td.num', s.we), h('td.num', s.they),
-          ...(byImps ? [h('td.num', impText(weAreNS ? t.nsImps : -t.nsImps))] : [h('td.num', s.wePct)]));
+          ...(byImps ? [h('td.num', impText(weAreNS ? t.nsImps : -t.nsImps))] : [h('td.num', s.wePct)]),
+          ddBoardCell(state, t.result, weAreNS ? 'NS' : 'EW', played && t.mine));
       })
     : card.map((r) => h(`tr.pick${r.board === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(r.board) },
         h('td', String(r.board)), h('td', r.result.text),
         h('td.num', r.weScore === null ? '' : String(r.weScore)),
         h('td.num', r.theyScore === null ? '' : String(r.theyScore)),
-        ...(byImps ? [h('td.num', impText(r.weImps))] : [h('td.num', `${r.wePercent}%`)])));
+        ...(byImps ? [h('td.num', impText(r.weImps))] : [h('td.num', `${r.wePercent}%`)]),
+        ddBoardCell(state, r.result, sideOn(r.result), true)));
 
   /* Whichever line is selected supplies the bidding. A reader who was not in
      the field has no line of their own, so the first is shown until they
@@ -298,7 +355,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
          was not, the two sides are just the two sides. */
       h('thead', h('tr', (byImps ? IMP_COLUMNS : COLUMNS)
         .map((t) => (played ? t : t.replace(/^We/, 'N-S').replace(/^They/, 'E-W')))
-        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)))),
+        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)), ddHead())),
       h('tbody', rows),
       footer)),
     /*

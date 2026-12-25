@@ -129,6 +129,18 @@ export function squaresPlayed(state: TState): Map<number, Square[]> {
 }
 
 /**
+ * Tricks over (or, below nought, under) the double-dummy result, for one side
+ * of one result: declaring or defending, a trick more for one is a trick less
+ * for the other. Null for a board passed out, or while the target is unknown.
+ */
+export function overTarget(text: string, side: 'NS' | 'EW', target: number | undefined): number | null {
+  const got = readResult(text);
+  if (!got || target === undefined) return null;
+  const over = got.took - target;
+  return sideOf(got.square[0] as Seat) === side ? over : -over || 0;
+}
+
+/**
  * Each pair against the double-dummy result of the contracts at its table,
  * declaring or defending: declarer's target is the tricks the solver finds,
  * and the defenders' is the rest of the thirteen. So a trick over the target

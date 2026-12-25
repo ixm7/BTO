@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { SEATS, STRAINS, SUITS, makeCard, type Card, type Seat } from '../src/engine/cards';
 import { makeSolver, type DdsModule, type Solve } from '../src/engine/dds';
 import { resultToString } from '../src/engine/scoring';
-import { ALL_SQUARES, ddPercents, ddRecords, pairsOfRanking, parOf, readResult, solveSquare, squaresPlayed, type Square, type Tricks } from '../src/tournament/doubleDummy';
+import { ALL_SQUARES, ddPercents, overTarget, ddRecords, pairsOfRanking, parOf, readResult, solveSquare, squaresPlayed, type Square, type Tricks } from '../src/tournament/doubleDummy';
 import { buildConfig, pairName, standings, type BoardResult, type TState } from '../src/tournament/state';
 
 let solve: Solve;
@@ -108,5 +108,14 @@ describe('a pair against the double-dummy result', () => {
     const rows = rank.map((x) => ({ players: pairName(x.pair).replace('|', ' '), direction: x.direction, percent: x.percent }));
     expect(pairsOfRanking(rows, s)).toEqual(rank.map((x) => x.pair.id));
     expect(pairsOfRanking([{ players: 'Nobody & None', direction: 'NS', percent: 50 }], s)).toEqual([null]);
+  });
+
+  it('measures one result against the target from either side', () => {
+    expect(overTarget('3NT W -2', 'EW', 7)).toBe(0);
+    expect(overTarget('3NT W -2', 'NS', 7)).toBe(0);
+    expect(overTarget('4♠ N +1', 'NS', 9)).toBe(2);
+    expect(overTarget('4♠ N +1', 'EW', 9)).toBe(-2);
+    expect(overTarget('Passed out', 'NS', 9)).toBeNull();
+    expect(overTarget('4♠ N =', 'NS', undefined)).toBeNull();
   });
 });
