@@ -4673,9 +4673,9 @@ function soundCues(n: TournamentNode, table: TableState): void {
 }
 
 /**
- * Declarer picks how many of the remaining tricks to claim; a defender, how
- * many to concede. Either way the number is declarer's, which is what the
- * table is asked to agree to.
+ * How many of the remaining tricks this player's side takes, the rest going
+ * to the other side: a claim and a concession are the one statement. What is
+ * put to the table is always declarer's number.
  */
 function openClaim(n: TournamentNode): void {
   const at = n.mySeat();
@@ -4683,21 +4683,22 @@ function openClaim(n: TournamentNode): void {
   if (!at || !p) return;
   const left = tricksLeft(p);
   const declaring = at.seat === p.contract.declarer;
-  const pick = h('select', Array.from({ length: left + 1 }, (_, i) => left - i)
+  const pick = h('select', { 'aria-label': 'Tricks for your side' }, Array.from({ length: left + 1 }, (_, i) => left - i)
     .map((k) => h('option', { value: String(k) }, String(k)))) as HTMLSelectElement;
+  const toDeclarer = (): number => declaring ? Number(pick.value) : left - Number(pick.value);
   const preview = h('p.muted');
   const show = (): void => {
-    const k = Number(pick.value);
-    const total = p.declarerTricks + k;
-    preview.textContent = `Declarer would end with ${total} trick${total === 1 ? '' : 's'}: ${resultToString(p.contract, total)}.`;
+    const rest = left - Number(pick.value);
+    const total = p.declarerTricks + toDeclarer();
+    preview.textContent = `${rest === 0 ? '' : `You concede ${rest === left ? 'them all' : `the other ${rest}`} to ${declaring ? 'the defenders' : 'declarer'}. `}`
+      + `Declarer would end with ${total} trick${total === 1 ? '' : 's'}: ${resultToString(p.contract, total)}.`;
   };
   pick.onchange = show;
   show();
   const who = declaring ? 'the two defenders' : 'declarer and your partner';
-  dialog(declaring ? 'Claim Tricks' : 'Concede Tricks', (close) => h('div',
-    h('p', declaring ? 'How many of the ' : 'How many of the ', h('b', `${left} remaining trick${left === 1 ? '' : 's'}`),
-      declaring ? ' do you claim?' : ' do you concede to declarer?'),
-    h('div.row', pick, h('span', declaring ? 'tricks for you' : 'tricks to declarer')),
+  dialog('Claim Tricks', (close) => h('div',
+    h('p', 'How many of the ', h('b', `${left} remaining trick${left === 1 ? '' : 's'}`), ' will your side take?'),
+    h('div.row', pick, h('span', 'for your side')),
     preview,
     h('p.muted', `Your hand is shown to the table while ${who} decide. Play stops until they both accept; if either rejects, play carries on.`),
     claimParties(p).some((s) => s !== at.seat && at.table.seats[s].bot)
@@ -4707,7 +4708,7 @@ function openClaim(n: TournamentNode): void {
       : null,
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Cancel'),
-      h('button.primary', { onclick: () => { n.claim(Number(pick.value)); close(); } }, declaring ? 'Claim' : 'Concede'))));
+      h('button.primary', { onclick: () => { n.claim(toDeclarer()); close(); } }, 'Claim'))));
 }
 
 /**

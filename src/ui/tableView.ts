@@ -413,7 +413,7 @@ export interface TableViewOptions {
   revealAll?: boolean;
   onCall(call: Call, alert?: string): void;
   onPlay(seat: Seat, card: Card): void;
-  /** Open the claim (declarer) or concede (defender) picker. */
+  /** Open the claim picker, for declarer or a defender. */
   onClaim?(): void;
   onAnswerClaim?(accept: boolean): void;
   onWithdrawClaim?(): void;
@@ -635,16 +635,16 @@ export function renderTable(o: TableViewOptions): HTMLElement {
 
   const felt = h('div.felt', info, SEATS.map(seatEl), center);
   const out = h('div', felt);
-  /* Declarer claims and a defender concedes; dummy has nothing to say. */
+  /* Declarer and either defender may claim, and to claim some tricks is to
+     concede the rest; dummy has nothing to say. */
   let claimBtn: HTMLElement | null = null;
   if (play && mySeat && o.onClaim && !table.claim && claimParties(play).includes(mySeat) && play.cardsPlayed > 0) {
     const why = claimBlocked(table, mySeat);
-    const label = mySeat === play.contract.declarer ? 'Claim…' : 'Concede…';
-    const btn = h('button.claim-btn', { onclick: () => o.onClaim?.(), disabled: !!why }, label);
+    const btn = h('button.claim-btn', { onclick: () => o.onClaim?.(), disabled: !!why }, 'Claim');
     /* Kept in sight even when it cannot be used, with the reason on hover:
        a control that disappears leaves a player wondering where it went. The
        tip hangs on the wrapper, since a disabled button answers no hover. */
-    claimBtn = why ? h('span.tip', { 'data-tip': why, 'aria-label': why }, btn) : btn;
+    claimBtn = h('span.tip', why ? { 'data-tip': why, 'aria-label': why } : { 'data-tip': 'Claim / Concede' }, btn);
   }
   out.append(h('div.status-line', { role: 'status' }, h('span', iControl ? h('b', said()) : said(), o.frozen ? null : o.clock ?? null), claimBtn));
   return out;
@@ -656,9 +656,13 @@ export function claimWords(table: TableState): string {
   const p = table.play!;
   const left = tricksLeft(p);
   const declaring = c.seat === p.contract.declarer;
-  const of = `${c.toDeclarer} of the remaining ${left} trick${left === 1 ? '' : 's'}`;
-  return declaring ? `${SEAT_NAMES[c.seat]} (declarer) claims ${of}.`
-    : `${SEAT_NAMES[c.seat]} concedes ${of} to declarer.`;
+  const all = `the remaining ${left} trick${left === 1 ? '' : 's'}`;
+  if (declaring) return `${SEAT_NAMES[c.seat]} (declarer) claims ${c.toDeclarer} of ${all}.`;
+  /* A defender speaks for the defence, and what it does not claim it concedes. */
+  const ours = left - c.toDeclarer;
+  return ours === 0 ? `${SEAT_NAMES[c.seat]} (defender) concedes ${all} to declarer.`
+    : c.toDeclarer === 0 ? `${SEAT_NAMES[c.seat]} (defender) claims ${all}.`
+    : `${SEAT_NAMES[c.seat]} (defender) claims ${ours} of ${all}, conceding ${c.toDeclarer} to declarer.`;
 }
 
 function claimBox(table: TableState, mySeat: Seat | null, o: TableViewOptions): HTMLElement {
