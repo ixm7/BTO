@@ -2586,7 +2586,7 @@ function openAbout(): void {
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
       h('li', exampleLink('Results Analysis', 'results-analysis.png', openResultsExample), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
-        + 'short of the best possible result for the contracts played.'),
+        + 'short of the best possible result for the contracts played. It also shows this for each board you played.'),
       h('li', exampleLink('Solver Boxes', 'score-box.png', openSolverBoxExample), ' For every board, hand records use the solver to show the tricks each player '
         + 'can make in each suit and no trumps, plus the par score and contract.'),
       h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any blue number in a Solver Box to '
