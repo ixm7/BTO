@@ -1933,7 +1933,7 @@ function detailView(l: Listing): HTMLElement {
               ? h('button.open.inline', {
                   onclick: () => openPastRecords(l),
                   title: 'The deal, the bidding at every table and what it scored, board by board',
-                }, pastOpen === l.number ? 'Hide Hand Records & Solver' : 'Show Hand Records & Solver')
+                }, pastOpen === l.number ? 'Hide Hands & Solver' : 'Show Hands & Solver')
               : null),
           pastResultsTable(l, l.results)))
       : null,
@@ -4743,7 +4743,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
           title: myTurn
             ? 'The table is waiting for you. The records open again once you have called or played.'
             : 'Look back over the boards: all four hands, the bidding, and what every other table did' },
-        reviewing ? 'Back to the Table' : 'Hand Records & Solver')
+        reviewing ? 'Back to the Table' : 'Hands & Solver')
       : null,
     state ? seatControls(n, state, info.demo) : null,
     info.demo ? null : h('span.muted.hostline', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),

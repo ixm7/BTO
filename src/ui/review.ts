@@ -169,7 +169,7 @@ const IMP_COLUMNS = ['Board', 'Result', 'We', 'They', 'IMPs'];
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
   const boards = [...new Set(state.results.map((r) => r.board))].sort((a, b) => a - b);
   if (boards.length === 0) {
-    return h('div.panel', h('h3', 'Hand Records & Solver'),
+    return h('div.panel', h('h3', 'Hands & Solver'),
       h('p.muted', 'Nothing finished yet. Boards appear here as they are played.'));
   }
 
