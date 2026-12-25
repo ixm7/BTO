@@ -3330,7 +3330,7 @@ function deviceSection(): HTMLElement {
     h('div.grid',
       h('p.muted.device-why', 'Bridge Break identifies you by a key stored in this browser. On another device you '
         + 'are a different player even if the name is the same. Copy the string below to the other device, and both '
-        + 'devices would see you as the same player.'),
+        + 'devices would see you as the same player. You can play on only one of them at a time, and switch during play.'),
       h('div.qrrow', square,
         h('div.qrwords',
           h('p', h('b', 'To copy these settings to a phone or tablet:'), ' keep this window open. On the phone, open '
@@ -3707,7 +3707,7 @@ function closeSpares(): void {
 const minded = new Map<number, TournamentSession>();
 let mindTable: ((table: number) => TournamentSession) | null = null;
 function mindTables(also: readonly number[] = []): void {
-  if (!session || !mindTable) return;
+  if (!session || !mindTable || seatedMe?.aside) return;
   const state = session.node?.state;
   if (!state || state.finished) return;
   for (const t of new Set([...session.deserted(), ...also])) {
@@ -3827,7 +3827,7 @@ function askLeave(): void {
   const l = room?.listing;
   const n = node;
   const state = n?.state;
-  if (!l || !n || !state || state.finished || state.aborted || n.othersPlaying()) { leaveRoom(); return; }
+  if (!l || !n || !state || state.finished || state.aborted || n.me.aside || n.othersPlaying()) { leaveRoom(); return; }
   dialog('Leave and End It?', (close) => h('div',
     h('p', 'You are the last player at this tournament. Robots are filling the other seats, so leaving ends it here.'),
     h('p.muted', 'The boards played so far will not be scored or published, and the tournament cannot be resumed.'),
@@ -3945,7 +3945,7 @@ function pinnedPlan(l: Listing): TournamentConfig | null {
  * somewhere else. The session takes its player from this same object for
  * every round, so the next round's room hears it too.
  */
-let seatedMe: { visible?: boolean } | null = null;
+let seatedMe: { visible?: boolean; aside?: boolean } | null = null;
 document.addEventListener('visibilitychange', () => {
   const visible = !document.hidden;
   if (seatedMe) seatedMe.visible = visible;
@@ -3985,7 +3985,11 @@ async function openSession(l: Listing): Promise<void> {
     config, me, connect,
     onChange: () => {
       node = session?.node ?? null;
-      if (node) { timeoutCue(node); maybeMarkAbandoned(node); maybePublish(node); mindTables(); }
+      if (node) {
+        noteAside(node);
+        if (!node.me.aside) { timeoutCue(node); mindTables(); }
+        maybeMarkAbandoned(node); maybePublish(node);
+      }
       render();
     },
     robot, wake: wakeIn, remember: sessionMemory(config.id),
@@ -4016,7 +4020,7 @@ async function openSession(l: Listing): Promise<void> {
     return s;
   };
   openSpares = () => {
-    if (spares.length || !session) return;
+    if (spares.length || !session || seatedMe?.aside) return;
     sparesWereVisible = !document.hidden;
     for (const t of unmannedTables(config)) {
       const spare = new TournamentSession({
@@ -4136,7 +4140,7 @@ async function enterRoom(info: RoomInfo): Promise<void> {
   stopStartPoll();
   errorMsg = null; notice = null; published = false; markedAbandoned = false; publishing = false; publishFailed = null;
   forgetReveals();
-  enteredAt = Date.now(); autoReseats = 0;
+  enteredAt = Date.now(); autoReseats = 0; wasAside = false;
 
   /* A listed tournament plays a table at a time once its field is settled.
      Until entries close there is nothing to join, so we wait
@@ -4573,7 +4577,7 @@ function turnClock(n: TournamentNode, table: TableState): HTMLElement | null {
 /** This seat's clock at my table, when it is my turn and the clock is running. */
 function myClock(): { key: string; leftMs: number; warnInMs: number } | null {
   const n = node;
-  if (!n) return null;
+  if (!n || n.me.aside) return null;
   const at = n.mySeat();
   if (!at) return null;
   const turn = turnAt(at.table);
@@ -4759,8 +4763,43 @@ function revealPanel(n: TournamentNode, state: TState, table: TableState,
     : h('p.muted', 'The board is over.')));
 }
 
+/** Whether this device was standing by when last looked at, to notice it change. */
+let wasAside = false;
+function noteAside(n: TournamentNode): void {
+  const aside = !!n.me.aside;
+  if (aside === wasAside) return;
+  wasAside = aside;
+  if (aside) {
+    /* Everything this device was doing at the table is the other one's now. */
+    closeSpares();
+    forgetReveals();
+    reviewing = false;
+    notice = null;
+  } else openSpares?.();
+}
+
+/** What a device shows while its player is at the table on another. */
+function asideView(n: TournamentNode, info: RoomInfo): HTMLElement {
+  const there = n.inUseElsewhere;
+  return h('div',
+    h('div.row.room-head', { style: 'margin-bottom:10px' },
+      h('button.open.inline', { onclick: askLeave }, '\u2190 Leave'), h('h2', info.name)),
+    h('div.panel.aside-panel', { role: 'status' },
+      h('h3', there ? 'You Are Playing on Another Device' : 'Your Other Device Is Not Connected'),
+      h('p', there
+        ? 'You can play on one device at a time. To carry on here instead, press the button: your seat moves at once, even in the middle of a hand.'
+        : 'Nobody is playing your cards there. Press the button to carry on from this device. Until you do, a robot plays for you.'),
+      h('button.primary', { onclick: () => {
+        enteredAt = Date.now();
+        noteActivity();
+        n.playHere();
+        render();
+      } }, 'Play Here Instead')));
+}
+
 function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
   const state = n.state;
+  if (n.me.aside && state && !state.finished) return asideView(n, info);
   const myPair = state ? pairOf(state, n.me.playerId) : null;
   /*
    * Whether the table is waiting on this player right now. Dummy is never
@@ -4794,8 +4833,8 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
     state ? seatControls(n, state) : null,
     info.demo ? null : h('span.muted.hostline', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
     info.demo || !n.elsewhereToo ? null
-      : h('span.muted', { 'data-tip': 'The page you are looking at runs the table. Close the other one when you can.' },
-        'You are also at this table on another device or tab.'));
+      : h('span.muted', { 'data-tip': 'You are playing on this device. To move to the other one, press \u201cPlay Here Instead\u201d there.' },
+        'Your other device is standing by.'));
 
   /*
    * Watch my own table for a board ending. The state has already moved to the

@@ -1309,3 +1309,7 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 
 /* Where the other half of the device section starts: taking settings in. */
 .device-section h3.device-in { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--ink); }
+
+/* A device standing by while its player is at the table on another. */
+.aside-panel { max-width: 34rem; margin: 8vh auto 0; text-align: center; }
+.aside-panel p { margin: 0 0 1.25rem; }

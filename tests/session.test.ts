@@ -420,4 +420,47 @@ describe('playing a tournament a table at a time', () => {
     expect(order.at(-1)!.node!.othersPlaying()).toBe(false);
     expect(order.at(-1)!.node!.state!.aborted).toBe(false);
   }, 30000);
+
+  it('keeps to the device a player is on when the next round opens', async () => {
+    const config = planConfig({ id: 'ses10', name: 'Devices', seed: 'fixed', roster: roster(8), boardsPerRound: 1, rounds: 2 });
+    const net = world();
+    const open = (id: string, score: number): TournamentSession => {
+      const s = new TournamentSession({
+        config, botDelayMs: 0, me: { playerId: id, name: id, deviceScore: score, isDirector: false },
+        connect: (room) => net.connect(room), onChange: () => { /* the interface would redraw here */ },
+      });
+      live.push(s);
+      return s;
+    };
+    const sessions = roster(8).map((p) => open(p.id, 20 + Number(p.id.slice(1))));
+    await Promise.all(sessions.map((s) => s.start()));
+    await until(() => sessions.every((s) => s.node?.state));
+    /* p0 opens a second, stronger device and moves to it. */
+    const second = open('p0', 95);
+    await second.start();
+    await until(() => !!second.node?.state);
+    second.node!.playHere();
+    await until(() => !!sessions[0]!.node!.me.aside && !second.node!.me.aside);
+
+    const tick = setInterval(() => {
+      for (const s of [...sessions, second]) {
+        const n = s.node;
+        const at = n?.mySeat();
+        if (!n || !at) continue;
+        const turn = turnAt(at.table);
+        if (!turn || at.table.seats[turn.controller].id !== n.me.playerId) continue;
+        if (turn.phase === 'auction') n.call(chooseCall(at.table.deal![turn.seat], at.table.auction!, turn.seat));
+        else n.play(turn.seat, chooseCard(at.table.play!, turn.seat));
+      }
+    }, 4);
+    try {
+      await until(() => [...sessions, second].every((s) => s.round === 1 && s.node?.state), 60000);
+      await sleep(100);
+      expect(sessions[0]!.node!.me.aside).toBe(true);
+      expect(second.node!.me.aside).toBe(false);
+      await until(() => second.node!.state!.finished, 60000);
+    } finally { clearInterval(tick); }
+    expect(second.node!.state!.results).toHaveLength(4);
+    expect(second.node!.state!.retired).toEqual([]);
+  }, 120000);
 });

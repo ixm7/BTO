@@ -128,7 +128,7 @@ export class TournamentSession {
   private lastOut(): void {
     const node = this.node;
     const state = node?.state;
-    if (this.closed || !node || !state || state.finished || !this.link || this.o.unmanned) return;
+    if (this.closed || !node || !state || state.finished || !this.link || this.o.unmanned || node.me.aside) return;
     const bots = new Set(state.config.pairs.flatMap((p) => p.players).filter((p) => p.bot).map((p) => p.id));
     const news: Seating = {};
     for (const [id, now] of Object.entries(node.seating())) {
@@ -331,6 +331,9 @@ export class TournamentSession {
     const node = this.node;
     if (!node || this.closed) return;
     this.lastError = node.lastError;
+    /* Which of this player's devices is in use goes with them to the next round's room. */
+    this.o.me.aside = node.me.aside;
+    this.o.me.grip = node.me.grip;
 
     /* The host of a table is the one that sits in the results room. That can
        change hands mid-round, so the link follows the role rather than being

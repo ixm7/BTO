@@ -36,7 +36,22 @@ export interface Me {
    * room twice (see coordinatorId); left out, a page counts as on screen.
    */
   visible?: boolean;
+  /**
+   * Set on a device whose player is playing on another one. It stays in the
+   * room, following the cards so as to be ready to take over, but it neither
+   * acts nor hosts, and it does not count as the player being here.
+   */
+  aside?: boolean;
+  /**
+   * How firmly this device holds the seat, among the devices of one player:
+   * nothing on arrival, one once it has settled in, and one more than any
+   * other each time the player moves to it. The highest is the one in use.
+   */
+  grip?: number;
 }
+
+/** How long a device waits to hear of another before it counts as settled in. */
+const SETTLE_IN_MS = 4000;
 
 /**
  * How the robots think. Without one they use the simple built-in player; the
@@ -96,6 +111,8 @@ export interface NodeOptions {
   tableIndex?: number;
   /** How long a human may be disconnected before a robot plays for them. */
   absentGraceMs?: number;
+  /** How long before a device of one player counts as the one in use; see `Me.grip`. */
+  settleInMs?: number;
   /** How long a table is held at the start of a board for the last one to be looked at. */
   boardReviewMs?: number;
   /**
@@ -128,10 +145,12 @@ interface PeerInfo {
   lastSeen: number;
   /** Older pages do not say; they count as on screen, as they always did. */
   visible: boolean;
+  aside: boolean;
+  grip: number;
 }
 
 type Msg =
-  | { k: 'hello'; playerId: string; name: string; deviceScore: number; isDirector: boolean; pairCode?: string; note?: string; skill?: string; systems?: string; joinedAt: number; seq: number; visible?: boolean }
+  | { k: 'hello'; playerId: string; name: string; deviceScore: number; isDirector: boolean; pairCode?: string; note?: string; skill?: string; systems?: string; joinedAt: number; seq: number; visible?: boolean; aside?: boolean; grip?: number }
   | { k: 'intent'; ev: TEvent }
   | { k: 'ev'; seq: number; ev: TEvent }
   | { k: 'syncreq'; have: number }
@@ -186,6 +205,7 @@ export class TournamentNode {
       robot: opts.robot,
       tableIndex: opts.tableIndex,
       absentGraceMs: opts.absentGraceMs ?? 20000,
+      settleInMs: opts.settleInMs ?? SETTLE_IN_MS,
       boardReviewMs: opts.boardReviewMs ?? BOARD_REVIEW_MS,
       idleTimeoutMs: opts.idleTimeoutMs ?? 60000,
       peerTimeoutMs: opts.peerTimeoutMs ?? 12000,
@@ -248,8 +268,8 @@ export class TournamentNode {
   }
 
   isPresent(playerId: string): boolean {
-    if (playerId === this.me.playerId) return true;
-    for (const p of this.peerMap.values()) if (p.playerId === playerId) return true;
+    if (playerId === this.me.playerId && !this.me.aside) return true;
+    for (const p of this.peerMap.values()) if (p.playerId === playerId && !p.aside) return true;
     return false;
   }
 
@@ -437,7 +457,7 @@ export class TournamentNode {
     if (this.tickTimer) clearInterval(this.tickTimer);
     if (this.autoTimer) this.autoTimer();
     if (this.syncTimer) clearTimeout(this.syncTimer);
-    this.transport.send((out ? { k: 'bye', out } : { k: 'bye' }) satisfies Msg);
+    this.transport.send((out && !this.me.aside ? { k: 'bye', out } : { k: 'bye' }) satisfies Msg);
     this.transport.leave();
   }
 
@@ -456,17 +476,21 @@ export class TournamentNode {
    * did not run. So of the copies of one player only one is a candidate: the
    * page on screen, and of two on screen the newer, since that is the one
    * just opened. The rest stay in the room and are hosted like anybody else.
+   * Which page is in use is settled between the pages themselves, below; one
+   * that has stepped aside hosts only if there is nobody else to do it.
    */
   private coordinatorId(): string {
-    const candidates: { id: string; dir: boolean; score: number; player: string; visible: boolean; joinedAt: number }[] = [
-      { id: this.transport.selfId, dir: this.me.isDirector, score: this.me.deviceScore, player: this.me.playerId, visible: this.me.visible !== false, joinedAt: this.joinedAt },
-      ...[...this.peerMap.values()].map((p) => ({ id: p.peerId, dir: p.isDirector, score: p.deviceScore, player: p.playerId, visible: p.visible, joinedAt: p.joinedAt })),
+    const candidates: { id: string; dir: boolean; score: number; player: string; visible: boolean; joinedAt: number; aside: boolean; grip: number }[] = [
+      { id: this.transport.selfId, dir: this.me.isDirector, score: this.me.deviceScore, player: this.me.playerId, visible: this.me.visible !== false, joinedAt: this.joinedAt, aside: !!this.me.aside, grip: this.me.grip ?? 0 },
+      ...[...this.peerMap.values()].map((p) => ({ id: p.peerId, dir: p.isDirector, score: p.deviceScore, player: p.playerId, visible: p.visible, joinedAt: p.joinedAt, aside: p.aside, grip: p.grip })),
     ];
     const copy = new Map<string, (typeof candidates)[number]>();
     for (const c of candidates) {
       const cur = copy.get(c.player);
       const better = !cur
-        || (c.visible !== cur.visible ? c.visible
+        || (c.aside !== cur.aside ? !c.aside
+          : c.grip !== cur.grip ? c.grip > cur.grip
+          : c.visible !== cur.visible ? c.visible
           : c.joinedAt !== cur.joinedAt ? c.joinedAt > cur.joinedAt
           : c.id < cur.id);
       if (better) copy.set(c.player, c);
@@ -474,7 +498,8 @@ export class TournamentNode {
     let best: (typeof candidates)[number] | null = null;
     for (const c of copy.values()) {
       const better = !best
-        || (c.dir !== best.dir ? c.dir
+        || (c.aside !== best.aside ? !c.aside
+          : c.dir !== best.dir ? c.dir
           : c.score !== best.score ? c.score > best.score
           : c.id < best.id);
       if (better) best = c;
@@ -486,6 +511,48 @@ export class TournamentNode {
   get elsewhereToo(): boolean {
     for (const p of this.peerMap.values()) if (p.playerId === this.me.playerId) return true;
     return false;
+  }
+
+  /** Whether this player is playing at this table from another device. */
+  get inUseElsewhere(): boolean {
+    for (const p of this.peerMap.values()) if (p.playerId === this.me.playerId && !p.aside) return true;
+    return false;
+  }
+
+  /** The player wants to play on this device: whichever they were on steps aside. */
+  playHere(): void {
+    if (this.closed) return;
+    let most = this.me.grip ?? 0;
+    for (const p of this.peerMap.values()) if (p.playerId === this.me.playerId) most = Math.max(most, p.grip);
+    this.me.grip = most + 1;
+    this.me.aside = false;
+    this.sendHello();
+    this.membershipChanged();
+  }
+
+  /**
+   * One player, one device. The one already in use keeps the seat, and one
+   * that comes later steps aside; of two that arrive together it is the page
+   * on screen, or else the newer. Having stepped aside a device stays so,
+   * even if the other goes quiet, until its player asks for the seat there:
+   * a phone that wakes in a pocket must not take the table from a desk.
+   */
+  private settleCopies(): void {
+    for (const p of [...this.peerMap.values()]) {
+      if (p.playerId !== this.me.playerId) continue;
+      const mine = this.me.grip ?? 0;
+      if (this.me.aside) { this.me.grip = Math.max(mine, p.grip); continue; }
+      if (p.aside) continue;
+      const theirs = p.grip !== mine ? p.grip > mine
+        : p.visible !== (this.me.visible !== false) ? p.visible
+        : p.joinedAt !== this.joinedAt ? p.joinedAt > this.joinedAt
+        : p.peerId < this.transport.selfId;
+      if (!theirs) continue;
+      this.me.aside = true;
+      this.me.grip = p.grip;
+      this.sendHello();
+      this.membershipChanged();
+    }
   }
 
   /** The page has come on screen or gone off it: tell the room, which may change who hosts. */
@@ -547,6 +614,7 @@ export class TournamentNode {
       isDirector: this.me.isDirector, pairCode: this.me.pairCode, note: this.me.note, skill: this.me.skill,
       systems: this.me.systems,
       joinedAt: this.joinedAt, seq: this.log.length, visible: this.me.visible !== false,
+      aside: !!this.me.aside, grip: this.me.grip ?? 0,
     } satisfies Msg, to);
   }
 
@@ -560,6 +628,7 @@ export class TournamentNode {
         const visible = m.visible !== false;
         const changed = isNew || known.isDirector !== m.isDirector || known.deviceScore !== m.deviceScore
           || known.name !== m.name || known.pairCode !== m.pairCode || known.playerId !== m.playerId
+          || known.aside !== !!m.aside || known.grip !== (typeof m.grip === 'number' ? m.grip : 0)
           || known.visible !== visible || known.joinedAt !== m.joinedAt;
         this.peerMap.set(from, {
           peerId: from, playerId: m.playerId, name: m.name, deviceScore: m.deviceScore, isDirector: m.isDirector,
@@ -567,10 +636,12 @@ export class TournamentNode {
           skill: typeof m.skill === 'string' ? m.skill.slice(0, 20) : undefined,
           systems: typeof m.systems === 'string' ? m.systems.slice(0, 20) : undefined,
           joinedAt: m.joinedAt, seq: m.seq, lastSeen: this.o.now(), visible,
+          aside: !!m.aside, grip: typeof m.grip === 'number' ? m.grip : 0,
         });
         if (isNew) this.sendHello(from);
         if (m.seq > this.log.length) this.transport.send({ k: 'syncreq', have: this.log.length } satisfies Msg, from);
         if (changed) this.membershipChanged();
+        if (m.playerId === this.me.playerId) this.settleCopies();
         break;
       }
       case 'bye': {
@@ -736,7 +807,7 @@ export class TournamentNode {
 
   private submit(ev: TEvent): void {
     this.lastError = null;
-    if (!this.state) return;
+    if (!this.state || this.me.aside) return;
     try { reduce(this.state, ev); } catch (e) {
       /* A click that lands after the turn has moved on — a card clicked
          while the page was a moment behind — is simply ignored. */
@@ -758,6 +829,7 @@ export class TournamentNode {
     if (this.closed) return;
     this.ticks++;
     const now = this.o.now();
+    if (!this.me.aside && !this.me.grip && now - this.joinedAt >= this.o.settleInMs) { this.me.grip = 1; this.sendHello(); }
     let dropped = false;
     for (const [id, p] of this.peerMap) {
       if (now - p.lastSeen > this.o.peerTimeoutMs) { this.peerMap.delete(id); dropped = true; }
