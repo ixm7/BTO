@@ -166,9 +166,9 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
 const DD_OF = 'of Double Dummy result for the contract played';
 
 /** The heading of a column that measures results against the solver. */
-export function ddHead(): HTMLElement {
+export function ddHead(name = 'Double Dummy'): HTMLElement {
   const tip = `Exceeded | Met | Fell Short\n${DD_OF}`;
-  return h('th.dd', h('span', { 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-description': tip }, 'Double Dummy'));
+  return h('th.dd', h('span', { 'data-tip': tip, 'data-tip-keys': 'dd-over dd-met dd-short', 'aria-description': tip }, name));
 }
 
 const ddSolving = (): HTMLElement =>
@@ -355,7 +355,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
          was not, the two sides are just the two sides. */
       h('thead', h('tr', (byImps ? IMP_COLUMNS : COLUMNS)
         .map((t) => (played ? t : t.replace(/^We/, 'N-S').replace(/^They/, 'E-W')))
-        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)), ddHead())),
+        .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)), ddHead('Solver'))),
       h('tbody', rows),
       footer)),
     /*

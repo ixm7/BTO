@@ -753,6 +753,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .ddn { display: inline-block; min-width: 2.4em; padding: 1px 6px; border-radius: 5px; font-weight: 700; text-align: center; color: #17211c; cursor: help; }
 .ddn.dd-over { color: #fff; }
 .scorecard .dd { text-align: center; }
+.scorecard .ddbar { width: 62px; }
 /* On a phone the bar is the last column and must still be on the screen. */
 @media (max-width: 640px) {
   table.list.gridded.ranking th, table.list.gridded.ranking td,
