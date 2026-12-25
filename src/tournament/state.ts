@@ -382,27 +382,25 @@ function seatTables(c: TournamentConfig, round: number, previous?: TableState[],
 }
 
 /**
- * Switch off any table that had humans and has none left, and call the whole
- * tournament off once every such table is dark. Tables of robots alone are
- * ignored here: they were never anybody's game, and they keep playing so the
- * humans elsewhere still have scores to be compared against.
+ * Call the tournament off once there is nobody left to play it, at any table.
+ * A table whose own players have all gone is another matter: robots play it
+ * on, since the people at the other tables are scored against its boards and
+ * cannot move to the next round without them.
  */
 function refreshActivity(state: TState): void {
+  for (const t of state.tables) dropClaimForRobots(t);
+  if (!state.tables.some((t) => t.hadHuman)) return;
+  if (state.tables.some((t) => SEATS.some((s) => !t.seats[s].bot))) return;
   for (const t of state.tables) {
-    dropClaimForRobots(t);
-    if (t.active && t.hadHuman && SEATS.every((s) => t.seats[s].bot)) {
-      t.active = false;
-      t.boardNo = null;
-      t.deal = null;
-      t.auction = null;
-      t.play = null;
-    }
+    if (!t.hadHuman) continue;
+    t.active = false;
+    t.boardNo = null;
+    t.deal = null;
+    t.auction = null;
+    t.play = null;
   }
-  const staffed = state.tables.filter((t) => t.hadHuman);
-  if (staffed.length > 0 && staffed.every((t) => !t.active)) {
-    state.aborted = true;
-    state.finished = true;
-  }
+  state.aborted = true;
+  state.finished = true;
 }
 
 export function validateConfig(c: TournamentConfig): void {

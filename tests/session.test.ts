@@ -337,4 +337,87 @@ describe('playing a tournament a table at a time', () => {
       clearInterval(tick);
     }
   }, 120000);
+
+  it('plays on at a table whose last player leaves while another table is still playing', async () => {
+    const config = planConfig({ id: 'ses8', name: 'Deserted', seed: 'fixed', roster: roster(5), boardsPerRound: 1, rounds: 2, minTables: 2 });
+    const net = world();
+    const open = (id: string, score: number, extra: Record<string, unknown> = {}): TournamentSession => {
+      const s = new TournamentSession({
+        config, botDelayMs: 0,
+        me: { playerId: id, name: id, deviceScore: score, isDirector: false },
+        connect: (room) => net.connect(room),
+        onChange: () => { /* the interface would redraw here */ },
+        ...extra,
+      });
+      live.push(s);
+      return s;
+    };
+    const sessions = roster(5).map((p) => open(p.id, 20 + Number(p.id.slice(1))));
+    await Promise.all(sessions.map((s) => s.start()));
+    await until(() => sessions.every((s) => s.node?.state && s.node.mySeat()));
+    await sleep(100);
+
+    /* The table with fewer people empties one at a time. Whoever is last there
+       is not the last in the tournament. */
+    const at = (n: number): TournamentSession[] => sessions.filter((s) => s.node?.mySeat()?.table.index === n);
+    const [few, many] = at(0).length < at(1).length ? [0, 1] : [1, 0];
+    const stay = at(many!);
+    for (const s of at(few!)) {
+      expect(s.node!.othersPlaying()).toBe(true);
+      s.close(true);
+      await sleep(100);
+    }
+    await until(() => stay.some((s) => s.deserted().includes(few!)), 5000);
+    /* One browser there offers to run it, and nobody calls anything off. */
+    const minders = stay.filter((s) => s.deserted().length > 0);
+    expect(minders).toHaveLength(1);
+    expect(stay.every((s) => !s.node!.state!.aborted)).toBe(true);
+    const seed = minders[0]!.handover(few!);
+    await open('spare', 1, { actingAs: seed.actingAs, unmanned: true, remember: { load: () => seed, save: () => { /* not kept */ } } }).start();
+
+    const tick = setInterval(() => {
+      for (const s of stay) {
+        const n = s.node;
+        const seat = n?.mySeat();
+        if (!n || !seat) continue;
+        const turn = turnAt(seat.table);
+        if (!turn || seat.table.seats[turn.controller].id !== n.me.playerId) continue;
+        if (turn.phase === 'auction') n.call(chooseCall(seat.table.deal![turn.seat], seat.table.auction!, turn.seat));
+        else n.play(turn.seat, chooseCard(seat.table.play!, turn.seat));
+      }
+    }, 4);
+    try {
+      await until(() => stay.every((s) => s.node?.state?.finished), 60000);
+    } finally {
+      clearInterval(tick);
+    }
+    for (const s of stay) {
+      expect(s.node!.state!.aborted).toBe(false);
+      expect(s.node!.state!.results).toHaveLength(4);
+    }
+  }, 120000);
+
+  it('knows the last player in the tournament from the last at a table', async () => {
+    const config = planConfig({ id: 'ses9', name: 'Last', seed: 'fixed', roster: roster(5), boardsPerRound: 1, rounds: 1, minTables: 2 });
+    const net = world();
+    const sessions = roster(5).map((p) => {
+      const s = new TournamentSession({
+        config, botDelayMs: 0, me: { playerId: p.id, name: p.name, deviceScore: 20 + Number(p.id.slice(1)), isDirector: false },
+        connect: (room) => net.connect(room), onChange: () => { /* the interface would redraw here */ },
+      });
+      live.push(s);
+      return s;
+    });
+    await Promise.all(sessions.map((s) => s.start()));
+    await until(() => sessions.every((s) => s.node?.state));
+    await sleep(100);
+    const order = [...sessions].sort((a, b) => a.node!.mySeat()!.table.index - b.node!.mySeat()!.table.index);
+    for (const s of order.slice(0, -1)) {
+      expect(s.node!.othersPlaying()).toBe(true);
+      s.close(true);
+      await sleep(100);
+    }
+    expect(order.at(-1)!.node!.othersPlaying()).toBe(false);
+    expect(order.at(-1)!.node!.state!.aborted).toBe(false);
+  }, 30000);
 });

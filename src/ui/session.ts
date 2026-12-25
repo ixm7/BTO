@@ -11,7 +11,8 @@
  * those same records: fed in at the start, they walk the fresh state up to the
  * round about to be played.
  */
-import { resultsRoom, seatOf, tableRoom } from '../tournament/plan';
+import { SEATS } from '../engine/cards';
+import { nsPairAt, resultsRoom, seatOf, tableRoom } from '../tournament/plan';
 import { ROBOT_DELAY_MS, TournamentNode, type Me, type RobotBrain } from '../tournament/node';
 import { mergeSeating, type BoardResult, type Seating, type TournamentConfig } from '../tournament/state';
 import type { Transport } from '../net/transport';
@@ -93,7 +94,7 @@ export class TournamentSession {
 
   async start(): Promise<void> {
     const was = this.o.remember?.load();
-    if (was && was.results.length > 0) {
+    if (was && (was.results.length > 0 || this.o.unmanned)) {
       this.results = was.results;
       this.seating = was.seating;
       this.actingAs = was.actingAs;
@@ -110,12 +111,61 @@ export class TournamentSession {
 
   /** `out` when the player has stopped playing and a robot may have the seat. */
   close(out = false): void {
+    if (out) this.lastOut();
     this.closed = true;
     this.stopHop();
     this.node?.close(out);
     this.link?.leave();
     this.node = null;
     this.link = null;
+  }
+
+  /**
+   * The last player out of a table tells the other tables so. Nobody stays
+   * behind in its room to see them go, and the field would wait for boards
+   * that nobody was playing.
+   */
+  private lastOut(): void {
+    const node = this.node;
+    const state = node?.state;
+    if (this.closed || !node || !state || state.finished || !this.link || this.o.unmanned) return;
+    const bots = new Set(state.config.pairs.flatMap((p) => p.players).filter((p) => p.bot).map((p) => p.id));
+    const news: Seating = {};
+    for (const [id, now] of Object.entries(node.seating())) {
+      const who = now.sub?.id ?? (now.retired || bots.has(id) ? null : id);
+      if (who === null) { if (now.retired) news[id] = now; continue; }
+      if (who !== this.o.me.playerId && node.isPresent(who)) return; // they will see to it
+      news[id] = { round: now.round, retired: true, sub: null };
+    }
+    this.seating = mergeSeating(this.seating, news);
+    this.link.send({ s: this.seating });
+    this.keep();
+  }
+
+  /**
+   * Tables whose own players have all gone, which somebody else has to run.
+   * One browser at each table still being played offers, its host, and the
+   * room settles which of them it is.
+   */
+  deserted(): number[] {
+    const node = this.node;
+    const state = node?.state;
+    if (!node?.isCoordinator || this.notPlaying || !state || state.finished) return [];
+    const mine = this.ownTable();
+    return state.tables
+      .filter((t) => t.index !== mine && t.hadHuman && t.boardNo !== null && SEATS.every((s) => t.seats[s].bot))
+      .map((t) => t.index);
+  }
+
+  /** The table this player belongs at this round, whether or not a robot has the seat. */
+  ownTable(): number | undefined { return seatOf(this.o.config, this.round, this.actingAs)?.table; }
+
+  /** What another session needs to take up a table where the field has got to. */
+  handover(table: number): SessionMemory {
+    return {
+      round: this.round, results: [...this.results], seating: { ...this.seating },
+      actingAs: this.o.config.pairs[nsPairAt(table)]!.players[0].id,
+    };
   }
 
   /**

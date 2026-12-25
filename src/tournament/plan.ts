@@ -58,7 +58,7 @@ export interface SeatAssignment {
 }
 
 /** Which pair sits North-South at a table, for every round. */
-const nsPairAt = (table: number): number => 2 * table;
+export const nsPairAt = (table: number): number => 2 * table;
 
 /**
  * The four seats of one table in one round, as player ids. North-South is the

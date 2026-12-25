@@ -233,6 +233,20 @@ export class TournamentNode {
     return [...out.values()].sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
   }
 
+  /**
+   * Whether anybody but this player is still playing, at any table. At this
+   * one we can see who is connected; of the others we know only who has been
+   * reported gone, so anybody not reported is taken to be playing.
+   */
+  othersPlaying(): boolean {
+    const mine = new Set(this.myTables().map((t) => t.index));
+    return !!this.state?.tables.some((t) => SEATS.some((s) => {
+      const p = t.seats[s];
+      if (p.bot || p.id === this.me.playerId) return false;
+      return !mine.has(t.index) || this.isPresent(p.id);
+    }));
+  }
+
   isPresent(playerId: string): boolean {
     if (playerId === this.me.playerId) return true;
     for (const p of this.peerMap.values()) if (p.playerId === playerId) return true;

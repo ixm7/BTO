@@ -3668,13 +3668,14 @@ function leaveRoom(ending = false): void {
     forgetSessions();
     notice = 'You were the last player, so that tournament has ended.';
   }
-  /* Leaving is standing down: a robot has the seat from this moment, and the
-     table does not wait to see whether they come back. */
-  node?.close(true);
-  openSpares = null;
+  openSpares = null; mindTable = null;
   stopRoundWatch();
   closeSpares();
+  /* Leaving is standing down: a robot has the seat from this moment, and the
+     table does not wait to see whether they come back. The session goes first,
+     having the other tables to tell. */
   session?.close(true);
+  node?.close(true);
   stopStartPoll();
   /*
    * Kept unless the tournament is over. Leaving is a player stepping away for
@@ -3698,12 +3699,37 @@ function leaveRoom(ending = false): void {
 
 function closeSpares(): void {
   for (const s of spares.splice(0)) s.close();
+  for (const s of minded.values()) s.close();
+  minded.clear();
+}
+
+/** Tables their own players have all left, which this browser has offered to run. */
+const minded = new Map<number, TournamentSession>();
+let mindTable: ((table: number) => TournamentSession) | null = null;
+function mindTables(also: readonly number[] = []): void {
+  if (!session || !mindTable) return;
+  const state = session.node?.state;
+  if (!state || state.finished) return;
+  for (const t of new Set([...session.deserted(), ...also])) {
+    if (!minded.has(t)) minded.set(t, mindTable(t));
+  }
+  /* Somebody has come back to it, and their browser has it in hand. */
+  for (const [t, s] of minded) {
+    const seats = s.node?.state?.tables[t]?.seats;
+    if (!also.includes(t) && seats && s.node && !s.node.isCoordinator && SEATS.some((x) => !seats[x].bot)) {
+      s.close();
+      minded.delete(t);
+    }
+  }
 }
 
 /** How long a field may sit waiting on a table of robots before we take it on ourselves. */
 const STALL_MS = 60_000;
+/** Longer than a board takes: a table this quiet may have lost its last player without a word. */
+const SILENT_MS = 5 * 60_000;
 let roundWatch: ReturnType<typeof setInterval> | null = null;
 let lastMoved = 0;
+let quietSince = 0;
 let lastSeenResults = -1;
 
 function stopRoundWatch(): void {
@@ -3720,13 +3746,13 @@ function stopRoundWatch(): void {
  */
 function watchRound(): void {
   stopRoundWatch();
-  lastMoved = Date.now();
+  lastMoved = quietSince = Date.now();
   roundWatch = setInterval(() => {
     const state = session?.node?.state;
     if (!state || state.finished) return;
     if (state.results.length !== lastSeenResults) {
       lastSeenResults = state.results.length;
-      lastMoved = Date.now();
+      lastMoved = quietSince = Date.now();
       return;
     }
     if (Date.now() - lastMoved < STALL_MS) return;
@@ -3736,6 +3762,14 @@ function watchRound(): void {
       state.results.filter((r) => r.table === table && r.board >= first && r.board < first + c.boardsPerRound).length;
     const behind = state.tables.filter((t) => done(t.index) < c.boardsPerRound).map((t) => t.index);
     const robotOnly = new Set(unmannedTables(c).map((t) => t.table));
+    /* A browser that was closed, or a phone that went flat, told nobody. The
+       offer costs a table that is merely slow nothing: whoever is sitting
+       there goes on running it. */
+    if (Date.now() - quietSince > SILENT_MS && session?.node?.isCoordinator && !session.notPlaying) {
+      const mine = session.ownTable();
+      /* Only while this table has nothing left to do but wait. */
+      if (mine !== undefined && !behind.includes(mine)) mindTables(behind.filter((i) => i !== mine && !robotOnly.has(i)));
+    }
     if (behind.length === 0 || !behind.every((i) => robotOnly.has(i))) return;
     lastMoved = Date.now();
     closeSpares();
@@ -3769,16 +3803,9 @@ document.addEventListener('visibilitychange', () => {
  * ends it on their way out, and it ends for good — the record of it goes with
  * them, so there is nothing to come back to.
  *
- * Robots do not count, and neither does a human who has already gone: what
- * matters is whether anybody else is still connected to the room.
+ * Robots do not count, and neither does a human who has already gone. Every
+ * table does: see `othersPlaying`.
  */
-function lastHumanHere(n: TournamentNode, state: TState): boolean {
-  const others = [
-    ...state.config.pairs.flatMap((p) => p.players),
-    ...Object.values(state.substitutes),
-  ].filter((x) => !x.bot && x.id !== n.me.playerId);
-  return !others.some((x) => n.isPresent(x.id));
-}
 
 /** Say so in the directory, where the rest of the world is looking. */
 async function sayAbandoned(number: number): Promise<void> {
@@ -3800,7 +3827,7 @@ function askLeave(): void {
   const l = room?.listing;
   const n = node;
   const state = n?.state;
-  if (!l || !n || !state || state.finished || state.aborted || !lastHumanHere(n, state)) { leaveRoom(); return; }
+  if (!l || !n || !state || state.finished || state.aborted || n.othersPlaying()) { leaveRoom(); return; }
   dialog('Leave and End It?', (close) => h('div',
     h('p', 'You are the last player at this tournament. Robots are filling the other seats, so leaving ends it here.'),
     h('p.muted', 'The boards played so far will not be scored or published, and the tournament cannot be resumed.'),
@@ -3958,7 +3985,7 @@ async function openSession(l: Listing): Promise<void> {
     config, me, connect,
     onChange: () => {
       node = session?.node ?? null;
-      if (node) { timeoutCue(node); maybeMarkAbandoned(node); maybePublish(node); }
+      if (node) { timeoutCue(node); maybeMarkAbandoned(node); maybePublish(node); mindTables(); }
       render();
     },
     robot, wake: wakeIn, remember: sessionMemory(config.id),
@@ -3975,6 +4002,19 @@ async function openSession(l: Listing): Promise<void> {
    * their scores against.
    */
   closeSpares();
+  mindTable = (table) => {
+    const seed = session!.handover(table);
+    const s = new TournamentSession({
+      config, connect, actingAs: seed.actingAs, robot: spareRobot, unmanned: true, wake: wakeIn, botDelayMs: 0,
+      /* It takes up from where the field has got to, as this browser knows it. */
+      remember: { load: () => seed, save: () => { /* this browser's own memory has it all */ } },
+      /* Anybody who sits down there, on whatever phone, runs the table instead. */
+      me: { playerId: `spare:${table}:${me.playerId}`, name: `Table ${table + 1}`, deviceScore: document.hidden ? 0 : 1, isDirector: false },
+      onChange: () => { /* nobody is watching this table */ },
+    });
+    void s.start().catch(() => { /* the field plays on without it */ });
+    return s;
+  };
   openSpares = () => {
     if (spares.length || !session) return;
     sparesWereVisible = !document.hidden;
@@ -4001,6 +4041,7 @@ async function openSession(l: Listing): Promise<void> {
     }
   };
   openSpares();
+  mindTables();
   watchRound();
 }
 
@@ -4087,7 +4128,7 @@ function attach(transport: Transport, info: RoomInfo, isDirector: boolean, botDe
 
 async function enterRoom(info: RoomInfo): Promise<void> {
   node?.close();
-  openSpares = null;
+  openSpares = null; mindTable = null;
   stopRoundWatch();
   closeSpares();
   session?.close();
@@ -4305,7 +4346,7 @@ function waitingRoom(info: RoomInfo): HTMLElement {
 function roundProgress(state: TState): HTMLElement {
   const c = state.config;
   const first = firstBoardOfRound(c, state.round);
-  const spare = new Set(unmannedTables(c).map((t) => t.table));
+  const spare = new Set(state.tables.filter((t) => SEATS.every((x) => t.seats[x].bot)).map((t) => t.index));
   const rows = state.tables
     .map((t) => {
       const done = state.results.filter((r) => r.table === t.index && r.board >= first && r.board < first + c.boardsPerRound).length;
