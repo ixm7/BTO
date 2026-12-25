@@ -1228,7 +1228,6 @@ button .short, .phone-only, .menu-wrap { display: none; }
   .room-head h2 { font-size: 1rem; margin: 0; flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .room-head .spacer { display: none; }
   .room-head button { padding: 4px 10px; font-size: .9rem; white-space: nowrap; }
-  .room-head .hostline { display: none; }
 
   /* The felt: less border, less gap. */
   .felt { --felt-pad: 6px; --felt-gap: 6px; border-radius: 10px; }

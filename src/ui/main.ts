@@ -4836,7 +4836,6 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
         reviewing ? 'Back to the Table' : 'Hands & Solver')
       : null,
     state ? seatControls(n, state) : null,
-    info.demo ? null : h('span.muted.hostline', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
     info.demo || !n.elsewhereToo ? null
       : h('span.muted', { 'data-tip': 'You are playing on this device. To move to the other one, press \u201cPlay Here Instead\u201d there.' },
         'Your other device is standing by.'));
