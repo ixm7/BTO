@@ -2541,9 +2541,10 @@ function openExample(title: string, file: string, width: number, height: number,
     h('span.phone-only.muted', 'Tap the picture, then pinch to zoom.')), undefined, 'Close');
 }
 
-const openResultsExample = (): void => openExample('Results Analysis', 'results-analysis.png', 872, 205,
-  'Final results of a tournament. Beside each pair\u2019s rank and score, a Double Dummy bar shows the share of '
-  + 'boards on which they exceeded (dark blue), met (pale blue) or fell short of (orange) the double dummy result for the contract played.');
+const openResultsExample = (): void => openExample('Results Analysis', 'results-analysis.png', 528, 501,
+  'Final results of a tournament. Beside each pair\u2019s rank and score, a Solver bar shows the share of '
+  + 'boards on which they exceeded (dark blue), met (pale blue) or fell short of (orange) the double dummy result for the contract played. '
+  + 'Below it, a player\u2019s own boards, each with the tricks by which their side beat, met or missed that result.');
 
 const openSolverBoxExample = (): void => openExample('Solver Boxes', 'score-box.png', 858, 463,
   'A solver box: the tricks North, South, East and West can each make in clubs, diamonds, hearts, spades and no trumps, '
