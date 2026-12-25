@@ -1090,12 +1090,6 @@ const PLAYERS_LATER = 'The entry list is read closer to the start, and whenever 
 /** What becomes of you if you enter without a partner, shown wherever you enter. */
 const PARTNERING_NOTE = 'Registered players without a partner will be assigned a player at random (or a robot if no partner is available).';
 
-/** Still to be played, and with room for another player. */
-const openToJoin = (l: Listing): boolean =>
-  (l.status === 'upcoming' || l.status === 'starting') && (l.registrations?.length ?? 0) < l.meta.capacity;
-
-let onlyOpen = false;
-
 /**
  * The list is kept in four parts, so a player sees what is about to happen
  * without scrolling past what already has. Which parts are open is remembered
@@ -1278,10 +1272,7 @@ function directoryView(): HTMLElement {
   } else if (listings) {
     const phone = onPhone();
     const now = Date.now();
-    const near = phone ? listings.filter((l) => soonEnough(l, now)) : listings;
-    /* A phone has no Open for Registration box: it shows the whole (near) list. */
-    const only = onlyOpen && !phone;
-    const shown = only ? near.filter(openToJoin) : near;
+    const shown = phone ? listings.filter((l) => soonEnough(l, now)) : listings;
     for (const p of PANELS) {
       const rows = shown.filter((l) => p.holds(l.status));
       /* Pending is always there, so the page never looks empty and the
@@ -1291,15 +1282,10 @@ function directoryView(): HTMLElement {
         ? listTable(rows)
         : h('p.muted', { style: 'margin:10px 2px' },
           listings.length === 0 ? 'No tournaments yet. Be the first to create one.'
-            : only ? 'None open for registration right now.'
-              : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
+            : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
       const bare = phone && p.key === 'pending';
       if (bare) pendingCount = rows.length;
       body.append(panel(p.key, p.title, p.open, inside, rows.length, bare));
-    }
-    if (only && !shown.length) {
-      body.append(h('p', { style: 'margin:10px 2px' },
-        h('button.link', { onclick: () => { onlyOpen = false; render(); } }, 'Show All Tournaments')));
     }
   }
   return h('div',
@@ -1308,10 +1294,7 @@ function directoryView(): HTMLElement {
       pendingCount === null ? null
         : h('span.acc-inline', h('span.acc-title', 'Pending'), h('span.acc-count', String(pendingCount))),
       h('span.spacer'),
-      /* On a phone these are in the menu by the title, and the box is not offered. */
-      d ? h('label.check.not-phone', { title: 'Show only tournaments that have not started and still have room' },
-        h('input', { type: 'checkbox', checked: onlyOpen, onchange: (e: Event) => { onlyOpen = (e.target as HTMLInputElement).checked; render(); } }),
-        ' Open for Registration') : null,
+      /* On a phone these are in the menu by the title. */
       h('button.not-phone', { onclick: joinByCode, title: 'Play with specific people using a shared room code, instead of an open tournament from the list above — good for a private game with friends or a quick test with nothing to sign up for.' }, 'Join Private Room'),
       /* On a phone the short name, so that two buttons fit on a line. */
       h('button.not-phone', { onclick: startDemo, 'aria-label': 'Play a Demo vs Robots' },
