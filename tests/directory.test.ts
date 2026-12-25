@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, repeatStarts, expectedLength, overlap, staleTournaments } from '../src/directory/github';
-import { countdown, formatInZone, zonedToUtc } from '../src/directory/time';
+import { countdown, startsSoon, formatInZone, zonedToUtc } from '../src/directory/time';
 
 /* The page keeps one comment stream per repository; each test starts without one. */
 beforeEach(() => resetStreams());
@@ -809,6 +809,10 @@ describe('the countdown to a start', () => {
     expect(countdown(at(59_999), now)).toBe('[60s]');            // the last minute, in seconds
     expect(countdown(at(30_000), now)).toBe('[30s]');
     expect(countdown(at(400), now)).toBe('[1s]');
+    /* Marked from the moment it reads [10m] until the start. */
+    expect([countdown(at(11 * 60_000), now), startsSoon(at(11 * 60_000), now)]).toEqual(['[11m]', false]);
+    expect([countdown(at(11 * 60_000 - 1), now), startsSoon(at(11 * 60_000 - 1), now)]).toEqual(['[10m]', true]);
+    expect([startsSoon(at(400), now), startsSoon(at(-1), now)]).toEqual([true, false]);
     expect(countdown(at(23 * 3600_000 + 59 * 60_000), now)).toBe('[23:59]');
   });
 

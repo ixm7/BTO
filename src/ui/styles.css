@@ -1035,14 +1035,8 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
   background: rgba(31, 92, 69, .1); color: var(--accent);
   font-variant-numeric: tabular-nums; font-size: 1em; font-weight: 600;
 }
-h2 .until { font-size: .6em; vertical-align: middle; }
-
-/* Hours and minutes until a tournament starts. */
-.until {
-  display: inline-block; padding: 0 5px; border-radius: 5px;
-  background: rgba(31, 92, 69, .1); color: var(--accent);
-  font-variant-numeric: tabular-nums; font-size: 1em; font-weight: 600;
-}
+/* The last ten minutes. */
+.until.near { background: #ffe14d; color: #1c2a24; }
 h2 .until { font-size: .6em; vertical-align: middle; }
 
 /* ---- the lobby ---- */

@@ -1,6 +1,6 @@
 import { BoardError, readBoards } from '../engine/boards';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
-import { ago, allTimeZones, countdown, formatInZone, formatLocal, localTimeZone } from '../directory/time';
+import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
 import { planConfig, unmannedTables } from '../tournament/plan';
@@ -936,7 +936,7 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   const t = countdown(startUtc);
   if (!t) return null;
-  const el = h('span.until', { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
+  const el = h(`span.until${startsSoon(startUtc) ? '.near' : ''}`, { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
   /*
    * It keeps its own time, so the last minute can count in seconds. Only its
    * own text changes: nothing is asked of the tournament list and the page is
@@ -950,6 +950,7 @@ const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
     const now = countdown(startUtc);
     if (now === null) { tick(); el.hidden = true; if (l) sayTimeouts(l); return; }
     if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
+    el.classList.toggle('near', startsSoon(startUtc));
   }, 1000);
   return el;
 };

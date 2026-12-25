@@ -85,6 +85,12 @@ export function countdown(startUtc: string, now: number = Date.now()): string | 
   return `[${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}]`;
 }
 
+/** From the moment the countdown reads [10m], when it is time to get ready. */
+export function startsSoon(startUtc: string, now: number = Date.now()): boolean {
+  const left = Date.parse(startUtc) - now;
+  return left >= 0 && left < 11 * 60_000;
+}
+
 /**
  * How long ago something was said, in the few words a chat wants: "just now",
  * "6 min", "3 h", then the date.
