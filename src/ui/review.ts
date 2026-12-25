@@ -152,10 +152,11 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
       href: new URL('./solver-line-of-play.png', document.baseURI).href,
       onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showExample(); },
     }, 'play with solver hints'), '.'),
-    h('table.ddtable', { 'aria-label': 'Double dummy tricks by declarer and strain' },
+    h('div.ddtable-wrap', h('table.ddtable', { 'aria-label': 'Double dummy tricks by declarer and strain' },
       h('thead', h('tr', h('td', ''), STRAINS.map((s) => h(`th${isRed(s) ? '.r' : ''}`, { scope: 'col' }, SUIT_SYMBOLS[s])))),
       h('tbody', rows.map((d) => h('tr', h('th', { scope: 'row', 'aria-label': SEAT_NAMES[d] }, d),
         STRAINS.map((s) => h('td', tricks ? squareButton(hands, `${d}${s}`, tricks[`${d}${s}`] as number, line) : ddFailed() ? '\u2014' : '\u00b7')))))),
+      tricks || ddFailed() ? null : h('span.ddspin', { 'aria-hidden': 'true' })),
     par
       ? [h('div.par', `Par Score: ${par.score}`),
          h('div.par', 'Par: ', par.contracts.length ? par.contracts.map((c, i) => [i ? ', ' : '', h('span', c.replace(/ /g, '\u00a0'))]) : 'Passed out')]

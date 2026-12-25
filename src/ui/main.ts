@@ -16,7 +16,7 @@ import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, To
 import { boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
-import { wakeIn } from './ticker';
+import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
 import { armSound, cardSwoosh, say, setSound, startFanfare, turnChime } from './sound';
@@ -268,7 +268,7 @@ let publishing = false;
 let publishFailed: string | null = null;
 /** While a tournament detail page is open, poll it so a partner's invite/accept/unregister
  * elsewhere shows up here without the person having to hit Refresh themselves. */
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: (() => void) | null = null;
 /** Lets an open "Partners list" dialog be pushed a fresher Listing from outside itself
  * (a refresh() or another action), so it reflects more than just what the dialog did. */
 let partnersSync: ((l: Listing) => void) | null = null;
@@ -508,10 +508,12 @@ function myStartIsNear(now = Date.now()): boolean {
   });
 }
 
-function stopPolling(): void { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+function stopPolling(): void { if (pollTimer) { pollTimer(); pollTimer = null; } }
 function startPolling(): void {
   stopPolling();
-  pollTimer = setInterval(() => {
+  /* On the worker's clock: a tab out of sight has its own timers cut to one
+     wake a minute, and this is what finds a player's table for them. */
+  pollTimer = every(() => {
     if (node || room || Date.now() < quietUntil) return;
     const near = myStartIsNear();
     /* A page nobody is looking at has no news to miss, and asking anyway is
@@ -762,6 +764,28 @@ function autoSeat(): void {
   }
 }
 
+/**
+ * The same, for a player who is anywhere else on the site when it starts: a
+ * look at the list on the second the field is settled, and one more a few
+ * seconds on, rather than whenever the round of looks next comes by. Booked
+ * once for each tournament, as soon as the list shows this player in it.
+ */
+const startLooks = new Map<number, string>();
+function bookStartLooks(): void {
+  const me = myId();
+  if (!me) return;
+  for (const l of listings ?? []) {
+    if (l.status !== 'upcoming' && l.status !== 'starting') continue;
+    if (startLooks.get(l.number) === l.meta.startUtc) continue;
+    if (!l.registrations?.some((r) => r.login.toLowerCase() === me)) continue;
+    startLooks.set(l.number, l.meta.startUtc);
+    for (const after of [500, 4000]) {
+      const due = Date.parse(l.meta.startUtc) + SETTLE_MS + after - Date.now();
+      if (due > 0) wakeIn(() => { if (!room && !node && !session && Date.now() >= quietUntil) void refresh(); }, due);
+    }
+  }
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
 
 /**
@@ -842,6 +866,7 @@ async function refresh(expect?: number): Promise<void> {
   noteRefusal(d);
   loading = false; render();
   notePartnershipChanges();
+  bookStartLooks();
   autoSeat();
   /* The connection is back, and a page is still waiting on it. */
   if (openAgain && !node) void route();
@@ -918,12 +943,12 @@ const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
    * not redrawn, so it costs no requests and loses no clicks.
    */
   let shown = false, waited = 0;
-  const tick = setInterval(() => {
+  const tick = every(() => {
     /* Gone from the page, or built for a redraw that never showed it. */
-    if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
+    if (!el.isConnected) { if (shown || ++waited > 3) tick(); return; }
     shown = true;
     const now = countdown(startUtc);
-    if (now === null) { clearInterval(tick); el.hidden = true; if (l) sayTimeouts(l); return; }
+    if (now === null) { tick(); el.hidden = true; if (l) sayTimeouts(l); return; }
     if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
   }, 1000);
   return el;
@@ -1035,8 +1060,8 @@ function statusBadge(l: Listing): HTMLElement {
   const el = h(`span.badge.${first.cls}`, first.word);
   if (l.status !== 'upcoming' && l.status !== 'starting') return el;
   let shown = false, waited = 0;
-  const tick = setInterval(() => {
-    if (!el.isConnected) { if (shown || ++waited > 3) clearInterval(tick); return; }
+  const tick = every(() => {
+    if (!el.isConnected) { if (shown || ++waited > 3) tick(); return; }
     shown = true;
     const now = shownStatus(l);
     if (now.cls === 'starting' && Date.now() >= Date.parse(l.meta.startUtc)) sayTimeouts(l);
@@ -1965,7 +1990,7 @@ const DD_OF = 'of Double Dummy result for the contract played';
 
 /** One pair's boards as a bar: past the target, on it, and short of it. */
 function ddCell(r: DdRecord | null | undefined): HTMLElement {
-  if (r === null) return h('td.dd', h('span.muted', { 'data-tip': 'The solver is working through the boards.' }, '\u2026'));
+  if (r === null) return h('td.dd', h('div.ddbar.solving', { role: 'img', 'data-tip': 'The solver is working through the boards.', 'aria-label': 'Solving' }));
   const pct = r && ddPercents(r);
   if (!r || !pct) return h('td.dd', h('span.muted', { 'data-tip': 'No contract here to compare with the double dummy result.' }, '\u2014'));
   const tip = `${pct[0]}% Exceeded | ${pct[1]}% Met | ${pct[2]}% Fell Short\n${DD_OF}`;
@@ -3625,11 +3650,11 @@ const spares: TournamentSession[] = [];
 /** Set while a tournament is under way: puts this browser forward to run them. */
 let openSpares: (() => void) | null = null;
 let awaitingStart = false;
-let startPoll: ReturnType<typeof setInterval> | null = null;
+let startPoll: (() => void) | null = null;
 
 function stopStartPoll(): void {
-  if (startPoll) { clearInterval(startPoll); startPoll = null; }
-  for (const t of settledLooks) clearTimeout(t);
+  if (startPoll) { startPoll(); startPoll = null; }
+  for (const off of settledLooks) off();
   settledLooks = [];
 }
 
@@ -4081,7 +4106,7 @@ async function enterRoom(info: RoomInfo): Promise<void> {
     render();
     /* Same allowance, same restraint: this one runs while somebody sits and
        waits, which is exactly when it could run all day. */
-    startPoll = setInterval(() => { void lookForStart(); }, settings.token || relayUp ? 10000 : 45000);
+    startPoll = every(() => { void lookForStart(); }, settings.token || relayUp ? 10000 : 45000);
     lookWhenSettled(current);
     return;
   }
@@ -4106,14 +4131,14 @@ async function enterRoom(info: RoomInfo): Promise<void> {
  * from drawing the page: a look redraws the page, and a look set from the
  * drawing would set the next.
  */
-let settledLooks: ReturnType<typeof setTimeout>[] = [];
+let settledLooks: (() => void)[] = [];
 function lookWhenSettled(l: Listing): void {
-  for (const t of settledLooks) clearTimeout(t);
+  for (const off of settledLooks) off();
   settledLooks = [];
   const closes = Math.max(Date.parse(l.meta.startUtc), l.plan?.kind === 'wait' ? l.plan.until : 0);
   for (const after of [500, 4000]) {
     const due = closes + SETTLE_MS + after - Date.now();
-    if (due > 0) settledLooks.push(setTimeout(() => { if (awaitingStart && !session) void lookForStart(); }, due));
+    if (due > 0) settledLooks.push(wakeIn(() => { if (awaitingStart && !session) void lookForStart(); }, due));
   }
 }
 

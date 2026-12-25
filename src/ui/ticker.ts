@@ -47,3 +47,11 @@ export function wakeIn(fn: () => void, ms: number): () => void {
   waiting.add(w);
   return () => { waiting.delete(w); };
 }
+
+/** Call `fn` every `ms` on the same clock, until called off. */
+export function every(fn: () => void, ms: number): () => void {
+  let stop = (): void => {};
+  const book = (): void => { stop = wakeIn(() => { book(); fn(); }, ms); };
+  book();
+  return () => stop();
+}

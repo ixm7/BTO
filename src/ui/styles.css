@@ -739,6 +739,13 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .ranking th.dd span { cursor: help; }
 .ddbar { display: flex; width: clamp(84px, 11vw, 140px); height: 14px; margin: 0 auto; gap: 1px; background: #fff; border: 1px solid #55625c; cursor: help; }
 .ddbar i { flex: 1 1 0; min-width: 0; }
+.ddbar.solving { position: relative; overflow: hidden; background: #e6ebe8; }
+.ddbar.solving::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 45%;
+  background: linear-gradient(90deg, transparent, #6f9fc4, transparent); animation: ddsweep 1.2s linear infinite;
+}
+@keyframes ddsweep { from { transform: translateX(-100%); } to { transform: translateX(223%); } }
+@media (prefers-reduced-motion: reduce) { .ddbar.solving::after { animation-duration: 3.6s; } }
 .dd-over { background: #0b5394; }
 .dd-met { background: #b9dcf2; }
 .dd-short { background: #e07b00; }
@@ -842,6 +849,13 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
 .deal-wrap > .ddside { flex: 0 0 auto; align-self: center; }
 .ddblock { width: fit-content; cursor: help; }
 .ddtable { border-collapse: collapse; background: #fff; font-size: clamp(.9rem, 1vw, 1.08rem); font-variant-numeric: tabular-nums; }
+.ddtable-wrap { position: relative; width: fit-content; }
+.ddspin {
+  position: absolute; inset: 0; width: 3em; height: 3em; margin: auto; border-radius: 50%;
+  border: 5px solid #cbe2f3; border-top-color: #0b5394; background: rgb(255 255 255 / .85);
+  animation: spin .9s linear infinite; pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .ddspin { animation-duration: 2.7s; } }
 .ddtable th, .ddtable tbody td { border: 1px solid #8d9a94; padding: 2px 0; width: 2.1em; text-align: center; }
 .ddtable th { background: #eceade; font-weight: 700; }
 .ddtable thead td { border: 0; background: var(--card); }

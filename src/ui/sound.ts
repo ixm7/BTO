@@ -8,6 +8,7 @@
  * that is simply dropped. Everything here fails quietly: a browser without
  * Web Audio, or with it refused, should cost the table nothing.
  */
+import { wakeIn } from './ticker';
 
 type Ctor = typeof AudioContext;
 
@@ -120,7 +121,7 @@ export function say(text: string, afterMs = 0): void {
     if (!voice) return;
     const u = new SpeechSynthesisUtterance(text);
     u.rate = 1;
-    if (afterMs > 0) setTimeout(() => voice.speak(u), afterMs);
+    if (afterMs > 0) wakeIn(() => voice.speak(u), afterMs);
     else voice.speak(u);
   } catch { /* no voice here */ }
 }
