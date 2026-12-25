@@ -108,10 +108,11 @@ export class TournamentSession {
     this.o.remember?.save({ round: this.round, actingAs: this.actingAs, results: this.results, seating: this.seating });
   }
 
-  close(): void {
+  /** `out` when the player has stopped playing and a robot may have the seat. */
+  close(out = false): void {
     this.closed = true;
     this.stopHop();
-    this.node?.close();
+    this.node?.close(out);
     this.link?.leave();
     this.node = null;
     this.link = null;

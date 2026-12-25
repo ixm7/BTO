@@ -2605,8 +2605,8 @@ function openAbout(): void {
 
     h('h3', 'What It Does'),
     h('ul',
-      h('li', h('b', 'Robots.'), ' They fill any empty, timed-out, or withdrawn seat. You can hand your seat '
-        + 'to a robot, and take it back later. Latecomers can take a robot\u2019s place. Robots ',
+      h('li', h('b', 'Robots.'), ' They fill any empty or timed-out seat. If you leave, a robot takes '
+        + 'over your seat at once, and you can come back to it later. Latecomers can take a robot\u2019s place. Robots ',
         h('a.more', { href: '#', 'data-tip': 'How Robots Bid', 'aria-label': 'How Robots Bid',
           onclick: (e: Event) => { e.preventDefault(); openRobotBidding(); } }, 'Bidding'), ' & ',
         h('a.more', { href: '#', 'data-tip': 'How Robots Play', 'aria-label': 'How Robots Play',
@@ -3668,11 +3668,13 @@ function leaveRoom(ending = false): void {
     forgetSessions();
     notice = 'You were the last player, so that tournament has ended.';
   }
-  node?.close();
+  /* Leaving is standing down: a robot has the seat from this moment, and the
+     table does not wait to see whether they come back. */
+  node?.close(true);
   openSpares = null;
   stopRoundWatch();
   closeSpares();
-  session?.close();
+  session?.close(true);
   stopStartPoll();
   /*
    * Kept unless the tournament is over. Leaving is a player stepping away for
@@ -4093,7 +4095,7 @@ async function enterRoom(info: RoomInfo): Promise<void> {
   stopStartPoll();
   errorMsg = null; notice = null; published = false; markedAbandoned = false; publishing = false; publishFailed = null;
   forgetReveals();
-  steppedAside = false; autoReseats = 0;
+  enteredAt = Date.now(); autoReseats = 0;
 
   /* A listed tournament plays a table at a time once its field is settled.
      Until entries close there is nothing to join, so we wait
@@ -4332,16 +4334,11 @@ function partnerName(state: TState, playerId: string): string | null {
  * back; and anyone with no seat at all may offer to take a robot's place.
  * Either way the change waits for the next board, so no hand is interrupted.
  */
-function seatControls(n: TournamentNode, state: TState, demo: boolean): HTMLElement | null {
+function seatControls(n: TournamentNode, state: TState): HTMLElement | null {
   if (state.finished) return null;
   const me = n.me.playerId;
 
-  /* In the demo you are the only player, so standing down would leave the
-     tournament with nobody in it and end it there and then. */
-  if (n.mySeat()) {
-    if (demo) return null;
-    return h('button', { title: 'Please replace me with a Robot', onclick: () => { steppedAside = true; n.withdraw(); render(); } }, 'Withdraw');
-  }
+  if (n.mySeat()) return null;
 
   /* A seat already asked for is given out when the board in progress ends. */
   const asked = Object.entries(state.pendingSeats)
@@ -4352,7 +4349,7 @@ function seatControls(n: TournamentNode, state: TState, demo: boolean): HTMLElem
     const mate = partnerName(state, me);
     return h('button.primary', {
       title: `Reseat me on next hand with${mate ? ` ${mate}` : ''}`,
-      onclick: () => { steppedAside = false; noteActivity(); n.takeSeat(me); render(); },
+      onclick: () => { noteActivity(); n.takeSeat(me); render(); },
     }, 'Reseat Me');
   }
 
@@ -4372,12 +4369,15 @@ function seatControls(n: TournamentNode, state: TState, demo: boolean): HTMLElem
 }
 
 /**
- * A seat lost to the clock is given back without asking. A player who stood
- * down on purpose is left alone, and so is one whose page is merely open
- * somewhere: without a sign that somebody is actually there, putting them
+ * A seat lost to the clock is given back without asking. A player whose
+ * page is merely open somewhere is left alone: without a sign that somebody is actually there, putting them
  * back would only hand the seat to a robot again a minute later.
  */
-let steppedAside = false;
+/* When this player came in. Finding a robot in the seat on arrival means they
+   left and are back, which is no timeout and is not to be called one. */
+let enteredAt = 0;
+const ARRIVING_MS = 15_000;
+const arriving = (): boolean => Date.now() - enteredAt < ARRIVING_MS;
 let lastSeenHere = Date.now();
 const BACK_WITHIN_MS = 2 * 60_000;
 const AUTO_RESEATS = 3;
@@ -4387,12 +4387,17 @@ export function noteActivity(): void { lastSeenHere = Date.now(); }
 
 function maybeReseat(n: TournamentNode): boolean {
   const state = n.state;
-  if (!state || state.finished || steppedAside || autoReseats >= AUTO_RESEATS) return false;
+  if (!state || state.finished || autoReseats >= AUTO_RESEATS) return false;
   const me = n.me.playerId;
   if (n.mySeat() || !state.retired.includes(me) || state.substitutes[me]) return false;
   if (document.hidden || Date.now() - lastSeenHere > BACK_WITHIN_MS) return false;
   /* Already asked for: it comes back when the board in progress ends. */
   if (Object.entries(state.pendingSeats).some(([id, who]) => (who === null ? id === me : who?.id === me))) return false;
+  if (arriving()) {
+    notice = 'Welcome back. A robot is finishing this board for you, and you play again from the next one.';
+    n.takeSeat(me);
+    return true;
+  }
   autoReseats++;
   notice = 'You timed out, so a robot played for you. You have been put back in your seat for the next board.';
   turnChime();
@@ -4577,8 +4582,7 @@ function justTimedOut(n: TournamentNode): boolean {
     && !state.substitutes[me] && !n.mySeat()
     /* Asked for already: the page is putting them back from an earlier one. */
     && !Object.entries(state.pendingSeats).some(([id, who]) => (who === null ? id === me : who?.id === me));
-  /* Standing down on purpose is not the clock running out. */
-  const fresh = out && !wasRetired && !steppedAside;
+  const fresh = out && !wasRetired && !arriving();
   wasRetired = out;
   return fresh;
 }
@@ -4745,7 +4749,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
             : 'Look back over the boards: all four hands, the bidding, and what every other table did' },
         reviewing ? 'Back to the Table' : 'Hands & Solver')
       : null,
-    state ? seatControls(n, state, info.demo) : null,
+    state ? seatControls(n, state) : null,
     info.demo ? null : h('span.muted.hostline', `Host: ${n.coordinatorName}${n.isCoordinator ? ' (this device)' : ''} · ${n.lobby().length} connected`),
     info.demo || !n.elsewhereToo ? null
       : h('span.muted', { 'data-tip': 'The page you are looking at runs the table. Close the other one when you can.' },

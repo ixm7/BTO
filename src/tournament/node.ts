@@ -136,7 +136,8 @@ type Msg =
   | { k: 'ev'; seq: number; ev: TEvent }
   | { k: 'syncreq'; have: number }
   | { k: 'sync'; from: number; events: TEvent[] }
-  | { k: 'bye' };
+  /** `out`: gone for good, not merely moving rooms, so a robot may have the seat at once. */
+  | { k: 'bye'; out?: boolean };
 
 export interface StartOptions {
   id: string;
@@ -168,6 +169,8 @@ export class TournamentNode {
   private ticks = 0;
   private pending: TEvent | null = null;
   private absentSince = new Map<string, number>();
+  /** Players who said they were leaving for good, until a robot has their seat. */
+  private left = new Set<string>();
   /** Per table, the board it is on and when this host first saw it there. */
   private boardSeen = new Map<number, { board: number; at: number }>();
   /** Per table, which position we are waiting on and since when. */
@@ -413,13 +416,14 @@ export class TournamentNode {
     this.submit({ t: 'claimOff', table: at.table.index, board: at.table.boardNo, seat: at.seat, why: 'withdrawn' });
   }
 
-  close(): void {
+  /** `out` when the player has stopped playing: whoever hosts seats a robot at once. */
+  close(out = false): void {
     if (this.closed) return;
     this.closed = true;
     if (this.tickTimer) clearInterval(this.tickTimer);
     if (this.autoTimer) this.autoTimer();
     if (this.syncTimer) clearTimeout(this.syncTimer);
-    this.transport.send({ k: 'bye' } satisfies Msg);
+    this.transport.send((out ? { k: 'bye', out } : { k: 'bye' }) satisfies Msg);
     this.transport.leave();
   }
 
@@ -505,7 +509,20 @@ export class TournamentNode {
     const q = this.queued;
     this.queued = [];
     for (const { ev, from } of q) this.handleIntent(ev, from);
+    this.seatRobotsForLeavers();
     this.scheduleAuto();
+  }
+
+  /** The seats of those who have left, without the wait an unexplained absence is given. */
+  private seatRobotsForLeavers(): void {
+    for (const id of this.left) {
+      /* Back already, or still here on another page. */
+      if (!this.state || this.isPresent(id)) { this.left.delete(id); continue; }
+      if (!this.isCoordinator || !this.ready) continue;
+      this.left.delete(id);
+      const seated = this.state.tables.some((t) => SEATS.some((s) => t.seats[s].id === id));
+      if (seated && !this.state.finished) this.append({ t: 'retire', playerId: id });
+    }
   }
 
   /* ------------------------------------------------------------- messages */
@@ -542,9 +559,14 @@ export class TournamentNode {
         if (changed) this.membershipChanged();
         break;
       }
-      case 'bye':
+      case 'bye': {
+        /* Everybody notes it, not only the host: the one leaving may be the
+           host, and whoever is next has it to do. */
+        if (m.out && known) this.left.add(known.playerId);
         if (this.peerMap.delete(from)) this.membershipChanged();
+        this.seatRobotsForLeavers();
         break;
+      }
       case 'syncreq':
         this.transport.send({ k: 'sync', from: m.have, events: this.log.slice(m.have) } satisfies Msg, from);
         break;

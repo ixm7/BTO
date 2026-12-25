@@ -13,8 +13,8 @@ always at least two tables, so your boards are always scored against somebody el
 - **Duplicate scoring.** Matchpoints or IMP pairs, scored against every other table that
   played the same board. Travellers and hand records for every board, kept with the
   tournament so you can go back over a hand a week later.
-- **Robots.** They fill any empty, timed-out or withdrawn seat, bid SAYC or 2/1, and alert
-  and explain their own calls. Hand your seat to one whenever you like and take it back
+- **Robots.** They fill any empty or timed-out seat, bid SAYC or 2/1, and alert
+  and explain their own calls. Leave and one has your seat at once; take it back
   when you return; a latecomer can take a robot's place.
 - **Nobody is left waiting.** A voice warns you before your time runs out, and a robot
   takes your cards if you are still away. Press *Reseat Me* and you rejoin your own

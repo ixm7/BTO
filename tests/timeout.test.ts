@@ -263,6 +263,25 @@ describe('replacing a player who stops responding', () => {
     expect(quitter.mySeat()).toBeNull();
   });
 
+  it.each([['the host', 0], ['anybody else', 3]])('seats a robot at once when %s leaves, and not when they only drop out', async (_who, i) => {
+    for (const out of [true, false]) {
+      const hub = new MemoryHub();
+      const all = [0, 1, 2, 3].map((k) => join(hub, { playerId: `v${k}`, isDirector: k === 0 }, 0));
+      await until(() => all.every((n) => n.lobby().length === 4));
+      all[0]!.start({ id: 'tv', name: 'Leaving', boardsPerRound: 1, rounds: 1, seed: 'fixed' });
+      await until(() => all.every((n) => n.state !== null));
+      const rest = all.filter((_, k) => k !== i);
+      all[i]!.close(out);
+      if (out) {
+        await until(() => rest.every((n) => n.state!.retired.includes(`v${i}`)), 3000);
+        for (const n of rest) expect(humansLeft(n.state!)).toBe(3);
+      } else {
+        await sleep(1200);
+        for (const n of rest) expect(n.state!.retired).toEqual([]);
+      }
+    }
+  });
+
   it('refuses a claim to be standing in for a player who is at the table', async () => {
     const hub = new MemoryHub();
     const all = [0, 1].map((i) => join(hub, { playerId: `y${i}`, isDirector: i === 0 }, 0));
