@@ -1,9 +1,13 @@
 Third-party software in this folder
 ===================================
 
-compiled.js and compiled.wasm are a WebAssembly build of DDS, the double-dummy
-solver for contract bridge, used unmodified by the Bridge Break robots to work
-out card play.
+compiled.js and solver.wasm are a WebAssembly build of DDS, the double-dummy
+solver for contract bridge, used by Bridge Break to work out card play.
+
+compiled.js is unmodified. solver.wasm is compiled.wasm from the same build,
+MODIFIED by Bridge Break: its entry point reads DDS's target, solutions and
+mode from the caller instead of fixing them, and the file has been run through
+an optimiser. tools/solver-wasm.cjs in the site's source makes it.
 
 DDS
   Copyright (c) 2006-2014 Bo Haglund; 2014-2018 Bo Haglund and Soren Hein.

@@ -11,7 +11,7 @@ let solve: Solve;
 beforeAll(async () => {
   const require = createRequire(import.meta.url);
   const file = require.resolve('@bridge-tools/dd/wasm/compiled.js');
-  const mod = await (require(file) as (o: object) => Promise<DdsModule>)({ locateFile: (f: string) => path.join(path.dirname(file), f), print: () => {}, printErr: () => {} });
+  const mod = await (require(file) as (o: object) => Promise<DdsModule>)({ locateFile: () => path.resolve('public/dds/solver.wasm'), print: () => {}, printErr: () => {} });
   solve = makeSolver(mod);
 });
 

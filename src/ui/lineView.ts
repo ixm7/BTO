@@ -7,7 +7,7 @@ import { SEATS, SUIT_SYMBOLS, cardSuit, rankChar, sideOf, sortForDisplay, type C
 import { isPlayOver, type PlayState } from '../engine/play';
 import type { Square } from '../tournament/doubleDummy';
 import { bestCard, lineAt, lineTotals, lineTricks, tricksOf } from '../tournament/playLine';
-import { ddFailed, ddPosition, keyOf, redraw } from './ddClient';
+import { ddFailed, ddPosition, ddRetry, keyOf, redraw } from './ddClient';
 import { h } from './dom';
 
 type Deal = Record<Seat, readonly Card[]>;
@@ -138,7 +138,7 @@ export function linePanel(hands: Deal, line: Line): HTMLElement {
   return h('div.linepanel',
     h('div.linesay', { 'aria-live': 'polite' }, over ? 'All thirteen tricks are played.'
       : totals ? [h('b', `${SEAT_NAMES[play.turn]} to play.`), ` Best for ${side}: ${tricksText(Math.max(...totals.values()))}.`]
-      : ddFailed() ? 'The solver could not be loaded.' : [h('b', `${SEAT_NAMES[play.turn]} to play.`), ' Solving\u2026']),
+      : ddFailed() ? ['The solver stopped. ', h('button.link', { type: 'button', onclick: ddRetry }, 'Try Again')] : [h('b', `${SEAT_NAMES[play.turn]} to play.`), ' Solving\u2026']),
     h('div.linekey', h('i.keeps'), 'Best ', h('i.costs'), 'Costs tricks'),
     h('div.linectl',
       control('undo', '\u2039 Undo', 'Take back the last card', played.length === 0, () => at && { ...at, played: played.slice(0, -1) }),

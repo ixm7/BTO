@@ -22,7 +22,7 @@ export const ALL_SQUARES: readonly Square[] = SEATS.flatMap((d) => STRAINS.map((
 export function solveSquare(solve: Solve, hands: Record<Seat, readonly Card[]>, square: Square): number {
   const declarer = square[0] as Seat;
   /* The solver answers for the side on lead, which is the defence. */
-  const led = solve(hands, square[1] as Strain, nextSeat(declarer), []);
+  const led = solve(hands, square[1] as Strain, nextSeat(declarer), [], true);
   if (led.length === 0) throw new Error('The solver gave no answer');
   return 13 - Math.max(...led.map((r) => r.tricks));
 }

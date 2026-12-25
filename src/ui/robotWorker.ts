@@ -39,7 +39,7 @@ function load(base: string): Promise<Solve> {
   solver ??= (async () => {
     scope.importScripts(`${base}compiled.js`);
     if (!scope.create_dds_module) throw new Error('The solver did not load');
-    return makeSolver(await scope.create_dds_module({ locateFile: (f) => `${base}${f}` }));
+    return makeSolver(await scope.create_dds_module({ locateFile: (f) => `${base}${f.endsWith('.wasm') ? 'solver.wasm' : f}` }));
   })();
   return solver;
 }

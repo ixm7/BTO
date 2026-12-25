@@ -24,9 +24,10 @@ export interface Solved { card: Card; tricks: number }
  * Tricks available to the player on turn for each card they could play.
  * `hands` are the cards still held, the current trick's cards already removed;
  * `trick` is what has been played to the trick in progress, in order;
- * `leader` led to it (or is about to).
+ * `leader` led to it (or is about to). `bestOnly` asks for one card that does
+ * best, and what it takes, which is found in less than half the time.
  */
-export type Solve = (hands: Record<Seat, readonly Card[]>, trump: Strain, leader: Seat, trick: readonly Card[]) => Solved[];
+export type Solve = (hands: Record<Seat, readonly Card[]>, trump: Strain, leader: Seat, trick: readonly Card[], bestOnly?: boolean) => Solved[];
 
 const DDS_SUITS: Suit[] = ['S', 'H', 'D', 'C'];
 const RANK_CHARS = '23456789TJQKA';
@@ -40,9 +41,12 @@ function pbn(hands: Record<Seat, readonly Card[]>): string {
 
 export function makeSolver(m: DdsModule): Solve {
   m._dds_init();
-  return (hands, trump, leader, trick) => {
+  return (hands, trump, leader, trick, bestOnly = false) => {
     const deal = m.allocateUTF8(pbn(hands));
-    const out = m._malloc(13 * 12);
+    /* Room for thirteen answers, then DDS's own settings: the target (none,
+       or as many as there are), the solutions wanted, and the mode. */
+    const out = m._malloc(13 * 12 + 12);
+    (bestOnly ? [-1, 1, 1] : [0, 3, 1]).forEach((v, i) => m.setValue(out + 13 * 12 + i * 4, v, 'i32'));
     for (let i = 0; i < 39; i++) m.setValue(out + i * 4, -1, 'i32');
     const t = (k: number): [number, number] => {
       const c = trick[k];

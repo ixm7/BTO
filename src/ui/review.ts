@@ -12,7 +12,7 @@ import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
 import { pairName, standings, type BoardResult, type TState } from '../tournament/state';
 import { parOf, readResult } from '../tournament/doubleDummy';
-import { ddFailed, ddTricks } from './ddClient';
+import { ddFailed, ddRetry, ddTricks } from './ddClient';
 import { contractButton, lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
 import { h } from './dom';
 
@@ -160,7 +160,7 @@ function solverBox(hands: Record<Seat, readonly Card[]>, dealer: Seat, vul: Vuln
     par
       ? [h('div.par', `Par Score: ${par.score}`),
          h('div.par', 'Par: ', par.contracts.length ? par.contracts.map((c, i) => [i ? ', ' : '', h('span', c.replace(/ /g, '\u00a0'))]) : 'Passed out')]
-      : h('div.muted', ddFailed() ? 'The solver could not be loaded.' : 'Solving\u2026'));
+      : h('div.muted', ddFailed() ? ['The solver stopped. ', h('button.link', { type: 'button', onclick: ddRetry }, 'Try Again')] : 'Solving\u2026'));
 }
 
 const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
@@ -169,7 +169,7 @@ const IMP_COLUMNS = ['Board', 'Result', 'We', 'They', 'IMPs'];
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
   const boards = [...new Set(state.results.map((r) => r.board))].sort((a, b) => a - b);
   if (boards.length === 0) {
-    return h('div.panel', h('h3', 'Hand Records'),
+    return h('div.panel', h('h3', 'Hand Records & Solver'),
       h('p.muted', 'Nothing finished yet. Boards appear here as they are played.'));
   }
 

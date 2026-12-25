@@ -11,15 +11,22 @@ import type { PlayState } from '../engine/play';
 import type { Answer, DdAsk, LineAsk } from './robotWorker';
 
 type Deal = Record<Seat, readonly Card[]>;
+interface Position { key: string; ask: LineAsk['line'] }
 
+/** Longer than any one square should take, on a slow phone at that. */
 const GIVE_UP_MS = 60_000;
+/** A question that goes wrong is put again, to a new worker, after each of these. */
+const AGAIN_MS = [300, 1500, 4000];
 const known = new Map<string, Tricks>();
 let queue: { key: string; hands: Deal; squares: readonly Square[] }[] = [];
 /** The position somebody is looking at in a line of play: one at a time, and ahead of everything. */
-let position: { key: string; ask: LineAsk['line'] } | null = null;
+let position: Position | null = null;
+/** The one the worker has now, to be put again if it comes to nothing. */
+let asked: Position | null = null;
 const lines = new Map<string, Solved[]>();
 let busy = false;
 let failed = false;
+let tries = 0;
 let worker: Worker | null = null;
 let ready: () => void = () => {};
 /** Set when an answer has come in that nobody has been told of. */
@@ -44,23 +51,41 @@ export const redraw = (): void => tell();
 
 export const keyOf = (hands: Deal): string => SEATS.map((s) => [...hands[s]].sort((a, b) => a - b).join('.')).join('|');
 
-function fail(): void {
-  failed = true; busy = false; queue = []; position = null;
-  worker?.terminate(); worker = null;
+/** Somebody has asked for another go. */
+export function ddRetry(): void {
+  failed = false; tries = 0;
   tell();
+}
+
+/*
+ * A phone drops a download, puts the page to sleep half way through a sum or
+ * takes the worker's memory back, and none of that means the solver cannot be
+ * had. So the worker is replaced and asked again, and only several failures
+ * in a row are put to the player.
+ */
+function trouble(why: string): void {
+  worker?.terminate(); worker = null;
+  position ??= asked; asked = null;
+  const wait = AGAIN_MS[tries++];
+  console.warn(`Bridge Break: solver trouble (${why})${wait === undefined ? ', giving up' : ', trying again'}`);
+  if (wait === undefined) {
+    failed = true; busy = false; queue = []; position = null;
+    tell();
+  } else setTimeout(() => { busy = false; pump(); }, wait);
 }
 
 const BASE = (): string => new URL('./dds/', document.baseURI).href;
 
 /** One question to the worker; `take` says whether the answer was one. */
 function send(ask: DdAsk | LineAsk, take: (a: Answer) => boolean): void {
-  try { worker ??= new Worker(new URL('./robotWorker.ts', import.meta.url)); } catch { fail(); return; }
   busy = true;
-  const timer = setTimeout(fail, GIVE_UP_MS);
-  worker.onerror = () => { clearTimeout(timer); fail(); };
+  try { worker ??= new Worker(new URL('./robotWorker.ts', import.meta.url)); } catch (e) { trouble(String(e)); return; }
+  const timer = setTimeout(() => trouble('no answer in time'), GIVE_UP_MS);
+  worker.onerror = (e) => { clearTimeout(timer); trouble(e.message || 'the worker stopped'); };
   worker.onmessage = (e: MessageEvent<Answer>) => {
     clearTimeout(timer);
-    if (!take(e.data)) { fail(); return; }
+    if (!take(e.data)) { trouble(e.data.error ?? 'no answer'); return; }
+    tries = 0; asked = null;
     busy = false;
     pump();
   };
@@ -71,7 +96,7 @@ function pump(): void {
   if (busy || failed) return;
   if (position) {
     const { key, ask } = position;
-    position = null;
+    asked = position; position = null;
     if (!lines.has(key)) {
       send({ id: 1, base: BASE(), line: ask }, (a) => {
         if (!a.solved?.length) return false;
@@ -82,17 +107,23 @@ function pump(): void {
       return;
     }
   }
-  const job = queue.shift();
+  const job = queue[0];
   if (!job) { if (news) tell(); return; }
   const have = known.get(job.key) ?? {};
-  const squares = job.squares.filter((q) => have[q] === undefined);
-  if (squares.length === 0) { pump(); return; }
-  send({ id: 1, base: BASE(), dd: { hands: job.hands, squares } }, (a) => {
+  const square = job.squares.find((q) => have[q] === undefined);
+  if (square === undefined) {
+    queue.shift();
+    /* A whole board is worth showing at once; a column waits for its last. */
+    if (job.squares === ALL_SQUARES) tell();
+    pump();
+    return;
+  }
+  /* A square at a time, so that whatever is wanted next need not wait for the
+     whole of this board, and trouble costs one square and not twenty. */
+  send({ id: 1, base: BASE(), dd: { hands: job.hands, squares: [square] } }, (a) => {
     if (!a.tricks) return false;
     known.set(job.key, { ...known.get(job.key), ...a.tricks });
     news = true;
-    /* A whole board is worth showing at once; a column waits for its last. */
-    if (job.squares === ALL_SQUARES) tell();
     return true;
   });
 }
