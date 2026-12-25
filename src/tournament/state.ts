@@ -202,6 +202,8 @@ export interface TState {
 
 /** Longest explanation kept for an alerted call. */
 export const ALERT_MAX = 120;
+/** The longest a player may be about themselves. The relay holds to the same. */
+export const NOTE_MAX = 500;
 
 export const totalBoards = (c: TournamentConfig): number => c.rounds * c.boardsPerRound;
 export const firstBoardOfRound = (c: TournamentConfig, round: number): number => round * c.boardsPerRound + 1;

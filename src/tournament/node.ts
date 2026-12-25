@@ -14,7 +14,7 @@ import { chooseCall, chooseCard } from '../engine/bot';
 import { controllerOf, illegalPlayReason, type PlayState } from '../engine/play';
 import type { Transport } from '../net/transport';
 import {
-  ALERT_MAX, type RobotSystem, buildConfig, claimWaitingOn, findSeat, originalSeatId, ownerOf, reduce, seatingOf, turnAt,
+  ALERT_MAX, NOTE_MAX, type RobotSystem, buildConfig, claimWaitingOn, findSeat, originalSeatId, ownerOf, reduce, seatingOf, turnAt,
   type BoardResult, type LobbyPlayer, type Seating, type TEvent, type TState, type TableState, type TournamentConfig,
 } from './state';
 
@@ -632,7 +632,7 @@ export class TournamentNode {
           || known.visible !== visible || known.joinedAt !== m.joinedAt;
         this.peerMap.set(from, {
           peerId: from, playerId: m.playerId, name: m.name, deviceScore: m.deviceScore, isDirector: m.isDirector,
-          pairCode: m.pairCode, note: typeof m.note === 'string' ? m.note.slice(0, 140) : undefined,
+          pairCode: m.pairCode, note: typeof m.note === 'string' ? m.note.slice(0, NOTE_MAX) : undefined,
           skill: typeof m.skill === 'string' ? m.skill.slice(0, 20) : undefined,
           systems: typeof m.systems === 'string' ? m.systems.slice(0, 20) : undefined,
           joinedAt: m.joinedAt, seq: m.seq, lastSeen: this.o.now(), visible,

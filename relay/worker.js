@@ -28,6 +28,7 @@ const SYSTEMS = ['sayc', '21', 'sayc+21', '21+sayc'];
 const PAGE_FOR = { chat: 'bridge-lobby', unsay: 'bridge-lobby', pair: 'bridge-pairs' };
 const CHAT_MAX = 150;
 const PAIR_NOTE_MAX = 240;
+const NOTE_MAX = 500;
 const SKILLS = ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'World Class'];
 const TAG_LENGTH = 20;
 /** Best effort, per instance: a speed bump for a script, not a wall. */
@@ -375,7 +376,7 @@ function zonedToUtc(wall, timeZone) {
 
 /** The one line a player's action becomes. Built from checked fields only. */
 function command(action, input, name, tag) {
-  const note = clean(input.note, 140);
+  const note = clean(input.note, NOTE_MAX);
   const target = String(input.target || '');
   const who = () => {
     if (!/^(~[0-9a-f]{20}|[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$/.test(target)) throw new Refusal('No such player.');
@@ -392,8 +393,10 @@ function command(action, input, name, tag) {
       /* The bidding system or systems they prefer, as one of five words. */
       const sys = input.sys ? SYSTEMS.find((x) => x === String(input.sys).toLowerCase()) : '';
       if (input.sys && !sys) throw new Refusal('Unknown bidding system.');
-      return `/register ${name}${pair ? ` pair:${pair}` : ''}${level ? ` level:${level}` : ''}${sys ? ` sys:${sys}` : ''}`;
+      return `/register ${name}${pair ? ` pair:${pair}` : ''}${level ? ` level:${level}` : ''}${sys ? ` sys:${sys}` : ''}${note ? `\n/about ${note}` : ''}`;
     }
+    /* What they say about themselves, changed since they entered. */
+    case 'about': return `/about${note ? ` ${note}` : ''}`;
     case 'withdraw': return '/withdraw';
     case 'seek':
       if (/^cancel$/i.test(note)) throw new Refusal('That note would cancel rather than add you.');

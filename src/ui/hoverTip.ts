@@ -67,6 +67,8 @@ export function installHoverTips(): void {
     const key = `${text}\u0000${pair}\u0000${keys.join(' ')}`;
     if (tip.dataset.key !== key) {
       tip.classList.toggle('keyed', keys.length > 0);
+      /* Somebody with a lot to say gets a wider box rather than a very tall one. */
+      tip.classList.toggle('long', text.length > 240 && el?.dataset.tipTerms === undefined);
       if (el?.dataset.tipTerms !== undefined) {
         /* A paragraph to each term, the term itself picked out up to its colon.
            One with no colon is the title of the rest. */

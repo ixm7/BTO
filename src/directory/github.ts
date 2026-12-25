@@ -207,9 +207,8 @@ export interface PartnersData {
   seekers: PartnerSeeker[];
   invitations: Invitation[];
   /**
-   * The last description each player wrote for this tournament, by lowercased
-   * login, kept whether or not they are still looking for a partner: it is how
-   * they describe their game, and the rest of the page shows it as such.
+   * What each player last said about themselves here, by lowercased login: as
+   * they entered, when they changed it since, or on the partner list.
    */
   notes: Record<string, string>;
 }
@@ -773,6 +772,13 @@ export function parsePartners(comments: readonly RawComment[]): PartnersData {
           seekers.set(login.toLowerCase(), { login, note: rest || undefined, at: c.created_at });
           if (rest) notes[login.toLowerCase()] = rest;
         }
+        continue;
+      }
+      /* What a player says about themselves, sent as they enter and again
+         whenever they change it. With nothing after it, they have cleared it. */
+      if ((m = /^\/about\b(.*)$/i.exec(t))) {
+        const said = (m[1] as string).trim();
+        if (said) notes[login.toLowerCase()] = said; else delete notes[login.toLowerCase()];
         continue;
       }
       // A login never contains '.', ',', ':', ';' or '!', so excluding them from the
@@ -2154,14 +2160,21 @@ export class Directory {
     return out.lock;
   }
 
-  register(number: number, name: string, pairCode?: string, skill?: MaybeSkill, systems?: SystemPref, password?: string): Promise<unknown> {
+  register(number: number, name: string, pairCode?: string, skill?: MaybeSkill, systems?: SystemPref, password?: string, note?: string): Promise<unknown> {
+    const about = (note ?? '').replace(/\s+/g, ' ').trim();
     const clean = name.replace(/[\r\n]/g, ' ').trim();
     const code = pairCode?.trim().replace(/\s+/g, '-');
     const level = skill ? ` level:${skill}` : '';
     const sys = systemToken(systems ?? '');
-    return this.noted(number, true, this.playerAct(number, `/register ${clean}${code ? ` pair:${code}` : ''}${level}${sys ? ` sys:${sys}` : ''}`, 'register',
+    return this.noted(number, true, this.playerAct(number, `/register ${clean}${code ? ` pair:${code}` : ''}${level}${sys ? ` sys:${sys}` : ''}${about ? `\n/about ${about}` : ''}`, 'register',
       { name: clean, ...(code ? { pair: code } : {}), ...(skill ? { level: skill } : {}), ...(sys ? { sys } : {}),
-        ...(password ? { pw: password } : {}) }));
+        ...(password ? { pw: password } : {}), ...(about ? { note: about } : {}) }));
+  }
+
+  /** Change what a player already entered says about themselves. */
+  describeSelf(number: number, note: string): Promise<unknown> {
+    const about = note.replace(/\s+/g, ' ').trim();
+    return this.playerAct(number, `/about${about ? ` ${about}` : ''}`, 'about', about ? { note: about } : {});
   }
 
   withdraw(number: number): Promise<unknown> { return this.noted(number, false, this.playerAct(number, '/withdraw', 'withdraw')); }

@@ -91,6 +91,10 @@ describe('the lines the relay will write', () => {
   it('builds each player command from checked fields', () => {
     expect(command('register', { pair: 'blue', level: 'expert' }, 'Ann')).toBe('/register Ann pair:blue level:Expert');
     expect(command('withdraw', {}, 'Ann')).toBe('/withdraw');
+    /* A description goes on a line of its own, and stays on it. */
+    expect(command('register', { level: 'expert', note: 'Strong 2/1\n/withdraw' }, 'Ann')).toBe('/register Ann level:Expert\n/about Strong 2/1 /withdraw');
+    expect(command('about', { note: 'x'.repeat(600) }, 'Ann')).toBe(`/about ${'x'.repeat(500)}`);
+    expect(command('about', {}, 'Ann')).toBe('/about');
     expect(command('seek', { note: '2/1, evenings' }, 'Ann')).toBe('/seek-partner 2/1, evenings');
     expect(command('seek-cancel', {}, 'Ann')).toBe('/seek-partner cancel');
     expect(command('invite', { target: 'bob', note: 'hi' }, 'Ann')).toBe('/invite @bob hi');
@@ -240,6 +244,20 @@ describe('the app talking to the relay', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('https://api.bridgebreak.org/act');
     expect(JSON.parse(calls[0]!.body!)).toEqual({ issue: 7, key: KEY, name: 'Ann', act: 'register', pair: 'blue', level: 'Expert' });
+  });
+
+  it('sends what a player says about themselves as they enter, and when it changes', async () => {
+    const { calls, fetcher } = recorder();
+    const d = new Directory('ixm7/BTO', null, fetcher, relay);
+    await d.register(7, 'Ann', '', '', '', undefined, 'Strong 2/1');
+    await d.describeSelf(7, 'SAYC\nonly');
+    expect(JSON.parse(calls[0]!.body!)).toMatchObject({ act: 'register', note: 'Strong 2/1' });
+    expect(JSON.parse(calls[1]!.body!)).toMatchObject({ act: 'about', note: 'SAYC only' });
+    const say = (login: string, body: string) => ({ user: { login }, body, created_at: '2026-12-25T10:00:00Z' });
+    const cs = [say('ann', '/register Ann level:Expert\n/about Strong 2/1'), say('bob', '/register Bob\n/about Hi'), say('ann', '/about SAYC only'), say('bob', '/about')];
+    expect(parsePartners(cs).notes).toEqual({ ann: 'SAYC only' });
+    expect(parsePartners(cs).seekers).toEqual([]);
+    expect(parseRegistrations(cs).map((r) => [r.name, r.skill])).toEqual([['Ann', 'Expert'], ['Bob', undefined]]);
   });
 
   it('reads the list through the relay when there is no token', async () => {

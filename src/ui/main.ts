@@ -13,7 +13,7 @@ import { ddPercents, ddRecords, pairsOfRanking, squaresPlayed, type DdRecord } f
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
-import { boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
+import { NOTE_MAX, boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
 import { every, wakeIn } from './ticker';
@@ -456,7 +456,7 @@ async function applyAutoRegister(d: Directory, l: Listing): Promise<Listing> {
   const mine = l.registrations?.find((r) => r.login.toLowerCase() === myLogin);
   if (mine && mine.pairCode?.trim().toLowerCase() === code) return l; // already registered together
   try {
-    await d.register(l.number, settings.name, code, settings.skill, settings.systems, rememberedPassword(l.number));
+    await d.register(l.number, settings.name, code, settings.skill, settings.systems, rememberedPassword(l.number), settings.partnerNote);
     return await d.get(l.number);
   } catch { return l; } // offline, rate-limited, etc. — try again on the next refresh
 }
@@ -560,7 +560,7 @@ async function endPartnership(l: Listing, partner: string): Promise<void> {
     const mine = l.registrations?.find((r) => r.login.toLowerCase() === me);
     /* Still in the tournament, but no longer half of a pair. */
     if (mine?.pairCode && settings.name.trim()) {
-      await d.register(l.number, settings.name, '', settings.skill, settings.systems, rememberedPassword(l.number));
+      await d.register(l.number, settings.name, '', settings.skill, settings.systems, rememberedPassword(l.number), settings.partnerNote);
     }
     await refresh();
   } catch (e) { fail(e); }
@@ -605,7 +605,7 @@ function notePartnershipChanges(): void {
   const d = directory();
   const mine = l.registrations?.find((r) => r.login.toLowerCase() === me);
   if (d?.canAct && mine?.pairCode && settings.name.trim()) {
-    void d.register(l.number, settings.name, '', settings.skill, settings.systems, rememberedPassword(l.number))
+    void d.register(l.number, settings.name, '', settings.skill, settings.systems, rememberedPassword(l.number), settings.partnerNote)
       .then(() => refresh()).catch(() => { /* next refresh */ });
   }
 }
@@ -1702,8 +1702,8 @@ function detailView(l: Listing): HTMLElement {
   /**
    * A registered player's name, with their level and description on hover and
    * on click, as at the table: you can see who you are playing with before you
-   * sit down. The description is the one they gave on the partner list, which
-   * is the only place a player writes one for a tournament.
+   * sit down. The description is the one in their Settings as they entered,
+   * or as they have changed it since; see `sendDescription`.
    */
   const nameCell = (r: { login: string; name: string; skill?: Skill; systems?: SystemPref; pairCode?: string }): Node => {
     const partner = pairedWith(r);
@@ -1804,7 +1804,7 @@ function detailView(l: Listing): HTMLElement {
               if (btn instanceof HTMLButtonElement) markBusy(btn, 'Registering…');
               void act(async () => {
                 try {
-                  await d.register(l.number, settings.name, settings.pairCode, settings.skill, settings.systems, password);
+                  await d.register(l.number, settings.name, settings.pairCode, settings.skill, settings.systems, password, settings.partnerNote);
                 } catch (x) {
                   /* A password that is not taken is not worth keeping. */
                   if (password) forgetPassword(l.number);
@@ -2062,7 +2062,7 @@ function openPartners(initial: Listing): void {
         onSubmit(val(e.target as HTMLFormElement, 'note'));
         close2();
       } },
-        field('Optional note (skill level, convention card, availability…)', h('input', { name: 'note', maxLength: 140, value: defaultValue })),
+        field('Optional note (skill level, convention card, availability…)', h('input', { name: 'note', maxLength: NOTE_MAX, value: defaultValue })),
         h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close2 }, 'Cancel'), h('button.primary', { type: 'submit' }, submitLabel))));
     };
 
@@ -2967,6 +2967,33 @@ function openLobby(): void {
   }, () => { closed = true; lobbySync = null; });
 }
 
+/** The most tournaments a changed description is sent to: the relay takes so many posts at a time. */
+const DESCRIBE_MAX = 10;
+
+/**
+ * The tournaments a player has entered each keep what they said about
+ * themselves on entering, so a change in Settings is passed on to those still
+ * to come, soonest first. It is done quietly: a page that misses it shows the
+ * old words, which is not worth stopping anybody for.
+ */
+async function sendDescription(note: string): Promise<void> {
+  const d = directory();
+  const me = myId();
+  if (!d?.canAct || !me) return;
+  const mine = (listings ?? [])
+    .filter((l) => (l.status === 'upcoming' || l.status === 'starting') && l.registrations?.some((r) => r.login.toLowerCase() === me)
+      && (l.partners?.notes[me] ?? '') !== note)
+    .sort((a, b) => Date.parse(a.meta.startUtc) - Date.parse(b.meta.startUtc))
+    .slice(0, DESCRIBE_MAX);
+  for (const l of mine) {
+    try { await d.describeSelf(l.number, note); } catch (e) {
+      console.info(`Bridge Break: the new description did not reach ${l.meta.name}: ${(e as Error).message}`);
+      return;
+    }
+  }
+  if (mine.length) await refresh();
+}
+
 function openSettings(creator = false): void {
   dialog('Settings', (close) => {
     const err = h('div');
@@ -3002,7 +3029,7 @@ function openSettings(creator = false): void {
       saveSettings(settings);
       setSound(settings.sound);
       close();
-      void refresh();
+      void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
          leave is room for the rest of the form. */
@@ -3022,8 +3049,8 @@ function openSettings(creator = false): void {
           SYSTEM_PREFS.map((x) => h('option', { value: x, selected: settings.systems === x }, x || ' '))),
         'Select the bidding system(s) you prefer.'),
       tipped('Player Description',
-        h('textarea', { name: 'note', rows: 2, maxLength: 140, placeholder: 'e.g. Strong 2/1, prefers evenings' }, settings.partnerNote),
-        'Visible to other players when they click your name at the table.'),
+        h('textarea', { name: 'note', rows: 4, maxLength: NOTE_MAX, placeholder: 'e.g. Strong 2/1, prefers evenings' }, settings.partnerNote),
+        `Visible to other players when they point at or click your name, at the table and on the list of registered players. Up to ${NOTE_MAX} characters.`),
       h('label.check', { title: 'A chime when the table is waiting on you, and the brush of each card as it is played' },
         h('input', { type: 'checkbox', name: 'sound', checked: settings.sound }), ' Play sounds at the table'),
       h('div.row', { style: 'gap:10px; align-items:center' },

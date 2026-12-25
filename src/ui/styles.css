@@ -957,6 +957,7 @@ table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 va
   background: #1f2420; color: #f3f1ea; box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
   font-size: .85rem; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere;
 }
+@media (min-width: 800px) { .hover-tip.long { max-width: 480px; } }
 /* The pair's own words, in the pair's own colour: what a partnership has
    agreed is a different kind of fact from what a player says about himself,
    and on one dark panel the two ran together. */
