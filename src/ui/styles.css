@@ -1175,7 +1175,7 @@ button .short, .phone-only, .menu-wrap { display: none; }
   .wrap { padding: 8px 6px; }
   header.top { margin-bottom: 8px; gap: 6px; }
   header.top .brand h1 { font-size: 1.2rem; margin: 0; white-space: nowrap; }
-  header.top .brand span, header.top .whoami { display: none; }
+  header.top .brand span { display: none; }
   header.top button { padding: 4px 9px; font-size: .9rem; }
   button .long { display: none; }
   button .short, .phone-only { display: inline; }

@@ -5036,7 +5036,7 @@ function render(): void {
   root.replaceChildren(h(`div.wrap${atTable ? '.wide' : ''}${inRoom ? '.in-room' : ''}`,
     h('header.top',
       h('div.brand', h('h1', h('span.suits', h('b', '♠'), h('b', '♥'), h('b', '♦'), h('b', '♣')), ' Bridge Break'), h('span', 'free duplicate tournaments')),
-      testMode() ? testSwitcher() : h('span.muted.whoami', settings.name ? `Playing as ${settings.name}` : ''),
+      testMode() ? testSwitcher() : null,
       onlineTag(),
       inLiveTournament() ? null
         : h('button.not-phone', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
