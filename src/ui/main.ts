@@ -2194,7 +2194,6 @@ function tokenHelpSteps(): HTMLElement {
 }
 
 const MAIL = 'ido@MilletSoftware.com';
-const SITE = 'www.MilletSoftware.com';
 
 /**
  * What the application is, for somebody who has just arrived. Everything
@@ -2606,11 +2605,7 @@ function openAbout(): void {
         h('b', 'However, you can re-select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
-    h('p', 'Developer: Ido Millet, owner of Millet Software (',
-      h('a', { href: `https://${SITE}`, target: '_blank', rel: 'noopener' }, SITE), ').',
-      h('br'),
-      'Please email feedback and suggestions to ',
-      h('a', { href: `mailto:${MAIL}` }, MAIL), '.'),
+    h('p', 'Developer: Ido Millet, ', h('a', { href: `mailto:${MAIL}` }, MAIL)),
     ), undefined, 'Close');
 }
 
