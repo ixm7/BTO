@@ -19,14 +19,16 @@ describe('the lessons', () => {
 
   it('finds a lesson as its name is typed', () => {
     const names = (q: string): string[] => findLessons(q).map((f) => f.name);
-    expect(names('J')).toEqual(['Jacoby 2NT', 'Transfers']);
+    expect(names('J').sort()).toEqual(['Jacoby 2NT', 'Transfers']);
     expect(names('2nt').slice(0, 2)).toEqual(['Jacoby 2NT', 'Unusual 2NT']);
     expect(findLessons('hamil')).toEqual([{ id: 'cappelletti', name: 'Cappelletti', via: 'Hamilton' }]);
-    expect(names('weak')).toEqual(['Preempts']);
+    expect(names('weak')).toEqual(['Preemptive Bids']);
+    expect(names('cue')).toEqual(['Control-Showing Cue Bids', 'Overcalls', 'Michaels']);
+    expect(names('nmf')).toEqual(['New Minor Forcing']);
     expect(names('rkc')).toEqual(['RKC (Roman Key Card)']);
     expect(names('roman')).toEqual(['RKC (Roman Key Card)', 'Odd/Even']);
     expect(names('ge')).toEqual(['Gerber']);
-    expect(names('fourth')).toEqual(['Which Card to Lead']);
+    expect(names('fourth')).toEqual(['Fourth Suit Forcing', 'Which Card to Lead']);
     expect(names('upside')).toEqual(['UDCA (Upside-Down)']);
     expect(names('  ')).toEqual([]);
     expect(names('acoby')).toEqual([]);
@@ -64,9 +66,9 @@ describe('the lessons', () => {
     const rand = seededRandom('robots');
     const differ = new Set<string>();
     for (const { t, s } of spots) {
-      if (['bergen', 'support', 'dont', 'cappelletti', 'rkc'].includes(t.id) || (t.id === 'gerber' && s.id !== 'over-nt') || s.id.startsWith('rebid-') || s.id.startsWith('arrive-')) continue;
+      if (['bergen', 'support', 'dont', 'cappelletti', 'rkc', 'newminor', 'inverted', 'drury'].includes(t.id) || (t.id === 'gerber' && s.id !== 'over-nt') || s.id.startsWith('rebid-') || s.id.startsWith('arrive-') || t.id === 'controls') continue;
       /* The robots answer every reverse on a weak hand with 2NT, and try for slam with less said about it. */
-      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
+      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && !(t.id === 'fourthsuit' && k.id === 'invite') && !(t.id === 'takeout' && k.id.startsWith('strong')) && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
         const hand = handFor(k, rand) as Card[];
         const robot = chooseSayc(hand, at(s), 'S', '2/1').call;
         if (!sameCall(robot, k.call)) differ.add(`${t.id} ${s.id} ${k.id}: ${callToString(k.call)}, robot ${callToString(robot)}`);

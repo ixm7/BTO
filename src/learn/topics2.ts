@@ -256,7 +256,7 @@ function answerPreempt(level: 2 | 3, s: Suit): Spot {
 }
 
 export const preempts: Topic = {
-  id: 'preempts', name: 'Preempts', gist: 'Open high with a long suit and a weak hand, to take away their room',
+  id: 'preempts', name: 'Preemptive Bids', gist: 'Open high with a long suit and a weak hand, to take away their room',
   lesson: {
     lead: 'With a long suit and few points, open high. The opponents probably have the better cards, and now they have to find their contract starting at the three or four level. If you are doubled and go down, the long suit keeps the damage small.',
     blocks: [

@@ -1421,3 +1421,5 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .checklist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
 .checklist .group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .review-auction td.noted { box-shadow: inset 0 0 0 2.5px #d97706; }
+/* Headings inside a long category. */
+.learn h3 + .topics { margin: 8px 0 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }

@@ -10,6 +10,7 @@ import { ALL, NAME, between, flat, good, isBid, kind, longest, major, opensMajor
 import { DOUBLED, PASSED, bid, callText, type Hand, type Kind, type Spot } from './quiz';
 import { DISCARDS, LEADS } from './cardplay';
 import { EVERYDAY } from './topics4';
+import { MORE } from './topics5';
 import { gerber, rkc } from './topics3';
 import { cappelletti, dont, preempts, reverses, splinters, supportDoubles } from './topics2';
 
@@ -418,10 +419,15 @@ const FIRST: Topic[] = [
   },
 ];
 
-/** Every topic, in the order of the menu: raises first, then opener's bids, then competing. */
+const byId = (id: string): Topic => FIRST.find((t) => t.id === id) as Topic;
+
+/** Every topic, in the order of the menu. */
 export const TOPICS: Topic[] = [
-  EVERYDAY.handEvaluation, EVERYDAY.stayman, EVERYDAY.transfers, EVERYDAY.twoOverOne,
-  ...['jacoby', 'bergen'].map((id) => FIRST.find((t) => t.id === id) as Topic), splinters, rkc, gerber, reverses, preempts,
-  EVERYDAY.negativeDoubles, supportDoubles, ...['michaels', 'unusual'].map((id) => FIRST.find((t) => t.id === id) as Topic), dont, cappelletti,
+  EVERYDAY.handEvaluation, MORE.strongClub, preempts,
+  EVERYDAY.stayman, EVERYDAY.transfers,
+  byId('jacoby'), byId('bergen'), MORE.gameTries, MORE.drury, MORE.invertedMinors,
+  EVERYDAY.twoOverOne, reverses, MORE.fourthSuit, MORE.newMinorForcing,
+  splinters, MORE.controls, rkc, gerber,
+  EVERYDAY.negativeDoubles, supportDoubles, MORE.overcalls, MORE.takeout, byId('michaels'), byId('unusual'), dont, cappelletti,
   ...DISCARDS, ...LEADS,
 ];

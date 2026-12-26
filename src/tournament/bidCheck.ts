@@ -60,6 +60,8 @@ const WORDS: [RegExp, string][] = [
   [/stayman|asks for a four-card major/i, 'stayman'], [/transfer/i, 'transfers'], [/^michaels/i, 'michaels'], [/^unusual/i, 'unusual'],
   [/^splinter/i, 'splinters'], [/^jacoby/i, 'jacoby'], [/^negative double/i, 'negative'], [/reverse/i, 'reverses'], [/^weak two|^pre-empt/i, 'preempts'],
   [/^game forcing|^forcing: 6/i, 'twoone'],
+  [/^take-out/i, 'takeout'], [/^overcall|^weak jump:/i, 'overcalls'], [/^strong and artificial|^waiting/i, 'strongclub'],
+  [/^fourth suit/i, 'fourthsuit'], [/^game try/i, 'gametries'], [/^control bid/i, 'controls'],
 ];
 export function lessonFor(says: string): { id: string; name: string } | null {
   const id = WORDS.find(([re]) => re.test(says))?.[1];

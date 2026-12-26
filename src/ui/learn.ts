@@ -110,11 +110,13 @@ export class LearnPage {
     return [
       h('div.learn-bar', this.homeButton(), h('button.open.inline', { onclick: () => this.go(null) }, '\u2190 Learn'), h('span.spacer'), this.find),
       h('div.panel', h('h2', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
-        h('div.topics', s.topics.map((x) => {
-          const t = TOPICS.find((y) => y.id === x.id);
-          return t ? h('button.topic', { type: 'button', onclick: () => this.go(t.id) }, h('b', t.name), h('span', suits(t.gist)))
-            : h('div.topic.later', x.name);
-        }))),
+        /* A long category comes under headings. */
+        [...new Set(s.topics.map((x) => x.group))].map((g) => [g ? h('h3', g) : null,
+          h('div.topics', s.topics.filter((x) => x.group === g).map((x) => {
+            const t = TOPICS.find((y) => y.id === x.id);
+            return t ? h('button.topic', { type: 'button', onclick: () => this.go(t.id) }, h('b', suits(t.name)), h('span', suits(t.gist)))
+              : h('div.topic.later', x.name);
+          }))])),
     ];
   }
 
