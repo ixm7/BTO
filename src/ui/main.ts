@@ -2569,6 +2569,13 @@ const openLineExample = (): void => openExample('Play with Solver Hints', 'solve
   'A line of play in the hand records. West\u2019s eleven tricks in no trumps are picked in the solver box, East is to play, and each of '
   + 'East\u2019s cards carries the tricks it leads to: blue for the best cards, orange for those that cost tricks.');
 
+const openQuizExample = (): void => openExample('Tutorials & Quizzes', 'tutorials-quizzes.png', 720, 520,
+  'A quiz hand on Losing Trick Count. Partner opened one spade, and the answer, three spades, is explained by counting the losers in each suit.');
+
+const openBenchmarkExample = (): void => openExample('Benchmark Your Bidding', 'benchmark-bidding.png', 816, 730,
+  'Check My Bidding in the hand records. On board 3 the player passed partner\u2019s one heart, where SAYC would choose one spade. The panel says what each call '
+  + 'means and lists the boards that differ, and the call is outlined in the auction below.');
+
 /**
  * A link to an example. Its address is the picture's own, so that a copy of
  * the link, or a new tab opened from it, is the picture and not this site;
@@ -2606,6 +2613,10 @@ function openAbout(): void {
         + 'can make in each suit and no trumps, plus the par score and contract.'),
       h('li', exampleLink('Play with Solver Hints', 'solver-line-of-play.png', openLineExample), ' Click any blue number in a Solver Box to '
         + 'play that contract card by card, with the tricks each card leads to.'),
+      h('li', exampleLink('Tutorials & Quizzes', 'tutorials-quizzes.png', openQuizExample), ' Click ', h('b', 'Learn'), ' for short lessons on bidding conventions, discards, '
+        + 'and opening leads. Each has a quiz with new hands every time, and explains every answer.'),
+      h('li', exampleLink('Benchmark Your Bidding', 'benchmark-bidding.png', openBenchmarkExample), ' After a tournament, click ', h('b', 'Check My Bidding'), ' in the hand records '
+        + 'to compare your bids with the robots\u2019 SAYC or 2/1 bidding.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),
