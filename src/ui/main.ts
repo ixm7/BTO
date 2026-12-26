@@ -2629,7 +2629,7 @@ function openAbout(): void {
         + 'you will be replaced by a Robot. Each player\u2019s first bid, the opening lead, dummy\u2019s first card '
         + 'and the first card after it get three times as long; a \u23F3',
         clockSample(), 'progress bar below the table shows timeout status. ',
-        h('b', 'However, you can re-select the tournament and click an option to be reseated to '
+        h('b', 'You can select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
     h('p', 'Developer: Ido Millet, ', h('a', { href: `mailto:${MAIL}` }, MAIL)),
