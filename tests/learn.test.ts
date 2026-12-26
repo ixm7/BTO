@@ -4,12 +4,18 @@ import { cardSuit, hcp, makeCard, SUITS, type Card, type Suit } from '../src/eng
 import { seededRandom } from '../src/engine/deal';
 import { chooseSayc, viewOf } from '../src/engine/sayc';
 import { handFor, makeQuiz, sameCall, type Spot } from '../src/learn/quiz';
+import { SECTIONS } from '../src/learn/sections';
 import { TOPICS } from '../src/learn/topics';
 
 const at = (s: Spot): AuctionState => s.auction.reduce((a, e) => applyCall(a, e.seat, e.call), newAuction(s.auction[0]!.seat));
 const spots = TOPICS.flatMap((t) => t.spots.map((s) => ({ t, s })));
 
 describe('the lessons', () => {
+  it('has every lesson in the menu, under the same name', () => {
+    const menu = SECTIONS.flatMap((s) => s.topics).filter((t) => t.id).map((t) => `${t.id} ${t.name}`);
+    expect(menu).toEqual(TOPICS.map((t) => `${t.id} ${t.name}`));
+  });
+
   it('asks for a legal call, at South\u2019s turn, with a hand that can be found', () => {
     const rand = seededRandom('kinds');
     for (const { t, s } of spots) {

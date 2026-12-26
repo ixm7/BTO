@@ -1,3 +1,4 @@
+import { SECTIONS, isReady } from '../learn/sections';
 import { BoardError, readBoards } from '../engine/boards';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
@@ -2509,7 +2510,7 @@ function phoneMenu(): HTMLElement {
     ['Settings', openSettings],
     ['About', openAbout],
     ['Play vs Robots', startDemo],
-    ...(inLiveTournament() ? [] : [['Learn', openLearn] as [string, () => void]]),
+    ...(canLearn() ? [['Learn', openLearn] as [string, () => void]] : []),
     ['Private Room', joinByCode],
     ...(inLiveTournament() ? [] : [['Lobby', openLobby] as [string, () => void]]),
     /* Offered to everyone, so that every player learns tournaments can be made:
@@ -5029,8 +5030,7 @@ function render(): void {
       onlineTag(),
       inLiveTournament() ? null
         : h('button.not-phone', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
-      inLiveTournament() ? null
-        : h('button.not-phone', { onclick: openLearn, title: 'Short lessons and quizzes on bidding conventions' }, 'Learn'),
+      canLearn() ? learnMenu() : null,
       h('button.not-phone', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
       h('button.not-phone', { onclick: () => openSettings() }, 'Settings'),
       phoneMenu()),
@@ -5206,7 +5206,42 @@ function toList(): void {
 let learn: import('./learn').LearnPage | null = null;
 let learnFailed = false;
 const learning = (): boolean => /^#learn(=|$)/.test(location.hash);
-function openLearn(): void { if (location.hash === '#learn') void route(); else location.hash = 'learn'; }
+function openLearn(topic?: string): void {
+  const to = typeof topic === 'string' ? `learn=${topic}` : 'learn';
+  if (location.hash === `#${to}`) void route(); else location.hash = to;
+}
+/** Not from a table or a room, which would stay on the screen in its place. */
+const canLearn = (): boolean => !node && !room && !inLiveTournament();
+
+/* The Learn button on a wide screen: a menu of the sections, each with its
+   lessons. On a phone the button by the title leads to the page, which is
+   laid out the same way. */
+let learnOpen = false;
+function learnMenu(): HTMLElement {
+  const close = (): void => { if (learnOpen) { learnOpen = false; render(); } };
+  const pick = (topic?: string) => () => { learnOpen = false; openLearn(topic); render(); };
+  return h('div.learn-menu.not-phone', {
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && learnOpen) { close(); document.querySelector<HTMLElement>('.learn-menu > button')?.focus(); }
+    },
+  },
+  h('button', {
+    'aria-haspopup': 'menu', 'aria-expanded': String(learnOpen), title: 'Short lessons and quizzes',
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      learnOpen = !learnOpen;
+      render();
+      if (learnOpen) {
+        document.querySelector<HTMLElement>('.learn-menu .menu button')?.focus({ preventScroll: true });
+        setTimeout(() => document.addEventListener('click', close, { once: true }));
+      }
+    },
+  }, 'Learn \u25be'),
+  learnOpen ? h('div.menu', { role: 'menu' }, SECTIONS.map((s) => h('div.menu-section', { role: 'group', 'aria-label': s.name },
+    h('div.menu-head', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
+    s.topics.map((t) => (t.id ? h('button', { role: 'menuitem', onclick: pick(t.id) }, t.name)
+      : h('div.menu-later', { role: 'menuitem', 'aria-disabled': 'true' }, t.name)))))) : null);
+}
 async function loadLearn(): Promise<void> {
   try {
     learnFailed = false;

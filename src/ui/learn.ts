@@ -8,6 +8,7 @@ import { cardSuit, makeCard, sortForDisplay, type Card, type Suit } from '../eng
 import { applyCall, newAuction, type AuctionState, type Call } from '../engine/bidding';
 import { viewOf } from '../engine/sayc';
 import { callText, describe, makeQuiz, sameCall, type Question } from '../learn/quiz';
+import { SECTIONS, isReady } from '../learn/sections';
 import { TOPICS, type Topic } from '../learn/topics';
 import { h } from './dom';
 import { auctionTable } from './review';
@@ -85,9 +86,13 @@ export class LearnPage {
     return [
       h('div.learn-bar', this.home ? h('button.open.inline', { onclick: this.home }, '\u2190 All Tournaments') : null),
       h('div.panel', h('h2', 'Learn'),
-        h('p', 'Short lessons on bidding conventions, for players who know basic bidding. Each has a quiz with new hands every time.'),
-        h('div.topics', TOPICS.map((t) => h('button.topic', { type: 'button', onclick: () => { this.go(t.id); } },
-          h('b', t.name), h('span', suits(t.gist)))))),
+        h('p', 'Short lessons for players who know basic bidding. Each has a quiz with new hands every time.'),
+        SECTIONS.map((s) => h('section', h('h3', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
+          s.topics.length ? h('div.topics', s.topics.map((x) => {
+            const t = TOPICS.find((y) => y.id === x.id);
+            return t ? h('button.topic', { type: 'button', onclick: () => { this.go(t.id); } }, h('b', t.name), h('span', suits(t.gist)))
+              : h('div.topic.later', x.name);
+          })) : null))),
     ];
   }
 

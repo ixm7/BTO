@@ -1362,3 +1362,18 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
   .learn-hand .pc { height: 13.4cqw; font-size: 4.9cqw; }
   .calls th, .calls td { padding-right: 10px; }
 }
+
+.soon { font: 600 .78rem system-ui, sans-serif; color: var(--muted); margin-left: 10px; white-space: nowrap; }
+.learn .topic.later { border: 1px dashed #a3b5aa; border-radius: 8px; color: #56635c; padding: 10px 16px; }
+.learn section .topics { margin-top: 8px; }
+.learn-menu { position: relative; }
+.learn-menu .menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 310px; padding: 8px;
+  background: var(--card); border: 1px solid #a3b5aa; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+.menu-section + .menu-section { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.menu-head { font-weight: 700; padding: 6px 10px 4px; display: flex; justify-content: space-between; align-items: baseline; }
+header.top .learn-menu .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px 7px 22px; border-radius: 6px; box-shadow: none; }
+header.top .learn-menu .menu button:hover, header.top .learn-menu .menu button:focus-visible { background: rgba(0, 0, 0, .06); }
+.menu-later { padding: 5px 10px 5px 22px; color: #56635c; }
+@media (max-width: 640px) { .learn-menu.not-phone { display: none; } }
