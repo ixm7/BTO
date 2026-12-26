@@ -5342,6 +5342,8 @@ setInterval(() => {
 const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
 watchOnline(() => render(), settings.transport !== 'local');
+/* A lesson needs nothing from the relay: opened by its address, it is there at once. */
+if (learning()) void loadLearn();
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
 /* On opening — a tab Chrome restored from its cache is old from the start —
    and every few minutes after, for a tab that stays open across a deploy. */
