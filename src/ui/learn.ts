@@ -7,10 +7,12 @@
 import { cardSuit, makeCard, sortForDisplay, type Card, type Suit } from '../engine/cards';
 import { applyCall, newAuction, type AuctionState, type Call } from '../engine/bidding';
 import { viewOf } from '../engine/sayc';
-import { callText, describe, makeQuiz, sameCall, type Question } from '../learn/quiz';
-import { SECTIONS, isReady } from '../learn/sections';
-import { TOPICS, type Topic } from '../learn/topics';
+import { callText, describe, isRight, makeQuiz, sameCall, type Question } from '../learn/quiz';
+import { SECTIONS, isReady, type Section } from '../learn/sections';
+import type { Topic } from '../learn/hands';
+import { TOPICS } from '../learn/topics';
 import { h } from './dom';
+import { lessonSearch } from './learnSearch';
 import { auctionTable } from './review';
 import { cardFace, renderBidBox, suitOrder } from './tableView';
 
@@ -56,22 +58,33 @@ interface Quiz {
 export class LearnPage {
   readonly el = h('div.learn');
   private topic: Topic | null = null;
+  private section: Section | null = null;
+  private find: HTMLElement;
   private quiz: Quiz | null = null;
 
-  constructor(private go: (topic: string | null) => void, private home: (() => void) | null) { this.draw(); }
+  constructor(private go: (id: string | null) => void, private home: (() => void) | null) {
+    this.find = lessonSearch((id) => this.go(id));
+    this.draw();
+  }
 
-  /** Show a topic, or the list. A quiz under way on the same topic carries on. */
+  /** Show a lesson, a category, or the categories. A quiz under way on the same topic carries on. */
   open(id: string | null): void {
     const topic = TOPICS.find((t) => t.id === id) ?? null;
     if (topic !== this.topic) { this.topic = topic; this.quiz = null; }
+    this.section = SECTIONS.find((s) => s.id === id) ?? null;
     this.draw();
   }
 
   private draw(focus?: string): void {
-    this.el.replaceChildren(...(this.quiz && this.topic ? this.quizView(this.topic, this.quiz) : this.topic ? this.lessonView(this.topic) : this.listView()));
+    this.el.replaceChildren(...(this.quiz && this.topic ? this.quizView(this.topic, this.quiz) : this.topic ? this.lessonView(this.topic) : this.section ? this.sectionView(this.section) : this.listView()));
     if (focus) this.el.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
+  /** On every page here, so that the tournaments are always one press away. */
+  private homeButton(): HTMLElement | null {
+    return this.home && h('button.open.inline', { onclick: this.home }, '\u2190 Tournaments');
+  }
+  private up(t: Topic): void { this.go(SECTIONS.find((s) => s.topics.some((x) => x.id === t.id))?.id ?? null); }
   private toTop(): void { this.el.scrollIntoView({ block: 'start' }); }
 
   private start(topic: Topic): void {
@@ -84,15 +97,23 @@ export class LearnPage {
 
   private listView(): HTMLElement[] {
     return [
-      h('div.learn-bar', this.home ? h('button.open.inline', { onclick: this.home }, '\u2190 All Tournaments') : null),
+      h('div.learn-bar', this.homeButton(), h('span.spacer'), this.find),
       h('div.panel', h('h2', 'Learn'),
         h('p', 'Short lessons for players who know basic bidding. Each has a quiz with new hands every time.'),
-        SECTIONS.map((s) => h('section', h('h3', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
-          s.topics.length ? h('div.topics', s.topics.map((x) => {
-            const t = TOPICS.find((y) => y.id === x.id);
-            return t ? h('button.topic', { type: 'button', onclick: () => { this.go(t.id); } }, h('b', t.name), h('span', suits(t.gist)))
-              : h('div.topic.later', x.name);
-          })) : null))),
+        h('div.topics', SECTIONS.map((s) => h('button.topic', { type: 'button', onclick: () => this.go(s.id) },
+          h('b', s.name), h('span', isReady(s) ? `${s.topics.filter((t) => t.id).length} lessons` : 'Coming soon'))))),
+    ];
+  }
+
+  private sectionView(s: Section): HTMLElement[] {
+    return [
+      h('div.learn-bar', this.homeButton(), h('button.open.inline', { onclick: () => this.go(null) }, '\u2190 Learn'), h('span.spacer'), this.find),
+      h('div.panel', h('h2', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
+        h('div.topics', s.topics.map((x) => {
+          const t = TOPICS.find((y) => y.id === x.id);
+          return t ? h('button.topic', { type: 'button', onclick: () => this.go(t.id) }, h('b', t.name), h('span', suits(t.gist)))
+            : h('div.topic.later', x.name);
+        }))),
     ];
   }
 
@@ -102,7 +123,7 @@ export class LearnPage {
     const l = t.lesson;
     const quiz = (): HTMLElement => h('button.primary.start-quiz', { type: 'button', onclick: () => this.start(t) }, 'Start Quiz');
     return [
-      h('div.learn-bar', h('button.open.inline', { onclick: () => this.go(null) }, '\u2190 All Topics'), h('span.spacer'), quiz()),
+      h('div.learn-bar', this.homeButton(), h('button.open.inline', { onclick: () => this.up(t) }, '\u2190 ', SECTIONS.find((s) => s.topics.some((x) => x.id === t.id))?.name ?? 'Learn'), h('span.spacer'), quiz()),
       h('article.panel.lesson',
         h('h2', t.name),
         h('p.lead', suits(l.lead)),
@@ -126,7 +147,7 @@ export class LearnPage {
   private answer(q: Quiz, call: Call): void {
     const now = q.questions[q.at] as Question;
     q.given = call;
-    if (sameCall(call, now.kind.call)) q.right++;
+    if (isRight(now, call)) q.right++;
     else q.missed.push(now);
     this.draw('.next');
     /* On a small screen the reason comes in below the hand: bring it into view. */
@@ -148,17 +169,17 @@ export class LearnPage {
   }
 
   private quizView(t: Topic, q: Quiz): HTMLElement[] {
-    const bar = h('div.learn-bar', h('button.open.inline', { onclick: () => { this.quiz = null; this.draw(); this.toTop(); } }, '\u2190 Lesson'),
+    const bar = h('div.learn-bar', this.homeButton(), h('button.open.inline', { onclick: () => { this.quiz = null; this.draw(); this.toTop(); } }, '\u2190 Lesson'),
       h('b.learn-title', t.name), h('span.spacer'),
       h('span.learn-count', q.at >= q.questions.length ? '' : q.again ? `Missed hand ${q.at + 1} of ${q.questions.length}` : `Hand ${q.at + 1} of ${q.questions.length}`));
     if (q.at >= q.questions.length) return [bar, this.doneView(t, q)];
 
     const { spot, kind, hand } = q.questions[q.at] as Question;
-    const auction: AuctionState = spot.auction.reduce((a, e) => applyCall(a, e.seat, e.call, q.given ? e.alert : undefined), newAuction(spot.auction[0]!.seat));
+    const auction: AuctionState = spot.auction.reduce((a, e) => applyCall(a, e.seat, e.call, q.given ? e.alert : undefined), newAuction(spot.auction[0]?.seat ?? 'S'));
     return [bar, h('div.panel.quiz',
       h('div.quiz-top',
         h('div.quiz-auction',
-          auctionTable([...auction.calls, ...(q.given ? [{ seat: 'S' as const, call: kind.call }] : [])], 'None'),
+          !spot.auction.length && !q.given ? h('p', h('b', 'You are the dealer.')) : auctionTable([...auction.calls, ...(q.given ? [{ seat: 'S' as const, call: isRight(q.questions[q.at] as Question, q.given) ? q.given : kind.call }] : [])], 'None'),
           h('p.muted', 'You are South. Neither side is vulnerable.')),
         q.given ? this.verdict(t, q, q.questions[q.at] as Question, q.given)
           : h('div.quiz-ask', h('p.ask', 'What do you bid?'),
@@ -166,14 +187,16 @@ export class LearnPage {
       handRow(hand))];
   }
 
-  private verdict(t: Topic, q: Quiz, { spot, kind, hand }: Question, given: Call): HTMLElement {
-    const right = sameCall(given, kind.call);
+  private verdict(t: Topic, q: Quiz, now: Question, given: Call): HTMLElement {
+    const { spot, kind, hand } = now;
+    const right = isRight(now, given);
+    const other = right && !sameCall(given, kind.call);
     const wrong = right ? null : spot.shows(given) ?? `${callText(given)} has no agreed meaning here.`;
     const last = q.at === q.questions.length - 1;
     const label = !last ? 'Next Hand' : q.missed.length ? (q.missed.length === 1 ? 'Try the Missed Hand Again' : 'Try the Missed Hands Again') : 'Finish';
-    const body = `Topic: ${t.name}\nAuction: ${spot.auction.map((e) => `${e.seat} ${plain(e.call)}`).join(', ')}\nHand: ${handText(hand)}\nQuiz answer: ${plain(kind.call)}\nMy answer: ${plain(given)}\n\nWhy I disagree:\n`;
+    const body = `Topic: ${t.name}\nAuction: ${spot.auction.map((e) => `${e.seat} ${plain(e.call)}`).join(', ') || 'none, I am the dealer'}\nHand: ${handText(hand)}\nQuiz answer: ${plain(kind.call)}\nMy answer: ${plain(given)}\n\nWhy I disagree:\n`;
     return h(`div.verdict${right ? '.right' : '.wrong'}`, { role: 'status' },
-      h('p.mark', right ? ['\u2713 Right: ', suits(callText(kind.call))] : ['\u2717 The answer is ', suits(callText(kind.call))]),
+      h('p.mark', right ? ['\u2713 Right: ', suits(callText(given)), other ? [' (', suits(callText(kind.call)), ' is just as good)'] : null] : ['\u2717 The answer is ', suits(callText(kind.call))]),
       h('p', suits(describe(viewOf(hand))), ' ', suits(kind.why)),
       wrong ? h('p.yours', h('b', 'Your bid: '), suits(wrong)) : null,
       h('div.row', h('button.primary.next', { type: 'button', onclick: () => this.next(q) }, label),
@@ -187,6 +210,6 @@ export class LearnPage {
       h('div.row',
         h('button.primary', { type: 'button', onclick: () => this.start(t) }, 'Ten More Hands'),
         h('button', { type: 'button', onclick: () => { this.quiz = null; this.draw(); this.toTop(); } }, 'Read the Lesson Again'),
-        h('button', { type: 'button', onclick: () => this.go(null) }, 'Other Topics')));
+        h('button', { type: 'button', onclick: () => this.up(t) }, 'Other Lessons')));
   }
 }

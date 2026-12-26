@@ -21,13 +21,15 @@ export interface Kind {
   /** How often to ask it, beside the others of the topic. */
   weight: number;
   fits(v: Hand): boolean;
+  /** Another call that is just as good. */
+  also?(c: Call, v: Hand): boolean;
   /** Why this is the call, to follow a line saying what the hand is. */
   why: string;
 }
 
 export interface Spot {
   id: string;
-  /** The auction so far. The player is always South. */
+  /** The auction so far. The player is always South, and the dealer where nobody has called yet. */
   auction: { seat: Seat; call: Call; alert?: string }[];
   kinds: Kind[];
   /** What another call would have told partner; null if it has no meaning worth naming. */
@@ -42,6 +44,9 @@ export const DOUBLED: Call = { type: 'double' };
 
 export const sameCall = (a: Call, b: Call): boolean =>
   a.type === b.type && (a.type !== 'bid' || (b.type === 'bid' && a.level === b.level && a.strain === b.strain));
+
+/** Whether a call is right for the hand. */
+export const isRight = (q: Question, c: Call): boolean => sameCall(c, q.kind.call) || !!q.kind.also?.(c, viewOf(q.hand));
 
 export const callText = (c: Call): string =>
   c.type === 'bid' ? `${c.level}${SUIT_SYMBOLS[c.strain]}` : c.type === 'pass' ? 'Pass' : c.type === 'double' ? 'Double' : 'Redouble';

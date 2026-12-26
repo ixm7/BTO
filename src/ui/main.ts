@@ -1,4 +1,5 @@
 import { SECTIONS, isReady } from '../learn/sections';
+import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
@@ -897,7 +898,6 @@ async function saturdayTidyUp(d: Directory): Promise<void> {
     const r = await d.cleanUp(Date.now());
     if (r.deleted > 0) {
       console.info(`Bridge Break: Saturday tidy-up deleted ${r.deleted} old tournament(s) from GitHub.`);
-      notice = `Saturday tidy-up: ${r.deleted} old tournament${r.deleted === 1 ? '' : 's'} deleted from GitHub.`;
       render();
     }
   } catch (e) {
@@ -1314,7 +1314,7 @@ function directoryView(): HTMLElement {
 function openingView(): HTMLElement {
   return h('div',
     h('div.row.backrow',
-      h('button.open.inline', { onclick: toList }, '\u2190 All Tournaments')),
+      h('button.open.inline', { onclick: toList }, '\u2190 Tournaments')),
     h('div.panel', { style: 'margin-top:10px' }, h('p.muted', 'Loading tournament\u2026')));
 }
 
@@ -1872,7 +1872,7 @@ function detailView(l: Listing): HTMLElement {
        from this view, and where it cannot — registering without a token — the
        link sits with the action it belongs to. */
     h('div.row.backrow',
-      h('button.open.inline', { onclick: toList }, '← All Tournaments'),
+      h('button.open.inline', { onclick: toList }, '← Tournaments'),
       noticeTag()),
     whyNot ? h('div.note', { style: 'margin-top:10px' }, whyNot) : null,
     l.noPlayers ? h('div.note', { style: 'margin-top:10px' },
@@ -5023,6 +5023,7 @@ function render(): void {
   const atTable = !!(node && room) && !reviewing;
   /* In a room, a phone gives the whole screen to the table: no page header. */
   const inRoom = !!(node && room) || frozen;
+  const held = document.activeElement;
   root.replaceChildren(h(`div.wrap${atTable ? '.wide' : ''}${inRoom ? '.in-room' : ''}`,
     h('header.top',
       h('div.brand', h('h1', h('span.suits', h('b', '♠'), h('b', '♥'), h('b', '♦'), h('b', '♣')), ' Bridge Break'), h('span', 'free duplicate tournaments')),
@@ -5039,6 +5040,8 @@ function render(): void {
     onDetail ? null : noticeTag(),
     inviteBanner(),
     view));
+  /* What is kept and put back, a lesson or its search box, loses its place in passing. */
+  if (held instanceof HTMLElement && held.isConnected && held !== document.activeElement && held.closest('.learn, .learn-menu')) held.focus({ preventScroll: true });
 }
 
 /**
@@ -5213,34 +5216,36 @@ function openLearn(topic?: string): void {
 /** Not from a table or a room, which would stay on the screen in its place. */
 const canLearn = (): boolean => !node && !room && !inLiveTournament();
 
-/* The Learn button on a wide screen: a menu of the sections, each with its
-   lessons. On a phone the button by the title leads to the page, which is
-   laid out the same way. */
+/* The Learn button on a wide screen: a menu of the categories, and a box that
+   finds a lesson by name. On a phone the button by the title leads to the
+   page, which starts with the same two. */
 let learnOpen = false;
+let learnFind: HTMLElement | null = null;
 function learnMenu(): HTMLElement {
-  const close = (): void => { if (learnOpen) { learnOpen = false; render(); } };
-  const pick = (topic?: string) => () => { learnOpen = false; openLearn(topic); render(); };
+  const close = (): void => { if (learnOpen) { learnOpen = false; learnFind = null; render(); } };
+  const pick = (id: string): void => { learnOpen = false; learnFind = null; openLearn(id); render(); };
+  const away = (e: Event): void => {
+    if (!learnOpen) document.removeEventListener('click', away);
+    else if (!(e.target instanceof Element && e.target.closest('.learn-menu'))) { document.removeEventListener('click', away); close(); }
+  };
   return h('div.learn-menu.not-phone', {
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === 'Escape' && learnOpen) { close(); document.querySelector<HTMLElement>('.learn-menu > button')?.focus(); }
     },
   },
   h('button', {
-    'aria-haspopup': 'menu', 'aria-expanded': String(learnOpen), title: 'Short lessons and quizzes',
-    onclick: (e: Event) => {
-      e.stopPropagation();
-      learnOpen = !learnOpen;
+    'aria-haspopup': 'true', 'aria-expanded': String(learnOpen), title: 'Short lessons and quizzes',
+    onclick: () => {
+      if (learnOpen) { close(); return; }
+      learnOpen = true;
+      learnFind = lessonSearch(pick);
       render();
-      if (learnOpen) {
-        document.querySelector<HTMLElement>('.learn-menu .menu button')?.focus({ preventScroll: true });
-        setTimeout(() => document.addEventListener('click', close, { once: true }));
-      }
+      learnFind.querySelector('input')?.focus({ preventScroll: true });
+      setTimeout(() => document.addEventListener('click', away));
     },
   }, 'Learn \u25be'),
-  learnOpen ? h('div.menu', { role: 'menu' }, SECTIONS.map((s) => h('div.menu-section', { role: 'group', 'aria-label': s.name },
-    h('div.menu-head', s.name, isReady(s) ? null : h('span.soon', 'Coming soon')),
-    s.topics.map((t) => (t.id ? h('button', { role: 'menuitem', onclick: pick(t.id) }, t.name)
-      : h('div.menu-later', { role: 'menuitem', 'aria-disabled': 'true' }, t.name)))))) : null);
+  learnOpen ? h('div.menu', learnFind, SECTIONS.map((s) => h('button', { type: 'button', onclick: () => pick(s.id) },
+    s.name, isReady(s) ? null : h('span.soon', 'Coming soon')))) : null);
 }
 async function loadLearn(): Promise<void> {
   try {

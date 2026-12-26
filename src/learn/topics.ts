@@ -6,39 +6,10 @@
  */
 import { SUIT_SYMBOLS, type Suit } from '../engine/cards';
 import type { Call } from '../engine/bidding';
+import { ALL, NAME, between, flat, good, isBid, kind, longest, major, opensMajor, order, shortest, working, type Topic } from './hands';
 import { DOUBLED, PASSED, bid, callText, type Hand, type Kind, type Spot } from './quiz';
-
-export interface Topic {
-  id: string;
-  name: string;
-  /** One line for the list of topics. */
-  gist: string;
-  lesson: {
-    lead: string;
-    /** Headed blocks: a table of calls, or points to remember. */
-    blocks: ({ head: string; calls: [string, string][]; note?: string } | { head: string; points: string[] })[];
-    example: { cards: string; auction: string; call: string; why: string };
-    /** The version taught, and what the robots do. */
-    version: string;
-    more: { text: string; href: string };
-  };
-  spots: Spot[];
-}
-
-const NAME: Record<Suit, string> = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
-const ALL: Suit[] = ['S', 'H', 'D', 'C'];
-const major = (s: Suit): boolean => s === 'S' || s === 'H';
-const order = (s: Suit): number => 3 - ALL.indexOf(s);
-const between = (n: number, lo: number, hi: number): boolean => n >= lo && n <= hi;
-const longest = (v: Hand): number => Math.max(...ALL.map((s) => v.len[s]));
-const shortest = (v: Hand): number => Math.min(...ALL.map((s) => v.len[s]));
-/** Two of the ace, king and queen. */
-const good = (v: Hand, s: Suit): boolean => v.top(s, 3) >= 2;
-/** An honour in each suit, and most of the points in the two of them. */
-const working = (v: Hand, a: Suit, b: Suit): boolean =>
-  v.top(a, 4) >= 1 && v.top(b, 4) >= 1 && v.top(a, 5) + v.top(b, 5) >= 3 && v.pts(a) + v.pts(b) >= v.hcp * 0.6;
-const kind = (id: string, weight: number, call: Call, fits: Kind['fits'], why: string): Kind => ({ id, weight, call, fits, why });
-const isBid = (c: Call): c is Call & { type: 'bid' } => c.type === 'bid';
+import { gerber, rkc } from './topics3';
+import { cappelletti, dont, preempts, reverses, splinters, supportDoubles } from './topics2';
 
 /* ------------------------------------------------ over their opening bid */
 
@@ -214,10 +185,6 @@ function answerUnusual(t: Suit): Spot {
 
 /* ------------------------------------------------ raising partner's major */
 
-const flat = (v: Hand): boolean => shortest(v) >= 2;
-/** No short suit, and no notrump opening either: balanced hands of 15–17 and 20–21 don't open a major. */
-const opensMajor = (v: Hand): boolean => v.semi && !(v.balanced && (between(v.hcp, 15, 17) || v.hcp >= 20));
-
 function jacobyResponse(M: Suit): Spot {
   const S = SUIT_SYMBOLS[M];
   return {
@@ -332,7 +299,7 @@ function afterBergen(M: Suit, raise: 'C' | 'D' | 'M'): Spot {
 
 /* --------------------------------------------------------------- the lessons */
 
-export const TOPICS: Topic[] = [
+const FIRST: Topic[] = [
   {
     id: 'michaels', name: 'Michaels', gist: 'Bid their suit to show two long suits at once',
     lesson: {
@@ -447,4 +414,10 @@ export const TOPICS: Topic[] = [
     },
     spots: [...(['H', 'S'] as Suit[]).map(bergenResponse), ...(['H', 'S'] as Suit[]).flatMap((M) => (['C', 'D', 'M'] as const).map((r) => afterBergen(M, r)))],
   },
+];
+
+/** Every topic, in the order of the menu: raises first, then opener's bids, then competing. */
+export const TOPICS: Topic[] = [
+  ...['jacoby', 'bergen'].map((id) => FIRST.find((t) => t.id === id) as Topic), splinters, rkc, gerber, reverses, preempts,
+  supportDoubles, ...['michaels', 'unusual'].map((id) => FIRST.find((t) => t.id === id) as Topic), dont, cappelletti,
 ];

@@ -1318,7 +1318,8 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 /* ---- lessons and quizzes ---- */
 .learn { max-width: 860px; margin: 0 auto; scroll-margin-top: 8px; }
 .learn .sr { color: var(--red); }
-.learn-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 40px; }
+.learn-bar > .spacer { min-width: 0; }
+.learn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 40px; }
 .learn-bar:empty { display: none; }
 .learn-title { font-size: 1.05rem; }
 .learn-count { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -1350,6 +1351,9 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 .verdict .row { margin-top: 12px; align-items: center; gap: 16px; }
 .verdict .disagree { font-size: .92rem; }
 @media (max-width: 640px) {
+  .learn-bar { gap: 8px; }
+  .learn-bar .open.inline { padding: 7px 11px; font-size: .92rem; }
+  .learn-bar .find { flex: 1 1 170px; }
   .learn .panel { padding: 12px; }
   .quiz-top { grid-template-columns: 1fr; gap: 10px; }
   .quiz { display: flex; flex-direction: column; }
@@ -1368,12 +1372,21 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 .learn section .topics { margin-top: 8px; }
 .learn-menu { position: relative; }
 .learn-menu .menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 310px; padding: 8px;
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 300px; padding: 10px;
   background: var(--card); border: 1px solid #a3b5aa; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
 }
-.menu-section + .menu-section { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
-.menu-head { font-weight: 700; padding: 6px 10px 4px; display: flex; justify-content: space-between; align-items: baseline; }
-header.top .learn-menu .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px 7px 22px; border-radius: 6px; box-shadow: none; }
-header.top .learn-menu .menu button:hover, header.top .learn-menu .menu button:focus-visible { background: rgba(0, 0, 0, .06); }
-.menu-later { padding: 5px 10px 5px 22px; color: #56635c; }
+header.top .learn-menu .menu > button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 6px; box-shadow: none; }
+header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > button:focus-visible { background: rgba(0, 0, 0, .06); }
+/* Finding a lesson by name: the matches lie over whatever is below. */
+.find { position: relative; }
+.find input { width: 100%; padding: 8px 11px; border: 1px solid rgba(29, 90, 122, .62); border-radius: 8px; background: #fff; color: var(--ink); font-size: 1rem; }
+.learn-menu .find { margin-bottom: 6px; }
+.learn-bar .find { flex: 0 1 280px; min-width: 0; }
+.learn-bar button { white-space: nowrap; }
+.find-list { position: absolute; left: 0; right: 0; top: calc(100% + 3px); z-index: 60; padding: 4px; background: #fff; color: var(--ink); border: 1px solid #a3b5aa; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); }
+.find-row { padding: 9px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.find-row:hover { background: #eef5fb; }
+.find-row.picked { background: #cfe6f5; }
+.find-via { font-size: .85rem; color: #56635c; text-align: right; }
+.find-none { padding: 9px 10px; color: #56635c; }
 @media (max-width: 640px) { .learn-menu.not-phone { display: none; } }
