@@ -266,7 +266,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
       : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
     unlike.length ? h('p.checklist', `Your bidding on Board${unlike.length > 1 ? 's' : ''} `, list, ` doesn\u2019t match the ${name} robots\u2019 bidding.`) : null,
-    h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark \u2013 not a verdict.`));
+    h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark.`));
 }
 
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
