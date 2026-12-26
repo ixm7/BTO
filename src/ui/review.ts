@@ -241,7 +241,7 @@ const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) && !/^(Jacoby|Michae
 function biddingPanel(open: boolean, system: System, board: number, now: BiddingCheck | null,
   all: { board: number; check: BiddingCheck | null }[], on: RecordsHandlers): HTMLElement {
   if (!open) {
-    return h('div.bidcheck', h('button', { onclick: () => on.check?.(true, system), title: 'Compare your own calls with the system\u2019s. Only you see this.' }, 'Check My Bidding'));
+    return h('div.bidcheck', h('button.open.inline', { onclick: () => on.check?.(true, system), title: 'Compare your own calls with the system\u2019s. Only you see this.' }, 'Check My Bidding'));
   }
   const name = SYSTEM_NAME[system];
   const d = now?.differs ?? null;
@@ -270,7 +270,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
       h('span', `${looked - clear.length - near.length} of ${looked} boards match ${name} all the way.`),
       clear.length ? h('span.group', 'Different: ', list(clear)) : null,
       near.length ? h('span.group', 'Close: ', list(near)) : null) : null,
-    h('p.muted', `This compares your calls with the robots\u2019 version of ${name}. It is a guide, not a verdict: good players often choose differently, and you may have other agreements with your partner. Only you see it.`));
+    h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark \u2013 not a verdict.`));
 }
 
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
