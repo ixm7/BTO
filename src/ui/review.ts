@@ -7,13 +7,15 @@
  * whichever line is selected.
  */
 import { STRAINS, SUIT_SYMBOLS, cardSuit, rankChar, sideOf, sortForDisplay, type Card, type Seat } from '../engine/cards';
-import { isVulnerable, type Vulnerability } from '../engine/deal';
+import { dealerForBoard, isVulnerable, type Vulnerability } from '../engine/deal';
 import { callToString, type Call } from '../engine/bidding';
 import { boardComplete, cardImps, cardTotal, impText, pairAt, reviewBoard, scorecard, type TravellerRow } from '../tournament/review';
 import { boardFor, pairName, standings, type BoardResult, type TState } from '../tournament/state';
 import { ddPercents, overTarget, parOf, readResult, type DdRecord } from '../tournament/doubleDummy';
 import { ddFailed, ddRetry, ddTricks } from './ddClient';
 import { contractButton, lineMiddle, lineOn, linePanel, lineSuit, squareButton, type Line } from './lineView';
+import { checkBidding, lessonFor, type BiddingCheck } from '../tournament/bidCheck';
+import { SYSTEM_NAME, type System } from '../engine/sayc';
 import { h } from './dom';
 
 const SEAT_NAMES: Record<Seat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -28,12 +30,21 @@ export interface RecordsView {
   /** Which table's bidding is shown with the deal. */
   table: number | null;
   mode: RecordsMode;
+  /** The reader's own place in their pair, for the check of their bidding; null if it is not known. */
+  me?: 0 | 1 | null;
+  /** What to check it against, and whether that is open. */
+  system?: System;
+  checking?: boolean;
 }
 
 export interface RecordsHandlers {
   pickBoard(board: number): void;
   pickTable(table: number): void;
   setMode(mode: RecordsMode): void;
+  /** Open or close the check of one's own bidding, or change the system. */
+  check?(open: boolean, system: System): void;
+  /** Go to a lesson; absent where the page cannot be left. */
+  openLesson?(id: string): void;
   /** The picture of a line of play, for a reader who has not tried one. */
   showLineExample(): void;
 }
@@ -57,17 +68,17 @@ function handBlock(cards: readonly Card[], seat: Seat, highlight: boolean, vul: 
  * it the bidding cannot be read for what it risked.
  */
 export function auctionTable(calls: readonly { seat: Seat; call: Call; alert?: string }[],
-  vul: Vulnerability): HTMLElement {
+  vul: Vulnerability, noted: number | null = null): HTMLElement {
   const order: Seat[] = ['W', 'N', 'E', 'S'];
   const cells: HTMLElement[] = [];
   if (calls.length > 0) {
     for (let i = 0; i < order.indexOf(calls[0]!.seat); i++) cells.push(h('td', ''));
-    for (const e of calls) {
+    for (const [i, e] of calls.entries()) {
       const c = e.call;
       const red = c.type === 'bid' && isRed(c.strain);
       const text = c.type === 'bid' ? `${c.level}${SUIT_SYMBOLS[c.strain]}` : callToString(c);
       const kind = c.type === 'bid' ? '.call-bid' : '.call-pass';
-      cells.push(h(`td${kind}${red ? '.r' : ''}${e.alert ? '.alerted' : ''}`, e.alert ? { 'data-tip': e.alert, 'aria-label': e.alert } : {}, text));
+      cells.push(h(`td${kind}${red ? '.r' : ''}${e.alert ? '.alerted' : ''}${i === noted ? '.noted' : ''}`, e.alert ? { 'data-tip': e.alert, 'aria-label': e.alert } : {}, text));
     }
   }
   const rows: HTMLElement[] = [];
@@ -214,6 +225,54 @@ function ddBoardCell(state: TState, r: BoardResult, side: 'NS' | 'EW', we: boole
 const COLUMNS = ['Board', 'Result', 'We', 'They', 'We %'];
 const IMP_COLUMNS = ['Board', 'Result', 'We', 'They', 'IMPs'];
 
+const ORDER_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+const callWords = (c: Call): HTMLElement => {
+  const text = c.type === 'bid' ? `${c.level}${SUIT_SYMBOLS[c.strain]}` : c.type === 'pass' ? 'Pass' : c.type === 'double' ? 'Double' : 'Redouble';
+  return h(`b${c.type === 'bid' && isRed(c.strain) ? '.r' : ''}`, text);
+};
+const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) && !/^(Jacoby|Michaels|Blackwood|Stayman|Ingberman)/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+
+/**
+ * The reader's own calls beside the system's. It never says that a call was
+ * wrong: it says what the system would have done and why, and which calls
+ * were a close thing. Only the first difference on a board is shown, because
+ * after it the auction is no longer the system's.
+ */
+function biddingPanel(open: boolean, system: System, board: number, now: BiddingCheck | null,
+  all: { board: number; check: BiddingCheck | null }[], on: RecordsHandlers): HTMLElement {
+  if (!open) {
+    return h('div.bidcheck', h('button', { onclick: () => on.check?.(true, system), title: 'Compare your own calls with the system\u2019s. Only you see this.' }, 'Check My Bidding'));
+  }
+  const name = SYSTEM_NAME[system];
+  const d = now?.differs ?? null;
+  const lesson = d && on.openLesson ? lessonFor(d.says) ?? lessonFor(d.shows) : null;
+  const other = (close: boolean): number[] => all.filter((x) => x.check?.differs && x.check.differs.close === close).map((x) => x.board);
+  const looked = all.filter((x) => x.check && x.check.calls > 0).length;
+  const meaning = (c: Call, says: string): string => (c.type === 'pass' && (!says || says === 'Pass') ? 'you have nothing more to show.' : says ? `${lower(says)}.` : `${name} has no meaning for this here.`);
+  const list = (boards: number[]): HTMLElement[] => boards.map((b) => h(`button.bnum${b === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(b), title: `Board ${b}` }, String(b)));
+  const clear = other(false); const near = other(true);
+  return h('div.bidcheck.open',
+    h('div.row', h('h4', 'Check My Bidding'),
+      h('div.sysrow', { role: 'group', 'aria-label': 'System to compare with' }, (['sayc', '2/1'] as const).map((s) =>
+        h('button', { 'aria-pressed': String(s === system), onclick: () => on.check?.(true, s) }, SYSTEM_NAME[s]))),
+      h('span.spacer'), h('button', { onclick: () => on.check?.(false, system) }, 'Close')),
+    !now ? h('p', `The bidding on board ${board} was not saved.`)
+      : d ? [
+          h('p', h('b', d.close ? 'A close decision. ' : ''), `On your ${ORDER_WORDS[d.turn] ?? 'next'} call you chose `, callWords(d.call), `. ${name} would choose `, callWords(d.system), '.'),
+          h('ul',
+            h('li', callWords(d.system), ` \u2013 ${meaning(d.system, d.says)}`),
+            h('li', callWords(d.call), d.passedForcing ? ' \u2013 partner\u2019s last call was forcing, so it asked you to bid again.' : ` \u2013 ${meaning(d.call, d.shows)}`)),
+          d.close ? h('p', 'Your call fits this hand too, or would with a point more or less.') : null,
+          lesson ? h('p', h('button.link', { type: 'button', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
+      : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
+      : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
+    looked ? h('div.checklist',
+      h('span', `${looked - clear.length - near.length} of ${looked} boards match ${name} all the way.`),
+      clear.length ? h('span.group', 'Different: ', list(clear)) : null,
+      near.length ? h('span.group', 'Close: ', list(near)) : null) : null,
+    h('p.muted', `This compares your calls with the robots\u2019 version of ${name}. It is a guide, not a verdict: good players often choose differently, and you may have other agreements with your partner. Only you see it.`));
+}
+
 export function renderRecords(state: TState, myPair: number | null, view: RecordsView, on: RecordsHandlers): HTMLElement {
   const boards = [...new Set(state.results.map((r) => r.board))].sort((a, b) => a - b);
   if (boards.length === 0) {
@@ -292,6 +351,19 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
   const { N, E, S, W } = review.hands;
   const ourSeats = review.own ? (review.own.result.nsPair === myPair ? 'NS' : 'EW') : '';
 
+  /* Your own calls against the system, for your own eyes: only on your own card. */
+  const system = view.system ?? 'sayc';
+  const seatIn = (r: BoardResult): Seat => (r.nsPair === myPair ? (view.me === 0 ? 'N' : 'S') : view.me === 0 ? 'E' : 'W');
+  const canCheck = played && !others && on.check && (view.me === 0 || view.me === 1) && card.some((r) => r.result.auction?.length);
+  const checkOf = (b: number, r: BoardResult): BiddingCheck | null => {
+    if (!r.auction?.length) return null;
+    return checkBidding(boardFor(state.config, b), dealerForBoard(b), r.auction, seatIn(r), system);
+  };
+  const checked = canCheck && view.checking && review.own ? checkOf(board, review.own.result) : null;
+  const checkPanel = !canCheck ? null
+    : biddingPanel(!!view.checking, system, board, checked,
+        view.checking ? card.map((r) => ({ board: r.board, check: checkOf(r.board, r.result) })) : [], on);
+
   const line = lineOn(review.hands);
   const diagram = dealDiagram({
     line,
@@ -358,6 +430,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)), ddHead())),
       h('tbody', rows),
       footer)),
+    checkPanel,
     /*
      * The deal is three columns with the top hand in the middle, so the
      * corner beside it is empty: wide enough and the bidding sits there,
@@ -369,7 +442,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         ? h('div.bidblock', h('h4', !played || (others && view.table !== null)
               ? `Table ${shown.result.table + 1} Auction`
               : 'My Table Auction'),
-            auctionTable(shown.result.auction, review.vul))
+            auctionTable(shown.result.auction, review.vul, view.checking && shown === review.own ? checked?.differs?.index ?? null : null))
         : null,
       diagram,
       /* What goes with the play stands apart from the box, which says what

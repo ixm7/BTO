@@ -1407,3 +1407,17 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
   .learn-hand.pick { flex-direction: column; gap: 6px; }
   .learn-hand.pick .pc { width: min(46px, 12.4cqw); height: 54px; font-size: 19px; }
 }
+
+/* ---- one's own bidding beside the system's ---- */
+.bidcheck { margin-top: 12px; }
+.bidcheck.open { border: 1px solid #a3b5aa; border-radius: 10px; padding: 12px 14px; background: #fff; }
+.bidcheck h4 { margin: 0; font-size: 1.05rem; }
+.bidcheck p, .bidcheck ul { margin: 8px 0; max-width: 72ch; }
+.bidcheck ul { padding-left: 1.3em; }
+.bidcheck b.r { color: var(--red); }
+.bidcheck .sysrow { display: flex; gap: 6px; }
+.bidcheck .sysrow button { padding: 4px 11px; }
+.bidcheck .sysrow button[aria-pressed="true"] { background: var(--nav); border-color: var(--nav); color: #fff; }
+.checklist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
+.checklist .group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.review-auction td.noted { box-shadow: inset 0 0 0 2.5px #d97706; }

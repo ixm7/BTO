@@ -1632,6 +1632,18 @@ export function chooseSayc(hand: readonly Card[], a: AuctionState, seat: Seat, s
   return { call: PASS, says: 'Pass', alert: false };
 }
 
+/**
+ * Whether another call was close to being the system's: it fits the hand too,
+ * lower down the list, or it would with a point more or less.
+ */
+export function nearlyChosen(hand: readonly Card[], a: AuctionState, seat: Seat, call: Call, sys: System = 'sayc'): boolean {
+  const read = readAuction(a, sys);
+  const c = makeCtx(a, seat, read.know, read.told, sys);
+  const v = viewOf(hand);
+  const mine = rulesFor(c).filter((r) => !r.fb && same(r.call, call));
+  return [0, 1, -1].some((d) => mine.some((r) => fits(r, { ...v, hcp: v.hcp + d, lp: v.lp + d })));
+}
+
 /** Drop-in for the robot: just the call. */
 export function chooseCall(hand: readonly Card[], a: AuctionState, seat: Seat): Call {
   return chooseSayc(hand, a, seat).call;

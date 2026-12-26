@@ -247,6 +247,16 @@ function openPastRecords(l: Listing): void {
   render();
 }
 
+/* The check of one's own bidding: closed until asked for, and against the
+   system the player says they play, or else the one the robots bid. */
+let checking = false;
+let checkSystem: 'sayc' | '2/1' | null = null;
+const checkView = (robots?: string): { system: 'sayc' | '2/1'; checking: boolean } => ({
+  checking,
+  system: checkSystem ?? (settings.systems.startsWith('2/1') ? '2/1' : settings.systems.startsWith('SAYC') ? 'sayc' : robots === '2/1' ? '2/1' : 'sayc'),
+});
+function setCheck(open: boolean, system: 'sayc' | '2/1'): void { checking = open; checkSystem = system; render(); }
+
 /** The records panel for a tournament nobody is playing any more. */
 function pastRecordsPanel(l: Listing): HTMLElement | null {
   if (pastOpen !== l.number) return null;
@@ -254,7 +264,10 @@ function pastRecordsPanel(l: Listing): HTMLElement | null {
   if (error) return h('div.panel', h('div.error', error));
   if (!data) return h('div.panel', h('p.muted', 'Reading the hands\u2026'));
   const state = stateOfRecords(data, l.meta.name);
-  return renderRecords(state, pairOfName(data, myNameIn(l)), { board: recBoard, table: recTable, mode: recMode }, {
+  const pair = pairOfName(data, myNameIn(l));
+  const named = pair === null ? -1 : (data.pairs[pair] ?? []).findIndex((p) => p.trim().toLowerCase() === myNameIn(l).trim().toLowerCase());
+  return renderRecords(state, pair, { board: recBoard, table: recTable, mode: recMode, me: named === 0 || named === 1 ? named : null, ...checkView(l.meta.robots) }, {
+    check: setCheck, openLesson: openLearn,
     pickBoard: (b) => { recBoard = b; recTable = null; render(); },
     pickTable: (t) => { recTable = t; render(); },
     showLineExample: openLineExample,
@@ -4849,7 +4862,9 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
     } else if (!revealPrimed) revealPrimed = true;
   }
   if (state && reviewing) {
-    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode }, {
+    const place = state.config.pairs.find((p) => p.id === myPair)?.players.findIndex((p) => p.id === settings.playerId) ?? -1;
+    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: place === 0 || place === 1 ? place : null, ...checkView(state.config.robots) }, {
+      ...(state.finished ? { check: setCheck } : {}),
       pickBoard: (b) => { recBoard = b; recTable = null; render(); },
       pickTable: (t) => { recTable = t; render(); },
       showLineExample: openLineExample,
