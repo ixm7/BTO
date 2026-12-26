@@ -75,7 +75,7 @@ describe('a robot weighing a claim', () => {
     const over = ending('N', { S: 'CK D2 D3', N: 'CA CQ S2', E: 'S3 S4 DA', W: 'C2 C3 DK' }, 'S', 7);
     expect(judgeClaim(over, 2, 'defence', { solve })).toMatchObject({ accept: false, best: 2 });
     /* The small diamond must go to dummy's king, the only way to the hearts: the ace first would drop it. */
-    const save = ending('N', { S: 'DA D2 SA', N: 'DK HA HK', E: 'DQ S3 S4', W: 'C3 C4 C5' }, 'S', 7);
+    const save = ending('N', { S: 'DA D2 SA', N: 'DK HA HK', E: 'DQ D3 S4', W: 'C3 C4 C5' }, 'S', 7);
     expect(judgeClaim(save, 3, 'defence', { solve })).toMatchObject({ accept: false, best: 3 });
   });
 
