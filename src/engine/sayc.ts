@@ -610,6 +610,14 @@ function defensive(c: Ctx): Rule[] {
       forcing: true, tag: 'takeout',
     });
     out.push({ call: DBL, says: 'Take-out: a strong hand', hcp: R(17, 37), len: Object.fromEntries(unbid.map((s) => [s, [2, 13] as Range])), when: (v) => !(v.balanced && v.hcp <= 18 && theirs.every((s) => v.stop(s))), forcing: true, tag: 'takeout' });
+    /* Short in an unbid suit, but far too good to pass: with a suit of its own
+       or no-trump to bid next. Its own tag keeps the rare shape out of what
+       partner reads into a take-out double. */
+    if (last.level <= 2) {
+      const own = (v: View): boolean => unbid.some((s) => v.len[s] >= 5);
+      const stopped = (v: View): boolean => theirs.every((s) => v.stop(s) && v.len[s] <= 4);
+      out.push({ call: DBL, says: 'Take-out: a strong hand', hcp: R(17, 37), when: (v) => own(v) || v.hcp >= 20 || (v.hcp >= 18 && stopped(v)), forcing: true, tag: 'strong-takeout' });
+    }
   }
 
   for (const s of unbid.slice().sort((p, q) => SUITS.indexOf(q) - SUITS.indexOf(p))) {

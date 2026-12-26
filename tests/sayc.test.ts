@@ -105,6 +105,10 @@ describe('SAYC: when they open', () => {
   it.each([
     ['AKJ52.84.762.K32', '1D', '1S', 'overcall'],
     ['AJ52.KQ84.2.K932', '1D', 'X', 'take-out double'],
+    ['3.AKT97.K83.AKQ6', '1D', 'X', 'too strong to overcall, though short in spades'],
+    ['AQ543.KQ87.AK2.J', '1D', 'X', 'nineteen points and a suit of its own'],
+    ['QT95.AQ2.AKQT2.J', '1D', 'Pass', 'length in their suit and nowhere to go'],
+    ['3.AKT97.K83.AKQ6', '1D X P 1S P', '2H', 'then shows the suit'],
     ['AQ5.KJ4.KJ62.Q93', '1D', '1N', '16 with a stopper'],
     ['K52.Q84.J762.932', '1D', 'Pass', 'nothing'],
     ['KQJ952.84.762.93', '1D', '2S', 'weak jump overcall'],

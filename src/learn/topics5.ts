@@ -163,7 +163,7 @@ const takeout: Topic = {
         'Passing partner\u2019s double because you have no points. That is when you must bid.',
         'Bidding cheaply with 10 points. Partner will think you may have none.'] }],
     example: { cards: 'S:KJ74 H:AQ83 D:5 C:K1062', auction: 'The player before you opens 1♦', call: 'Double', why: 'You have 13 points, one diamond, and four cards in each of the other suits. This is the perfect shape.' },
-    version: 'This is standard. The robots play it too, except that they may pass a very strong hand that has a singleton in an unbid suit. Opinions differ on how perfect the shape must be, so the quiz keeps to clear hands.',
+    version: 'This is standard, and the robots play it. Opinions differ on how perfect the shape must be, so the quiz keeps to clear hands.',
     more: { text: 'ACBL on answering a takeout double', href: 'https://acbl.org/?p=4653' },
   },
   spots: [...ALL.map(toDouble), answerDouble('D'), answerDouble('H'), answerDouble('C')],

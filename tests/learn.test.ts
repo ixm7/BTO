@@ -68,7 +68,7 @@ describe('the lessons', () => {
     for (const { t, s } of spots) {
       if (['bergen', 'support', 'dont', 'cappelletti', 'rkc', 'newminor', 'inverted', 'drury'].includes(t.id) || (t.id === 'gerber' && s.id !== 'over-nt') || s.id.startsWith('rebid-') || s.id.startsWith('arrive-') || t.id === 'controls') continue;
       /* The robots answer every reverse on a weak hand with 2NT, and try for slam with less said about it. */
-      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && !(t.id === 'fourthsuit' && k.id === 'invite') && !(t.id === 'takeout' && k.id.startsWith('strong')) && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
+      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && !(t.id === 'fourthsuit' && k.id === 'invite') && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
         const hand = handFor(k, rand) as Card[];
         const robot = chooseSayc(hand, at(s), 'S', '2/1').call;
         if (!sameCall(robot, k.call)) differ.add(`${t.id} ${s.id} ${k.id}: ${callToString(k.call)}, robot ${callToString(robot)}`);

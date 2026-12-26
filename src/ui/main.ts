@@ -5369,4 +5369,16 @@ void probeRelay().then(() => refresh()).then(route).then(startPolling);
    and every few minutes after, for a tab that stays open across a deploy. */
 void checkBuild();
 setInterval(() => { void checkBuild(); }, 5 * 60_000);
-if (!settings.name) openSettings();
+/*
+ * A newcomer is asked for a name, but not on top of a lesson: that needs no
+ * name, and they may have followed a link straight to it. Then it waits until
+ * they go on to the tournaments.
+ */
+let askedName = false;
+const askName = (): void => {
+  if (askedName || settings.name || learning()) return;
+  askedName = true;
+  openSettings();
+};
+window.addEventListener('hashchange', askName);
+askName();
