@@ -1314,3 +1314,51 @@ dialog:has(.sentences-editor) { width: min(620px, calc(100vw - 32px)); }
 /* A device standing by while its player is at the table on another. */
 .aside-panel { max-width: 34rem; margin: 8vh auto 0; text-align: center; }
 .aside-panel p { margin: 0 0 1.25rem; }
+
+/* ---- lessons and quizzes ---- */
+.learn { max-width: 860px; margin: 0 auto; scroll-margin-top: 8px; }
+.learn .sr { color: var(--red); }
+.learn-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 40px; }
+.learn-bar:empty { display: none; }
+.learn-title { font-size: 1.05rem; }
+.learn-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+.learn .panel { padding: 18px 20px; }
+.learn .panel p { margin: 8px 0; }
+.learn .panel { font-size: 1rem; line-height: 1.5; }
+.learn h3 { font-size: 1.1rem; margin: 20px 0 6px; }
+.learn .start-quiz { font-size: 1.02rem; padding: 9px 20px; }
+.lesson p, .lesson ul { max-width: 68ch; }
+.lesson ul { margin: 6px 0; padding-left: 1.3em; }
+.lesson li { margin: 5px 0; }
+.lesson .lead { font-size: 1.08rem; }
+.topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 14px; }
+.topic { text-align: left; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.topic b { font: 600 1.15rem Georgia, "Times New Roman", serif; color: var(--nav); }
+.calls { border-collapse: collapse; margin: 6px 0; }
+.calls th, .calls td { text-align: left; vertical-align: top; padding: 7px 16px 7px 0; border-bottom: 1px solid var(--line); }
+.calls th { font-weight: 700; min-width: 6.5em; }
+/* Thirteen cards across whatever width there is: they butt together, as at the table. */
+.learn-hand { container-type: inline-size; display: flex; margin: 12px 0 4px; --card-w: min(56px, 7.69cqw); }
+.learn-hand .pc { --card-w: min(56px, 7.69cqw); width: min(56px, 7.69cqw); height: min(75px, 10.8cqw); min-width: 0; font-size: min(1.6rem, 3.7cqw); flex: 0 0 auto; }
+.quiz-top { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 20px; align-items: start; }
+.quiz-ask { container-type: inline-size; max-width: 400px; }
+.quiz .ask { font-size: 1.15rem; font-weight: 700; margin-top: 0; }
+.verdict { border-left: 5px solid var(--nav); padding: 2px 0 2px 14px; }
+/* Told apart by the mark and the words; the colours are a blue and an orange. */
+.verdict.wrong { border-left-color: #b35900; }
+.verdict .mark { font-size: 1.2rem; font-weight: 700; margin-top: 0; }
+.verdict .row { margin-top: 12px; align-items: center; gap: 16px; }
+.verdict .disagree { font-size: .92rem; }
+@media (max-width: 640px) {
+  .learn .panel { padding: 12px; }
+  .quiz-top { grid-template-columns: 1fr; gap: 10px; }
+  .quiz { display: flex; flex-direction: column; }
+  /* The hand goes between the auction and the bidding box, where the thumb is not over it. */
+  .quiz-top { display: contents; }
+  .quiz-auction { order: 1; }
+  .quiz .learn-hand { order: 2; width: 100%; margin: 8px 0; }
+  .quiz-ask, .verdict { order: 3; max-width: none; }
+  .quiz-ask { width: 100%; }
+  .learn-hand .pc { height: 13.4cqw; font-size: 4.9cqw; }
+  .calls th, .calls td { padding-right: 10px; }
+}

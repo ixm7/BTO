@@ -2509,6 +2509,7 @@ function phoneMenu(): HTMLElement {
     ['Settings', openSettings],
     ['About', openAbout],
     ['Play vs Robots', startDemo],
+    ...(inLiveTournament() ? [] : [['Learn', openLearn] as [string, () => void]]),
     ['Private Room', joinByCode],
     ...(inLiveTournament() ? [] : [['Lobby', openLobby] as [string, () => void]]),
     /* Offered to everyone, so that every player learns tournaments can be made:
@@ -5010,7 +5011,7 @@ function render(): void {
     : room && (awaitingStart || session) && !node ? waitingRoom(room)
     : node && room ? roomView(node, room)
     : detail ? detailView(detail)
-    : opening !== null ? openingView() : directoryView();
+    : opening !== null ? openingView() : learning() ? learnView() : directoryView();
   /*
    * Everything but the felt is held in. A page of panels stretched across a
    * large window stands its columns an inch apart and is read worse for the
@@ -5028,6 +5029,8 @@ function render(): void {
       onlineTag(),
       inLiveTournament() ? null
         : h('button.not-phone', { onclick: openLobby, title: 'Public message board' }, 'Lobby'),
+      inLiveTournament() ? null
+        : h('button.not-phone', { onclick: openLearn, title: 'Short lessons and quizzes on bidding conventions' }, 'Learn'),
       h('button.not-phone', { onclick: openAbout, title: 'What this is, what it does, and how to start' }, 'About'),
       h('button.not-phone', { onclick: () => openSettings() }, 'Settings'),
       phoneMenu()),
@@ -5196,11 +5199,35 @@ function toList(): void {
   else void route();
 }
 
+/* ---- lessons ----
+   `#learn` is the list of topics and `#learn=michaels` one of them. The page
+   is fetched the first time it is asked for. It keeps its own element, which
+   is put back at every redraw, so a quiz is not disturbed by the clock. */
+let learn: import('./learn').LearnPage | null = null;
+let learnFailed = false;
+const learning = (): boolean => /^#learn(=|$)/.test(location.hash);
+function openLearn(): void { if (location.hash === '#learn') void route(); else location.hash = 'learn'; }
+async function loadLearn(): Promise<void> {
+  try {
+    learnFailed = false;
+    learn ??= new (await import('./learn')).LearnPage((topic) => { location.hash = topic ? `learn=${topic}` : 'learn'; }, toList);
+    if (!learning()) return;
+    learn.open(/^#learn=([a-z0-9]+)$/.exec(location.hash)?.[1] ?? null);
+  } catch { learnFailed = true; }
+  render();
+}
+function learnView(): HTMLElement {
+  if (learn) return learn.el;
+  return h('div.panel', learnFailed
+    ? ['The lessons could not be loaded. ', h('button', { onclick: () => void loadLearn() }, 'Try Again')]
+    : h('p.muted', 'Opening the lessons\u2026'));
+}
+
 async function route(): Promise<void> {
   if (takeScannedKit()) { openSettings(); return; }
   const number = addressed();
   openAgain = false;
-  if (number === null) { detail = null; opening = null; render(); return; }
+  if (number === null) { detail = null; opening = null; render(); if (learning()) void loadLearn(); return; }
   detail = listings?.find((l) => l.number === number) ?? null;
   opening = detail ? null : number;
   render();

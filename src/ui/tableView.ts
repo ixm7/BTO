@@ -31,7 +31,7 @@ export function suitOrder(trump?: Strain): Suit[] {
 
 /* ---- BBO-style card rendering: large rank with suit beside it ---- */
 
-function cardFace(card: Card, onPlay?: () => void, extraClass = ''): HTMLElement {
+export function cardFace(card: Card, onPlay?: () => void, extraClass = ''): HTMLElement {
   const suit = cardSuit(card);
   const rank = rankChar(card) === 'T' ? '10' : rankChar(card);
   const colorCls = isRed(suit) ? '.red' : '.black';
@@ -154,7 +154,7 @@ function withTypedBold(text: string, typed: string): (string | HTMLElement)[] {
   return [text.slice(0, start), h('b', text.slice(start, end)), text.slice(end)];
 }
 
-function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, alert: string) => void): HTMLElement {
+export function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, alert: string) => void, alerts = true): HTMLElement {
   const legal = legalCalls(auction);
   const bids = legal.filter((c): c is Extract<Call, { type: 'bid' }> => c.type === 'bid');
   const levels = [...new Set(bids.map((c) => c.level))].sort((x, y) => x - y);
@@ -287,7 +287,7 @@ function renderBidBox(key: string, auction: AuctionState, onCall: (call: Call, a
     });
   }
 
-  return h('div.bidbox', callRow, levelRow, suitRow, alertRow);
+  return h('div.bidbox', callRow, levelRow, suitRow, alerts ? alertRow : null);
 }
 
 
