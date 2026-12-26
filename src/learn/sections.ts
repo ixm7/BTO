@@ -13,6 +13,10 @@ export interface Section { id: string; name: string; topics: Entry[] }
 
 export const SECTIONS: Section[] = [
   { id: 'bidding', name: 'Bidding Conventions', topics: [
+    { id: 'evaluation', name: 'Hand Evaluation', also: ['Rule of 20', 'Counting Points'] },
+    { id: 'stayman', name: 'Stayman' },
+    { id: 'transfers', name: 'Transfers', also: ['Jacoby Transfers'] },
+    { id: 'twoone', name: '2/1 Game Forcing', also: ['Two over One', 'Forcing 1NT', 'Fast Arrival'] },
     { id: 'jacoby', name: 'Jacoby 2NT' },
     { id: 'bergen', name: 'Bergen Raises' },
     { id: 'splinters', name: 'Splinters' },
@@ -20,6 +24,7 @@ export const SECTIONS: Section[] = [
     { id: 'gerber', name: 'Gerber', also: ['Asking for Aces'] },
     { id: 'reverses', name: 'Reverses', also: ['Ingberman', 'Lebensohl over Reverses'] },
     { id: 'preempts', name: 'Preempts', also: ['Weak Two Bids'] },
+    { id: 'negative', name: 'Negative Doubles', also: ['Sputnik'] },
     { id: 'support', name: 'Support Doubles' },
     { id: 'michaels', name: 'Michaels', also: ['Cue Bid'] },
     { id: 'unusual', name: 'Unusual 2NT' },

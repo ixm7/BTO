@@ -9,6 +9,7 @@ import type { Call } from '../engine/bidding';
 import { ALL, NAME, between, flat, good, isBid, kind, longest, major, opensMajor, order, shortest, working, type Topic } from './hands';
 import { DOUBLED, PASSED, bid, callText, type Hand, type Kind, type Spot } from './quiz';
 import { DISCARDS, LEADS } from './cardplay';
+import { EVERYDAY } from './topics4';
 import { gerber, rkc } from './topics3';
 import { cappelletti, dont, preempts, reverses, splinters, supportDoubles } from './topics2';
 
@@ -419,7 +420,8 @@ const FIRST: Topic[] = [
 
 /** Every topic, in the order of the menu: raises first, then opener's bids, then competing. */
 export const TOPICS: Topic[] = [
+  EVERYDAY.handEvaluation, EVERYDAY.stayman, EVERYDAY.transfers, EVERYDAY.twoOverOne,
   ...['jacoby', 'bergen'].map((id) => FIRST.find((t) => t.id === id) as Topic), splinters, rkc, gerber, reverses, preempts,
-  supportDoubles, ...['michaels', 'unusual'].map((id) => FIRST.find((t) => t.id === id) as Topic), dont, cappelletti,
+  EVERYDAY.negativeDoubles, supportDoubles, ...['michaels', 'unusual'].map((id) => FIRST.find((t) => t.id === id) as Topic), dont, cappelletti,
   ...DISCARDS, ...LEADS,
 ];
