@@ -5,6 +5,7 @@ import { seededRandom } from '../src/engine/deal';
 import { chooseSayc, viewOf } from '../src/engine/sayc';
 import { handFor, isCardSpot, makeQuiz, sameCall, type AnySpot, type Spot } from '../src/learn/quiz';
 import { SECTIONS, findLessons } from '../src/learn/sections';
+import { losers, suitLosers } from '../src/learn/losers';
 import { TOPICS } from '../src/learn/topics';
 
 const at = (s: AnySpot): AuctionState => s.auction.reduce((a, e) => applyCall(a, e.seat, e.call), newAuction(s.auction[0]?.seat ?? 'S'));
@@ -62,13 +63,23 @@ describe('the lessons', () => {
     for (const { t, s } of spots) for (const k of s.kinds) expect(s.shows(k.call), `${t.id} ${s.id} ${callToString(k.call)}`).toBeTruthy();
   });
 
+  it('counts losers the usual way', () => {
+    const cards = (text: string): Card[] => text.split('.').flatMap((r, k) => [...r].map((x) => makeCard((['S', 'H', 'D', 'C'] as Suit[])[k]!, '23456789TJQKA'.indexOf(x) + 2)));
+    const by = (text: string): number[] => (['S', 'H', 'D', 'C'] as Suit[]).map((s) => suitLosers(viewOf(cards(text)), s));
+    expect(by('KJ84.6.A9532.873')).toEqual([2, 1, 2, 3]);
+    expect(by('Q5.A.AKQ432.K762')).toEqual([2, 0, 0, 2]);
+    expect(by('KQ952.K4.AK3.T86')).toEqual([1, 1, 1, 3]);
+    expect(by('AQJT98.K.Q86532.')).toEqual([1, 1, 2, 0]);
+    expect(losers(viewOf(cards('A5432.K8.QJ32.K6')))).toBe(6);
+  });
+
   it('agrees with the robots where they play the same thing', () => {
     const rand = seededRandom('robots');
     const differ = new Set<string>();
     for (const { t, s } of spots) {
       if (['bergen', 'support', 'dont', 'cappelletti', 'rkc', 'newminor', 'inverted', 'drury'].includes(t.id) || (t.id === 'gerber' && s.id !== 'over-nt') || s.id.startsWith('rebid-') || s.id.startsWith('arrive-') || t.id === 'controls') continue;
       /* The robots answer every reverse on a weak hand with 2NT, and try for slam with less said about it. */
-      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && !(t.id === 'fourthsuit' && k.id === 'invite') && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
+      for (const k of s.kinds) if (!(t.id === 'reverses' && k.id === 'five') && !(t.id === 'fourthsuit' && k.id === 'invite') && !(t.id === 'losers' && ['eight', 'go'].includes(k.id)) && k.id !== 'long' && !k.also) for (let i = 0; i < 6; i++) {
         const hand = handFor(k, rand) as Card[];
         const robot = chooseSayc(hand, at(s), 'S', '2/1').call;
         if (!sameCall(robot, k.call)) differ.add(`${t.id} ${s.id} ${k.id}: ${callToString(k.call)}, robot ${callToString(robot)}`);

@@ -20,6 +20,7 @@ export const SECTIONS: Section[] = [
     { group: 'Opening the bidding', id: 'preempts', name: 'Preemptive Bids', also: ['Preempts', 'Weak Two Bids'] },
     { group: 'After partner opens 1NT', id: 'stayman', name: 'Stayman' },
     { group: 'After partner opens 1NT', id: 'transfers', name: 'Transfers', also: ['Jacoby Transfers'] },
+    { group: 'Raising partner', id: 'losers', name: 'Losing Trick Count', also: ['LTC', 'Counting Losers'] },
     { group: 'Raising partner', id: 'jacoby', name: 'Jacoby 2NT' },
     { group: 'Raising partner', id: 'bergen', name: 'Bergen Raises' },
     { group: 'Raising partner', id: 'gametries', name: 'Help-Suit Game Tries', also: ['Game Tries', 'Long-Suit Game Tries'] },

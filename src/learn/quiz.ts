@@ -24,7 +24,8 @@ export interface Kind {
   /** Another call that is just as good. */
   also?(c: Call, v: Hand): boolean;
   /** Why this is the call, to follow a line saying what the hand is. */
-  why: string;
+  /** The reason given with the answer; a function where it depends on the cards. */
+  why: string | ((v: Hand) => string);
 }
 
 export interface Spot {
@@ -77,6 +78,7 @@ export const sameCall = (a: Call, b: Call): boolean =>
   a.type === b.type && (a.type !== 'bid' || (b.type === 'bid' && a.level === b.level && a.strain === b.strain));
 
 /** Whether a call is right for the hand. */
+export const reason = (k: Kind, v: Hand): string => (typeof k.why === 'string' ? k.why : k.why(v));
 export const isRight = (q: CallQuestion, c: Call): boolean => sameCall(c, q.kind.call) || !!q.kind.also?.(c, viewOf(q.hand));
 
 export const callText = (c: Call): string =>

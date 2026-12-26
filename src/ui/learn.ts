@@ -7,7 +7,7 @@
 import { cardSuit, makeCard, sortForDisplay, type Card, type Suit } from '../engine/cards';
 import { applyCall, newAuction, type AuctionState, type Call } from '../engine/bidding';
 import { viewOf } from '../engine/sayc';
-import { asksCard, callText, describe, isRight, makeQuiz, sameCall, type CallQuestion, type CardQuestion, type Question } from '../learn/quiz';
+import { asksCard, callText, describe, isRight, makeQuiz, reason, sameCall, type CallQuestion, type CardQuestion, type Question } from '../learn/quiz';
 import { cardText } from '../learn/cardplay';
 import { SECTIONS, isReady, type Section } from '../learn/sections';
 import type { Topic } from '../learn/hands';
@@ -201,7 +201,7 @@ export class LearnPage {
     const body = `Topic: ${t.name}\nAuction: ${spot.auction.map((e) => `${e.seat} ${plain(e.call)}`).join(', ') || 'none, I am the dealer'}\nHand: ${handText(hand)}\nQuiz answer: ${plain(kind.call)}\nMy answer: ${plain(given)}\n\nWhy I disagree:\n`;
     return h(`div.verdict${right ? '.right' : '.wrong'}`, { role: 'status' },
       h('p.mark', right ? ['\u2713 Right: ', suits(callText(given)), other ? [' (', suits(callText(kind.call)), ' is just as good)'] : null] : ['\u2717 The answer is ', suits(callText(kind.call))]),
-      h('p', suits(describe(viewOf(hand))), ' ', suits(kind.why)),
+      h('p', suits(describe(viewOf(hand))), ' ', suits(reason(kind, viewOf(hand)))),
       wrong ? h('p.yours', h('b', 'Your bid: '), suits(wrong)) : null,
       this.onward(t, q, body));
   }

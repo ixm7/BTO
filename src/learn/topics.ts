@@ -11,6 +11,7 @@ import { DOUBLED, PASSED, bid, callText, type Hand, type Kind, type Spot } from 
 import { DISCARDS, LEADS } from './cardplay';
 import { EVERYDAY } from './topics4';
 import { MORE } from './topics5';
+import { losingTricks } from './losers';
 import { gerber, rkc } from './topics3';
 import { cappelletti, dont, preempts, reverses, splinters, supportDoubles } from './topics2';
 
@@ -425,7 +426,7 @@ const byId = (id: string): Topic => FIRST.find((t) => t.id === id) as Topic;
 export const TOPICS: Topic[] = [
   EVERYDAY.handEvaluation, MORE.strongClub, preempts,
   EVERYDAY.stayman, EVERYDAY.transfers,
-  byId('jacoby'), byId('bergen'), MORE.gameTries, MORE.drury, MORE.invertedMinors,
+  losingTricks, byId('jacoby'), byId('bergen'), MORE.gameTries, MORE.drury, MORE.invertedMinors,
   EVERYDAY.twoOverOne, reverses, MORE.fourthSuit, MORE.newMinorForcing,
   splinters, MORE.controls, rkc, gerber,
   EVERYDAY.negativeDoubles, supportDoubles, MORE.overcalls, MORE.takeout, byId('michaels'), byId('unusual'), dont, cappelletti,
