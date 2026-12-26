@@ -7,7 +7,8 @@
 import { cardSuit, makeCard, sortForDisplay, type Card, type Suit } from '../engine/cards';
 import { applyCall, newAuction, type AuctionState, type Call } from '../engine/bidding';
 import { viewOf } from '../engine/sayc';
-import { callText, describe, isRight, makeQuiz, sameCall, type Question } from '../learn/quiz';
+import { asksCard, callText, describe, isRight, makeQuiz, sameCall, type CallQuestion, type CardQuestion, type Question } from '../learn/quiz';
+import { cardText } from '../learn/cardplay';
 import { SECTIONS, isReady, type Section } from '../learn/sections';
 import type { Topic } from '../learn/hands';
 import { TOPICS } from '../learn/topics';
@@ -46,7 +47,7 @@ interface Quiz {
   questions: Question[];
   at: number;
   /** What was called on the hand now shown; null until something is. */
-  given: Call | null;
+  given: Call | Card | null;
   right: number;
   missed: Question[];
   /** The hands missed the first time are being asked again. */
@@ -99,7 +100,7 @@ export class LearnPage {
     return [
       h('div.learn-bar', this.homeButton(), h('span.spacer'), this.find),
       h('div.panel', h('h2', 'Learn'),
-        h('p', 'Short lessons for players who know basic bidding. Each has a quiz with new hands every time.'),
+        h('p', 'Short lessons on bidding, leads and signals, for players who know the basics. Each has a quiz with new hands every time.'),
         h('div.topics', SECTIONS.map((s) => h('button.topic', { type: 'button', onclick: () => this.go(s.id) },
           h('b', s.name), h('span', isReady(s) ? `${s.topics.filter((t) => t.id).length} lessons` : 'Coming soon'))))),
     ];
@@ -135,7 +136,7 @@ export class LearnPage {
         h('section', h('h3', 'Example'),
           h('p', suits(`${l.example.auction}. You hold:`)),
           handRow(cardsOf(l.example.cards)),
-          h('p', h('b', suits(`Bid ${l.example.call}. `)), suits(l.example.why))),
+          h('p', h('b', suits(`${l.example.verb ?? 'Bid'} ${l.example.call}. `)), suits(l.example.why))),
         h('section', h('h3', 'The version taught here'), h('p', suits(l.version))),
         h('p.muted', 'More to read: ', h('a', { href: l.more.href, target: '_blank', rel: 'noopener' }, l.more.text)),
         quiz()),
@@ -144,10 +145,10 @@ export class LearnPage {
 
   /* ---- the quiz ---- */
 
-  private answer(q: Quiz, call: Call): void {
+  private answer(q: Quiz, given: Call | Card): void {
     const now = q.questions[q.at] as Question;
-    q.given = call;
-    if (isRight(now, call)) q.right++;
+    q.given = given;
+    if (typeof given === 'number' ? asksCard(now) && now.kind.right(now.hand).includes(given) : !asksCard(now) && isRight(now, given)) q.right++;
     else q.missed.push(now);
     this.draw('.next');
     /* On a small screen the reason comes in below the hand: bring it into view. */
@@ -174,33 +175,73 @@ export class LearnPage {
       h('span.learn-count', q.at >= q.questions.length ? '' : q.again ? `Missed hand ${q.at + 1} of ${q.questions.length}` : `Hand ${q.at + 1} of ${q.questions.length}`));
     if (q.at >= q.questions.length) return [bar, this.doneView(t, q)];
 
-    const { spot, kind, hand } = q.questions[q.at] as Question;
+    const now = q.questions[q.at] as Question;
+    if (asksCard(now)) return [bar, this.cardView(t, q, now)];
+    const { spot, kind, hand } = now;
+    const given = q.given as Call | null;
     const auction: AuctionState = spot.auction.reduce((a, e) => applyCall(a, e.seat, e.call, q.given ? e.alert : undefined), newAuction(spot.auction[0]?.seat ?? 'S'));
     return [bar, h('div.panel.quiz',
       h('div.quiz-top',
         h('div.quiz-auction',
-          !spot.auction.length && !q.given ? h('p', h('b', 'You are the dealer.')) : auctionTable([...auction.calls, ...(q.given ? [{ seat: 'S' as const, call: isRight(q.questions[q.at] as Question, q.given) ? q.given : kind.call }] : [])], 'None'),
+          !spot.auction.length && !q.given ? h('p', h('b', 'You are the dealer.')) : auctionTable([...auction.calls, ...(given ? [{ seat: 'S' as const, call: isRight(now, given) ? given : kind.call }] : [])], 'None'),
           h('p.muted', 'You are South. Neither side is vulnerable.')),
-        q.given ? this.verdict(t, q, q.questions[q.at] as Question, q.given)
+        given ? this.verdict(t, q, now, given)
           : h('div.quiz-ask', h('p.ask', 'What do you bid?'),
               renderBidBox(`learn:${t.id}:${q.again}:${q.at}:${hand.join('.')}`, auction, (call) => this.answer(q, call), false))),
       handRow(hand))];
   }
 
-  private verdict(t: Topic, q: Quiz, now: Question, given: Call): HTMLElement {
+  private verdict(t: Topic, q: Quiz, now: CallQuestion, given: Call): HTMLElement {
     const { spot, kind, hand } = now;
     const right = isRight(now, given);
     const other = right && !sameCall(given, kind.call);
     const wrong = right ? null : spot.shows(given) ?? `${callText(given)} has no agreed meaning here.`;
-    const last = q.at === q.questions.length - 1;
-    const label = !last ? 'Next Hand' : q.missed.length ? (q.missed.length === 1 ? 'Try the Missed Hand Again' : 'Try the Missed Hands Again') : 'Finish';
     const body = `Topic: ${t.name}\nAuction: ${spot.auction.map((e) => `${e.seat} ${plain(e.call)}`).join(', ') || 'none, I am the dealer'}\nHand: ${handText(hand)}\nQuiz answer: ${plain(kind.call)}\nMy answer: ${plain(given)}\n\nWhy I disagree:\n`;
     return h(`div.verdict${right ? '.right' : '.wrong'}`, { role: 'status' },
       h('p.mark', right ? ['\u2713 Right: ', suits(callText(given)), other ? [' (', suits(callText(kind.call)), ' is just as good)'] : null] : ['\u2717 The answer is ', suits(callText(kind.call))]),
       h('p', suits(describe(viewOf(hand))), ' ', suits(kind.why)),
       wrong ? h('p.yours', h('b', 'Your bid: '), suits(wrong)) : null,
-      h('div.row', h('button.primary.next', { type: 'button', onclick: () => this.next(q) }, label),
-        h('a.disagree', { href: `mailto:${EMAIL}?subject=${encodeURIComponent(`Bridge Break quiz: ${t.name}`)}&body=${encodeURIComponent(body)}` }, 'Disagree? Email us')));
+      this.onward(t, q, body));
+  }
+
+  /** The way on from an answer, and the way to dispute it. */
+  private onward(t: Topic, q: Quiz, body: string): HTMLElement {
+    const last = q.at === q.questions.length - 1;
+    const label = !last ? 'Next Hand' : q.missed.length ? (q.missed.length === 1 ? 'Try the Missed Hand Again' : 'Try the Missed Hands Again') : 'Finish';
+    return h('div.row', h('button.primary.next', { type: 'button', onclick: () => this.next(q) }, label),
+      h('a.disagree', { href: `mailto:${EMAIL}?subject=${encodeURIComponent(`Bridge Break quiz: ${t.name}`)}&body=${encodeURIComponent(body)}` }, 'Disagree? Email us'));
+  }
+
+  /* A lead or a discard: the answer is a card, clicked in the hand. */
+  private cardView(t: Topic, q: Quiz, now: CardQuestion): HTMLElement {
+    const { spot, hand } = now;
+    const given = q.given as Card | null;
+    const right = given === null ? [] : now.kind.right(hand);
+    const auction = spot.auction.reduce((a, e) => applyCall(a, e.seat, e.call, e.alert), newAuction(spot.auction[0]?.seat ?? 'S'));
+    const sorted = sortForDisplay(hand);
+    const cards = h('div.learn-hand.pick', { role: 'group', 'aria-label': 'Your hand' },
+      suitOrder().map((s) => sorted.filter((c) => cardSuit(c) === s)).filter((cs) => cs.length).map((cs) => h('div.pick-suit', cs.map((c) =>
+        cardFace(c, given === null ? () => this.answer(q, c) : undefined, right.includes(c) ? '.answer' : c === given ? '.chosen' : '')))));
+    return h('div.panel.quiz',
+      h('p.scene', suits(spot.scene), spot.partner === undefined ? null : h('span.partner-card', cardFace(spot.partner))),
+      spot.auction.length ? h('div.quiz-auction', auctionTable(auction.calls, 'None')) : null,
+      given === null ? h('p.ask', spot.question) : null,
+      cards,
+      given === null ? null : this.cardVerdict(t, q, now, given));
+  }
+
+  private cardVerdict(t: Topic, q: Quiz, { spot, kind, hand }: CardQuestion, given: Card): HTMLElement {
+    const right = kind.right(hand);
+    const best = right[0] as Card;
+    const ok = right.includes(given);
+    const anySuit = spot.question.includes('any card');
+    const name = (c: Card): string => (anySuit ? `a ${{ S: 'spade', H: 'heart', D: 'diamond', C: 'club' }[cardSuit(c)]}` : cardText(c));
+    const body = `Topic: ${t.name}\n${spot.scene}\n${spot.auction.length ? `Auction: ${spot.auction.map((e) => `${e.seat} ${plain(e.call)}`).join(', ')}\n` : ''}Hand: ${handText(hand)}\nQuiz answer: ${right.map(cardText).join(' or ')}\nMy answer: ${cardText(given)}\n\nWhy I disagree:\n`;
+    return h(`div.verdict${ok ? '.right' : '.wrong'}`, { role: 'status' },
+      h('p.mark', ok ? ['\u2713 Right: ', suits(name(given)), !anySuit && given !== best ? [' (', suits(cardText(best)), ' is the usual choice)'] : null] : ['\u2717 The answer is ', suits(name(best))]),
+      h('p', suits(kind.why(hand))),
+      ok ? null : h('p.yours', h('b', 'Your card: '), suits(spot.shows(given, hand))),
+      this.onward(t, q, body));
   }
 
   private doneView(t: Topic, q: Quiz): HTMLElement {

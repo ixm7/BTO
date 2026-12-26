@@ -1390,3 +1390,20 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .find-via { font-size: .85rem; color: #56635c; text-align: right; }
 .find-none { padding: 9px 10px; color: #56635c; }
 @media (max-width: 640px) { .learn-menu.not-phone { display: none; } }
+
+/* A lead or a discard is chosen by clicking a card. */
+.pick .pick-suit { display: flex; }
+.learn-hand.pick button.pc:not(:disabled) { transform: none; box-shadow: none; padding: 0; border-radius: 0; background: #fff; position: relative; }
+.learn-hand.pick button.pc:not(:disabled):hover, .learn-hand.pick button.pc:focus-visible { transform: translateY(-6px); box-shadow: 0 0 0 2.5px var(--gold), 0 4px 12px rgba(0, 0, 0, .3); z-index: 1; }
+.learn-hand .pc.answer { box-shadow: 0 0 0 3px var(--nav); position: relative; z-index: 2; transform: translateY(-6px); }
+.learn-hand .pc.chosen { box-shadow: 0 0 0 3px #d97706; position: relative; z-index: 1; }
+.scene { max-width: 68ch; }
+.partner-card { display: inline-block; vertical-align: middle; margin-left: 10px; }
+.partner-card .pc { --card-w: 38px; width: 38px; height: 51px; font-size: 18px; margin: 0; }
+.learn-hand.pick { margin-top: 14px; }
+@media (max-width: 640px) {
+  .quiz > .ask { order: 1; margin: 10px 0 0; }
+  /* One suit to a line, in cards a fingertip cannot miss. */
+  .learn-hand.pick { flex-direction: column; gap: 6px; }
+  .learn-hand.pick .pc { width: min(46px, 12.4cqw); height: 54px; font-size: 19px; }
+}

@@ -1,7 +1,7 @@
 /** What the lessons share: the shape of a topic, and ways to describe a hand. */
 import type { Suit } from '../engine/cards';
 import type { Call } from '../engine/bidding';
-import type { Hand, Kind, Spot } from './quiz';
+import type { AnySpot, Hand, Kind } from './quiz';
 
 export interface Topic {
   id: string;
@@ -12,12 +12,12 @@ export interface Topic {
     lead: string;
     /** Headed blocks: a table of calls, or points to remember. */
     blocks: ({ head: string; calls: [string, string][]; note?: string } | { head: string; points: string[] })[];
-    example: { cards: string; auction: string; call: string; why: string };
+    example: { cards: string; auction: string; call: string; why: string; /** What to do with it: "Bid" unless said. */ verb?: string };
     /** The version taught, and what the robots do. */
     version: string;
     more: { text: string; href: string };
   };
-  spots: Spot[];
+  spots: AnySpot[];
 }
 
 export const NAME: Record<Suit, string> = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };

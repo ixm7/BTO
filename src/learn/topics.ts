@@ -8,6 +8,7 @@ import { SUIT_SYMBOLS, type Suit } from '../engine/cards';
 import type { Call } from '../engine/bidding';
 import { ALL, NAME, between, flat, good, isBid, kind, longest, major, opensMajor, order, shortest, working, type Topic } from './hands';
 import { DOUBLED, PASSED, bid, callText, type Hand, type Kind, type Spot } from './quiz';
+import { DISCARDS, LEADS } from './cardplay';
 import { gerber, rkc } from './topics3';
 import { cappelletti, dont, preempts, reverses, splinters, supportDoubles } from './topics2';
 
@@ -420,4 +421,5 @@ const FIRST: Topic[] = [
 export const TOPICS: Topic[] = [
   ...['jacoby', 'bergen'].map((id) => FIRST.find((t) => t.id === id) as Topic), splinters, rkc, gerber, reverses, preempts,
   supportDoubles, ...['michaels', 'unusual'].map((id) => FIRST.find((t) => t.id === id) as Topic), dont, cappelletti,
+  ...DISCARDS, ...LEADS,
 ];

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { applyCall, callToString, illegalReason, newAuction, type AuctionState } from '../src/engine/bidding';
+import { applyCall, callToString, finalContract, illegalReason, isAuctionOver, newAuction, type AuctionState } from '../src/engine/bidding';
 import { cardSuit, hcp, makeCard, SUITS, type Card, type Suit } from '../src/engine/cards';
 import { seededRandom } from '../src/engine/deal';
 import { chooseSayc, viewOf } from '../src/engine/sayc';
-import { handFor, makeQuiz, sameCall, type Spot } from '../src/learn/quiz';
+import { handFor, isCardSpot, makeQuiz, sameCall, type AnySpot, type Spot } from '../src/learn/quiz';
 import { SECTIONS, findLessons } from '../src/learn/sections';
 import { TOPICS } from '../src/learn/topics';
 
-const at = (s: Spot): AuctionState => s.auction.reduce((a, e) => applyCall(a, e.seat, e.call), newAuction(s.auction[0]?.seat ?? 'S'));
-const spots = TOPICS.flatMap((t) => t.spots.map((s) => ({ t, s })));
+const at = (s: AnySpot): AuctionState => s.auction.reduce((a, e) => applyCall(a, e.seat, e.call), newAuction(s.auction[0]?.seat ?? 'S'));
+const spots = TOPICS.flatMap((t) => t.spots.filter((s): s is Spot => !isCardSpot(s)).map((s) => ({ t, s })));
+const cardSpots = TOPICS.flatMap((t) => t.spots.filter(isCardSpot).map((s) => ({ t, s })));
 
 describe('the lessons', () => {
   it('has every lesson in the menu, under the same name', () => {
@@ -19,12 +20,14 @@ describe('the lessons', () => {
   it('finds a lesson as its name is typed', () => {
     const names = (q: string): string[] => findLessons(q).map((f) => f.name);
     expect(names('J')).toEqual(['Jacoby 2NT']);
-    expect(names('2nt')).toEqual(['Jacoby 2NT', 'Unusual 2NT']);
+    expect(names('2nt').slice(0, 2)).toEqual(['Jacoby 2NT', 'Unusual 2NT']);
     expect(findLessons('hamil')).toEqual([{ id: 'cappelletti', name: 'Cappelletti', via: 'Hamilton' }]);
     expect(names('weak')).toEqual(['Preempts']);
     expect(names('rkc')).toEqual(['RKC (Roman Key Card)']);
-    expect(names('roman')).toEqual(['RKC (Roman Key Card)']);
+    expect(names('roman')).toEqual(['RKC (Roman Key Card)', 'Odd/Even']);
     expect(names('ge')).toEqual(['Gerber']);
+    expect(names('fourth')).toEqual(['Which Card to Lead']);
+    expect(names('upside')).toEqual(['UDCA (Upside-Down)']);
     expect(names('  ')).toEqual([]);
     expect(names('acoby')).toEqual([]);
   });
@@ -77,9 +80,44 @@ describe('the lessons', () => {
     for (const t of TOPICS) {
       const q = makeQuiz(t.spots, 10, rand);
       expect(q).toHaveLength(10);
-      expect(new Set(q.map((x) => `${x.spot.id}/${x.kind.id}`)).size).toBe(10);
+      const all = t.spots.reduce((n, s) => n + s.kinds.length, 0);
+      expect(new Set(q.map((x) => `${x.spot.id}/${x.kind.id}`)).size, t.id).toBe(Math.min(10, all));
     }
   }, 60_000);
+
+  it('asks for a card that is there, and always the same one from the same hand', () => {
+    const rand = seededRandom('cards');
+    for (const { t, s } of cardSpots) for (const k of s.kinds) for (let i = 0; i < 6; i++) {
+      const name = `${t.id} ${s.id} ${k.id}`;
+      const hand = handFor(k, rand, s.deal) as Card[];
+      expect(hand, name).not.toBeNull();
+      const right = k.right(hand);
+      expect(right.length, name).toBeGreaterThan(0);
+      expect(right.every((c) => hand.includes(c)), name).toBe(true);
+      expect(right.length, name).toBeLessThan(hand.length);
+      expect(k.why(hand), name).not.toMatch(/undefined|null/);
+      for (const c of hand) if (!right.includes(c)) expect(s.shows(c, hand), name).not.toMatch(/undefined|null/);
+      if (s.partner !== undefined) expect(hand).not.toContain(s.partner);
+      for (const o of s.kinds) if (o.fits(viewOf(hand), hand)) expect(o.right(hand)[0], `${name} and ${o.id}`).toBe(right[0]);
+    }
+  }, 60_000);
+
+  it('takes any odd or even discard that asks for the right suit', () => {
+    const s = cardSpots.find(({ t, s: x }) => t.id === 'oddeven' && x.id === 'give-H')!.s;
+    const hand = [makeCard('H', 14), makeCard('H', 13), makeCard('H', 5), makeCard('H', 2), makeCard('D', 2), makeCard('S', 8), makeCard('S', 3), makeCard('D', 9), makeCard('D', 11)];
+    const like = s.kinds.find((k) => k.id === 'like')!;
+    expect(like.fits(viewOf(hand), hand)).toBe(true);
+    expect(like.right(hand)).toEqual([makeCard('H', 5), makeCard('D', 2), makeCard('S', 8)]);
+  });
+
+  it('puts South on lead', () => {
+    for (const { t, s } of cardSpots) if (s.auction.length) {
+      const a = at(s);
+      for (const [i, e] of s.auction.entries()) expect(illegalReason({ ...a, calls: a.calls.slice(0, i) }, e.seat, e.call), `${t.id} ${s.id} ${i}`).toBeNull();
+      expect(isAuctionOver(a), s.id).toBe(true);
+      expect(finalContract(a)?.declarer, s.id).toBe('E');
+    }
+  });
 
   it('gives examples that are whole hands', () => {
     for (const t of TOPICS) {
@@ -87,10 +125,11 @@ describe('the lessons', () => {
         const [s, ranks] = part.split(':') as [Suit, string];
         return (ranks.match(/10|[2-9JQKA]/g) ?? []).map((r) => makeCard(s, r === '10' ? 10 : '23456789TJQKA'.indexOf(r) + 2));
       });
-      expect(new Set(cards).size).toBe(13);
-      expect(SUITS.every((s) => cards.some((c) => cardSuit(c) === s))).toBe(true);
+      const discard = t.lesson.example.verb === 'Discard';
+      expect(new Set(cards).size, t.id).toBe(discard ? 10 : 13);
+      if (!discard) expect(SUITS.every((s) => cards.some((c) => cardSuit(c) === s))).toBe(true);
       const said = /(\d+) points/.exec(t.lesson.example.why);
-      expect(Number(said?.[1])).toBe(hcp(cards));
+      if (said || !t.lesson.example.verb) expect(Number(said?.[1]), t.id).toBe(hcp(cards));
     }
   });
 });

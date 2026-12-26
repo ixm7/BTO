@@ -26,9 +26,14 @@ export const SECTIONS: Section[] = [
     { id: 'dont', name: 'DONT', also: ['Defense to 1NT', 'Disturb Opponents\u2019 Notrump'] },
     { id: 'cappelletti', name: 'Cappelletti', also: ['Hamilton', 'Defense to 1NT'] }] },
   { id: 'discards', name: 'Discard Conventions', topics: [
-    { name: 'Natural' }, { name: 'Odd/Even' }, { name: 'UDCA (Upside-Down)' }] },
+    { id: 'natural', name: 'Natural', also: ['Standard Discards', 'Attitude Signals'] },
+    { id: 'oddeven', name: 'Odd/Even', also: ['Odd-Even Discards', 'Even', 'Roman Discards'] },
+    { id: 'udca', name: 'UDCA (Upside-Down)', also: ['Upside-Down Count and Attitude'] }] },
   { id: 'leading', name: 'Leading', topics: [
-    { name: 'Against Notrump' }, { name: 'Against Suit Contracts' }, { name: 'Which Card to Lead' }, { name: 'Listening to the Bidding' }] },
+    { id: 'leadcard', name: 'Which Card to Lead', also: ['Fourth Best', 'Opening Leads', 'Top of a Sequence'] },
+    { id: 'leadnt', name: 'Against Notrump', also: ['Leads against Notrump', 'Opening Leads'] },
+    { id: 'leadsuit', name: 'Against Suit Contracts', also: ['Leads against Suit Contracts', 'Opening Leads'] },
+    { id: 'leadlisten', name: 'Listening to the Bidding', also: ['Leading Partner\u2019s Suit', 'Lead-Directing Doubles', 'Trump Leads', 'Opening Leads'] }] },
 ];
 
 /** Whether anything in the section can be opened yet. */
