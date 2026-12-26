@@ -2593,8 +2593,6 @@ function openAbout(): void {
     : new Date(BUILD).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
   dialog(h('span', 'About Bridge Break ',
     h('small.muted', { style: 'font-size:.8rem;font-weight:400;white-space:nowrap;margin-left:.4rem' }, version)), () => h('div.about',
-    h('p', 'Bridge Break runs ', h('b', 'free duplicate bridge tournaments'), ' in your browser.'),
-
     h('h3', 'What It Does'),
     h('ul',
       h('li', h('b', 'Robots.'), ' They fill any empty or timed-out seat. If you leave, a robot takes '
