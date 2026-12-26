@@ -19,6 +19,12 @@
  * played out against the best defence the solver can find, and the claim
  * stands only if it holds in every one of them.
  *
+ * A claim that fails that way is looked at once more with declarer minding
+ * their winners: a hand does not give up the lead with a sure winner in it that
+ * nothing could get back to, and a losing card is not led while another suit
+ * would keep the trick. If every order holds then, the claim stands: a player
+ * who claims with a bare king in dummy may be trusted to cash it first.
+ *
  * `toDeclarer` is how many of the tricks still to come (the one in progress
  * included) declarer's side takes under the claim, whoever made it.
  */
@@ -88,14 +94,46 @@ const beats = (c: Card, w: Card, trump: string): boolean => {
   return cs === trump && ws !== trump;
 };
 
+/** The cards the defenders still hold. */
+const defenders = (p: PlayState): Card[] =>
+  (['N', 'E', 'S', 'W'] as Seat[]).filter((s) => !declaring(p, s)).flatMap((s) => p.hands[s]);
+
+/** Whether no defender can beat `c` in its own suit. */
+const isWinner = (p: PlayState, c: Card): boolean =>
+  !defenders(p).some((d) => cardSuit(d) === cardSuit(c) && cardRank(d) > cardRank(c));
+
+/** Whether a lead of this suit by the hand on lead is won by one hand of declarer's side or the other. */
+const holds = (p: PlayState, s: Suit): boolean =>
+  [...p.hands[p.turn], ...p.hands[partnerOf(p.turn)]].some((c) => cardSuit(c) === s && isWinner(p, c));
+
+/**
+ * The winner to cash before `card` is led, if leading it would leave this hand
+ * for good with a winner still in it. Even a careless player does not walk
+ * away from a bare king in dummy. Only for when the defenders have no trumps.
+ */
+function strandedBy(p: PlayState, card: Card): Card | null {
+  const hand = p.hands[p.turn];
+  const partner = p.hands[partnerOf(p.turn)];
+  const wins = (c: Card): boolean => isWinner(p, c);
+  const across = (s: Suit): Card[] => partner.filter((c) => cardSuit(c) === s);
+  /* The lead stays here if the card wins and partner has nothing that must go over it. */
+  const over = across(cardSuit(card));
+  if (wins(card) && (over.length === 0 || over.some((c) => cardRank(c) < cardRank(card)))) return null;
+  const rest = hand.filter((c) => c !== card && wins(c));
+  /* A winner partner can lead to is a way back. */
+  if (rest.some((c) => across(cardSuit(c)).length > 0)) return null;
+  return rest.sort((a, b) => cardRank(b) - cardRank(a))[0] ?? null;
+}
+
 /**
  * A plain, careless line for declarer's side. Leading, it cashes the top card
  * of the first suit in `order` it still holds. Following suit it plays from the
  * top when `topDown` (cashing without a thought for entries or blockages), or
  * else wins as cheaply as it can, or plays low when partner has the trick.
  * Out of the suit it ruffs if that wins the trick, or throws its lowest card.
+ * `minding`, it cashes what it would otherwise strand, and leads losers last.
  */
-function carelessCard(p: PlayState, order: readonly Suit[], topDown: boolean): Card {
+function carelessCard(p: PlayState, order: readonly Suit[], topDown: boolean, minding = false): Card {
   const hand = p.hands[p.turn];
   const legal = legalPlays(hand, p.trick);
   if (legal.length === 1) return legal[0] as Card;
@@ -109,8 +147,11 @@ function carelessCard(p: PlayState, order: readonly Suit[], topDown: boolean): C
     if (theirTrumps.length > 0 && hand.some((c) => cardSuit(c) === trump)) {
       return high(hand.filter((c) => cardSuit(c) === trump));
     }
-    const suit = order.find((s) => hand.some((c) => cardSuit(c) === s)) as Suit;
-    return high(hand.filter((c) => cardSuit(c) === suit));
+    const held = order.filter((s) => hand.some((c) => cardSuit(c) === s));
+    const mind = minding && theirTrumps.length === 0;
+    const suit = (mind ? held.find((s) => holds(p, s)) : undefined) ?? held[0] as Suit;
+    const card = high(hand.filter((c) => cardSuit(c) === suit));
+    return (mind ? strandedBy(p, card) : null) ?? card;
   }
   const led = cardSuit((p.trick[0] as { card: Card }).card);
   const w = winning(p) as { seat: Seat; card: Card };
@@ -145,12 +186,12 @@ function carelessCard(p: PlayState, order: readonly Suit[], topDown: boolean): C
 }
 
 /** Play the hand out: declarer's side carelessly, the defence as well as it can. */
-function playOut(p: PlayState, solve: Solve, order: readonly Suit[], topDown: boolean): number {
+function playOut(p: PlayState, solve: Solve, order: readonly Suit[], topDown: boolean, minding = false): number {
   let q = p;
   const start = q.declarerTricks;
   while (left(q) > 0) {
     const seat = q.turn;
-    const card = declaring(q, seat) ? carelessCard(q, order, topDown) : defenceCard(q, solve);
+    const card = declaring(q, seat) ? carelessCard(q, order, topDown, minding) : defenceCard(q, solve);
     q = applyPlay(q, seat, card);
   }
   return q.declarerTricks - start;
@@ -197,16 +238,21 @@ export function judgeClaim(p: PlayState, toDeclarer: number, role: ClaimRole, o:
   const until = now() + (o.budgetMs ?? 4000);
   let fewest = left(p);
   let lines = 0;
-  for (const order of orders(p, o.lines ?? 7)) {
-    for (const topDown of [false]) {
-      const made = playOut(p, o.solve, order, topDown);
+  const all = orders(p, o.lines ?? 7);
+  /* The careless lines first; if one of them fails, the same with winners minded. */
+  for (const minding of [false, true]) {
+    let holding = true;
+    fewest = left(p);
+    for (const order of all) {
+      const made = playOut(p, o.solve, order, false, minding);
       lines++;
       fewest = Math.min(fewest, made);
-      if (made < toDeclarer) return { accept: false, best, careless: fewest, lines };
+      if (made < toDeclarer) { holding = false; break; }
+      if (now() > until) break;
     }
-    if (now() > until) break;
+    if (holding) return { accept: true, best, careless: fewest, lines };
   }
-  return { accept: true, best, careless: fewest, lines };
+  return { accept: false, best, careless: fewest, lines };
 }
 
 /* Exported for the tests: the careless line on its own. */

@@ -51,13 +51,32 @@ describe('a robot weighing a claim', () => {
     expect(judgeClaim(p, 8, 'defence', { solve })).toMatchObject({ accept: true, best: 8 });
   });
 
-  it('still refuses a claim that depends on playing the suits in the right order', () => {
-    /* Cashing the two aces first and then crossing to dummy's clubs makes all
-       four; crossing first leaves dummy on lead with a losing diamond. */
+  it('takes it that winners are cashed before a hand is left for good', () => {
+    /* Two aces here and three clubs in dummy, with no way back: the aces first. */
     const p = ending('N', { S: 'C2 SA HA H2', N: 'CA CK CQ D2', E: 'S2 S3 S4 S5', W: 'D3 D4 D5 D6' }, 'S', 6);
-    const v = judgeClaim(p, 4, 'defence', { solve });
-    expect(v.best).toBe(4);
-    expect(v.accept).toBe(false);
+    expect(judgeClaim(p, 4, 'defence', { solve })).toMatchObject({ accept: true, best: 4 });
+  });
+
+  it('accepts five top tricks with a bare king in dummy, as claimed at a table', () => {
+    /* 6NT by North, dummy on lead: diamonds first and the king of hearts is stranded.
+       East and West hold the clubs, so North's eight of clubs is a loser. */
+    const hands = { N: cards('CK C8 DK DT D9'), S: cards('HK C7 DA DQ D7') };
+    for (const [E, W] of [['CJ CT D8 D6 HJ', 'CQ C9 DJ D4 HT'], ['CJ D8 D6 D5 D3', 'CQ C9 C4 HT H9'], ['HJ H4 H3 CT CJ', 'DJ D4 D2 CQ C9']]) {
+      const p: PlayState = { contract: { level: 6, strain: 'N', declarer: 'N', doubled: 0 } as PlayState['contract'], dummy: 'S',
+        hands: { ...hands, E: cards(E!), W: cards(W!) }, trick: [], lastTrick: null, lastWinner: 'S', turn: 'S',
+        played: [], declarerTricks: 8, defenderTricks: 0, cardsPlayed: 32 };
+      expect(judgeClaim(p, 5, 'defence', { solve, lines: 23 })).toMatchObject({ accept: true, best: 5 });
+      expect(judgeClaim({ ...p, hands: { ...p.hands, S: cards('HQ C7 DA DQ D7'), E: cards('HK CJ CT D8 D6') } }, 5, 'defence', { solve }).accept).toBe(false);
+    }
+  });
+
+  it('still refuses a claim that needs a winner overtaken, or an entry saved', () => {
+    /* The king of clubs must be overtaken with the ace to reach the queen. */
+    const over = ending('N', { S: 'CK D2 D3', N: 'CA CQ S2', E: 'S3 S4 DA', W: 'C2 C3 DK' }, 'S', 7);
+    expect(judgeClaim(over, 2, 'defence', { solve })).toMatchObject({ accept: false, best: 2 });
+    /* The small diamond must go to dummy's king, the only way to the hearts: the ace first would drop it. */
+    const save = ending('N', { S: 'DA D2 SA', N: 'DK HA HK', E: 'DQ S3 S4', W: 'C3 C4 C5' }, 'S', 7);
+    expect(judgeClaim(save, 3, 'defence', { solve })).toMatchObject({ accept: false, best: 3 });
   });
 
   it('refuses a claim for more than declarer could make even with perfect play', () => {
