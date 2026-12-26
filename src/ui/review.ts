@@ -246,11 +246,10 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
   const name = SYSTEM_NAME[system];
   const d = now?.differs ?? null;
   const lesson = d && on.openLesson ? lessonFor(d.says) ?? lessonFor(d.shows) : null;
-  const other = (close: boolean): number[] => all.filter((x) => x.check?.differs && x.check.differs.close === close).map((x) => x.board);
-  const looked = all.filter((x) => x.check && x.check.calls > 0).length;
+  /* Every board with a call the robots would not make, close decisions too: opening one says which it was. */
+  const unlike = all.filter((x) => x.check?.differs).map((x) => x.board);
   const meaning = (c: Call, says: string): string => (c.type === 'pass' && (!says || says === 'Pass') ? 'you have nothing more to show.' : says ? `${lower(says)}.` : `${name} has no meaning for this here.`);
-  const list = (boards: number[]): HTMLElement[] => boards.map((b) => h(`button.bnum${b === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(b), title: `Board ${b}` }, String(b)));
-  const clear = other(false); const near = other(true);
+  const list = unlike.map((b, i) => h('span.one', h(`button.bnum${b === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(b), title: `Board ${b}` }, String(b)), i < unlike.length - 1 ? ',' : null));
   return h('div.bidcheck.open',
     h('div.row', h('h4', 'Check My Bidding'),
       h('div.sysrow', { role: 'group', 'aria-label': 'System to compare with' }, (['sayc', '2/1'] as const).map((s) =>
@@ -266,10 +265,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
           lesson ? h('p', h('button.link', { type: 'button', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
       : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
-    looked ? h('div.checklist',
-      h('span', `${looked - clear.length - near.length} of ${looked} boards match ${name} all the way.`),
-      clear.length ? h('span.group', 'Different: ', list(clear)) : null,
-      near.length ? h('span.group', 'Close: ', list(near)) : null) : null,
+    unlike.length ? h('p.checklist', `Your bidding on Board${unlike.length > 1 ? 's' : ''} `, list, ` doesn\u2019t match the ${name} robots\u2019 bidding.`) : null,
     h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark \u2013 not a verdict.`));
 }
 
@@ -422,7 +418,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         ? h('p.muted', 'Some of the field is still playing this board, so only your own line is here. '
           + 'The rest appear once everyone has finished it.')
         : null,
-    h('div.table-scroll', h('table.list.gridded.scorecard',
+    h('div.cardwrap', h('div.table-scroll', h('table.list.gridded.scorecard',
       /* "We" and "they" belong to somebody who was there; to a reader who
          was not, the two sides are just the two sides. */
       h('thead', h('tr', (byImps ? IMP_COLUMNS : COLUMNS)
@@ -430,7 +426,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         .map((t, i) => h(i >= 2 ? 'th.num' : 'th', t === 'Board' ? [h('span.not-phone', 'Board'), h('span.phone-only', { 'aria-label': 'Board' }, 'Bd')] : t)), ddHead())),
       h('tbody', rows),
       footer)),
-    checkPanel,
+    checkPanel),
     /*
      * The deal is three columns with the top hand in the middle, so the
      * corner beside it is empty: wide enough and the bidding sits there,
