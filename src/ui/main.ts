@@ -4645,11 +4645,13 @@ function timeoutCue(n: TournamentNode): void {
 let heardBoard = '';
 let heardCards = 0;
 let heardMyTurn = false;
+let heardClaim = false;
 
 /**
- * The table speaks up twice: when it is your turn, so you can look away
+ * The table speaks up three times: when it is your turn, so you can look away
  * between hands, and as each card goes down, which is the sound a table
- * makes anyway.
+ * makes anyway; and, in words, when a claim is turned down, since the cards
+ * simply going back to play is easily missed.
  */
 function soundCues(n: TournamentNode, table: TableState): void {
   const board = `${table.index}:${table.boardNo ?? 0}`;
@@ -4659,7 +4661,10 @@ function soundCues(n: TournamentNode, table: TableState): void {
     heardBoard = board;
     heardCards = cards;
     heardMyTurn = false;
+    heardClaim = false;
   }
+  if (heardClaim && !table.claim && table.claimEnd?.why === 'refused') say('Claim rejected');
+  heardClaim = !!table.claim;
   if (cards > heardCards) cardSwoosh();
   heardCards = cards;
 
