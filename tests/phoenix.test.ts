@@ -235,6 +235,7 @@ describe('hours and days', () => {
     expect(t({ repeat: 'daily' })).toBe('every day at the same time');
     expect(t({ repeat: 'daily', days: [1, 2, 3, 4, 5] })).toBe('on weekdays at the same time');
     expect(t({ repeat: 'daily', days: [0, 3, 6] })).toBe('on Wednesdays, Saturdays and Sundays at the same time');
+    expect(t({ repeat: 'minutes', every: 60 })).toBe('every hour');
     expect(t({ repeat: 'minutes', every: 15, from: '18:00', to: '23:00', days: [0, 6] })).toBe('every 15 minutes from 6 PM to 11 PM, on weekends');
   });
 });

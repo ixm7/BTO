@@ -1230,6 +1230,10 @@ function askUnregister(l: Listing): void {
       } }, 'Unregister'))));
 }
 
+/** Beside its name, how often it comes round: a clock within the day, a calendar by the day or week. The tooltip has it in words. */
+const repeatMark = (m: Repeat): HTMLElement | null =>
+  (m.repeat ? h('span', { 'aria-hidden': 'true' }, m.repeat === 'minutes' ? '\u{1F552} ' : '\u{1F4C5} ') : null);
+
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
@@ -1242,9 +1246,10 @@ function listTable(rows: Listing[]): HTMLElement {
       h('td', { rowspan: '2' }, h(`button.open${((mine) => mine
         ? (l.status === 'starting' || l.status === 'in progress' ? '.entered.starting' : '.entered')
         : l.status === 'starting' ? '.starting' : '')(amEntered(l))}${l.meta.lock ? '.locked' : ''}`, {
-        title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`,
+        title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`
+          + (l.meta.repeat ? `. Repeats ${repeatText(l.meta)}.` : ''),
         onclick: () => { openTournament(l.number); },
-      }, l.meta.lock ? `\u{1F512} ${l.meta.name}` : l.meta.name)),
+      }, l.meta.lock ? '\u{1F512} ' : null, repeatMark(l.meta), l.meta.name)),
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */

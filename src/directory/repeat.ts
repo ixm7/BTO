@@ -128,5 +128,5 @@ export function repeatText(r: Repeat & { start: string }): string {
   const on = r.days?.length ? daysText(r.days) : '';
   if (r.repeat === 'daily') return `${on || 'every day'} at the same time`;
   if (r.repeat !== 'minutes') return '';
-  return `every ${r.every ?? 30} minutes${r.from && r.to ? ` from ${clock(r.from)} to ${clock(r.to)}` : ''}${on ? `, ${on}` : ''}`;
+  return `every ${r.every === 60 ? 'hour' : `${r.every ?? 30} minutes`}${r.from && r.to ? ` from ${clock(r.from)} to ${clock(r.to)}` : ''}${on ? `, ${on}` : ''}`;
 }
