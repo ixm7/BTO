@@ -1558,6 +1558,12 @@ function scheduleWords(s: Schedule): string {
   return parts.join(', ');
 }
 
+/** What deleting a set of times is doing, counting down. */
+const deleteText = (step: 'check' | 'stop' | 'delete', left: number): string => (step === 'check'
+  ? `Step 1 of 2: checking that nobody has registered. ${left} left to check.`
+  : step === 'stop' ? `Step 1 of 2: stopping the repeats. ${left} left.`
+    : `Step 2 of 2: deleting. ${left} left to delete.`);
+
 function deleteButton(l: Listing): HTMLElement {
   const s = scheduleOf(l);
   const tip = !s && l.meta.repeat
@@ -1621,9 +1627,10 @@ async function askDelete(l: Listing): Promise<void> {
         for (const x of b.parentElement?.querySelectorAll('button') ?? []) (x as HTMLButtonElement).disabled = true;
         b.textContent = many ? 'Checking\u2026' : 'Deleting\u2026';
         const release = holdPage();
-        if (many) b.parentElement?.before(h('p.keep-open', KEEP_OPEN));
+        const left = h('p.countdown', { 'aria-live': 'polite' }, 'Checking\u2026');
+        if (many) b.parentElement?.before(left, h('p.keep-open', KEEP_OPEN));
         try {
-          const r = await d.deleteAll(l, (done, of) => { b.textContent = `Deleting\u2026 ${done} of ${of}`; });
+          const r = await d.deleteAll(l, (step, n) => { left.textContent = deleteText(step, n); if (step === 'delete') b.textContent = 'Deleting\u2026'; });
           close();
           const n = r.deleted + r.closed;
           notice = r.closed === 0
@@ -3600,8 +3607,8 @@ function openCreate(from?: Listing, replace = false): void {
           try {
             notice = `Deleting the old tournament\u2026 ${KEEP_OPEN}`;
             render();
-            const r = await d.deleteAll(old, (k, of) => {
-              notice = `Deleting the old tournament\u2026 ${k} of ${of}. ${KEEP_OPEN}`;
+            const r = await d.deleteAll(old, (step, n) => {
+              notice = `Replacing the old tournament. ${deleteText(step, n)} ${these.length > 1 ? KEEP_OPEN : ''}`;
               render();
             });
             const n = r.deleted + r.closed;
@@ -5255,7 +5262,7 @@ async function checkBuild(): Promise<void> {
 }
 
 function reloadIfIdle(): void {
-  if (!staleFor || node || room) return;
+  if (!staleFor || node || room || longJobs > 0) return;
   if (document.querySelector('dialog[open]')) return;
   const typing = document.activeElement;
   if (typing && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName)) return;

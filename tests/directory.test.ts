@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, expectedLength, overlap, staleTournaments } from '../src/directory/github';
 import { countdown, startsSoon, formatInZone, zonedToUtc } from '../src/directory/time';
@@ -935,6 +935,23 @@ describe('deleting a tournament', () => {
     expect(parseMeta(gh.issues[other - 1].body)!.repeat).toBe('weekly');
     await d.list(now);
     expect(await d.continueSeries(now)).toBe(0);
+  });
+
+  it('counts down what is left, from the checking to the last one gone', async () => {
+    const gh = fakeGitHub();
+    const d = new Directory('club/bridge', 'ido', gh.fetcher as FetchLike);
+    const batch = 'countdown12';
+    for (let k = 10; k < 17; k++) await d.create(makeMeta({ ...base, start: `2026-11-19T${k}:30`, repeat: 'weekly', batch }));
+    const now = Date.parse('2026-11-19T00:00:00Z');
+    const l = (await d.list(now))[0]!;
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const seen: string[] = [];
+    try {
+      const all = d.deleteAll(l, (step, left) => seen.push(`${step} ${left}`), now);
+      await vi.runAllTimersAsync();
+      expect(await all).toEqual({ deleted: 7, closed: 0 });
+    } finally { vi.useRealTimers(); }
+    expect(seen).toEqual(['check 7', 'check 1', 'check 0', 'delete 7', 'delete 6', 'delete 5', 'delete 4', 'delete 3', 'delete 2', 'delete 1', 'delete 0']);
   });
 
   it('deletes nothing at all while anybody has entered any time of it', async () => {

@@ -1141,6 +1141,13 @@ export function sameTournament(a: SeriesEntry, b: SeriesEntry): boolean {
   return a.by.toLowerCase() === b.by.toLowerCase() && a.meta.name === b.meta.name && a.meta.timeZone === b.meta.timeZone;
 }
 
+/**
+ * How far deleting a tournament has got: first every time of it is checked for
+ * entries, then those already held are told not to repeat, then they go. With
+ * how many each has left.
+ */
+export type DeleteProgress = (step: 'check' | 'stop' | 'delete', left: number) => void;
+
 export interface SeriesEntry { number: number; meta: TournamentMeta; by: string }
 
 /** How long after its start a tournament stays on GitHub before the Saturday tidy-up deletes it. */
@@ -1811,7 +1818,7 @@ export class Directory {
    * all is deleted. A weekly series is stopped before anything goes, so that
    * a week already played cannot make the next one again in the meantime.
    */
-  async deleteAll(l: Listing, onProgress?: (done: number, of: number) => void, now: number = Date.now()):
+  async deleteAll(l: Listing, onProgress?: DeleteProgress, now: number = Date.now()):
     Promise<{ deleted: number; closed: number }> {
     if (!this.token) throw new Error('A token is needed to delete this tournament.');
     /* Which times are this tournament comes from the list, and the list the
@@ -1822,12 +1829,16 @@ export class Directory {
     const doomed = this.upcomingOf(l, now);
     const full: Listing[] = [];
     let entered = 0;
-    for (const o of doomed) {
-      const x = await this.get(o.number, now);
-      if (x.registrations === null) throw new Error('An entry list could not be read, so nothing was deleted. Try again in a minute.');
-      entered += x.registrations.length;
-      if (x.results) throw new Error('One of them has been played, so nothing was deleted.');
-      full.push(x);
+    /* A few at a time: a week of hours read one by one is minutes of nothing happening. */
+    onProgress?.('check', doomed.length);
+    for (let i = 0; i < doomed.length; i += READ_AT_ONCE) {
+      for (const x of await Promise.all(doomed.slice(i, i + READ_AT_ONCE).map((o) => this.get(o.number, now)))) {
+        if (x.registrations === null) throw new Error('An entry list could not be read, so nothing was deleted. Try again in a minute.');
+        entered += x.registrations.length;
+        if (x.results) throw new Error('One of them has been played, so nothing was deleted.');
+        full.push(x);
+      }
+      onProgress?.('check', doomed.length - full.length);
     }
     if (entered > 0) throw new EntrantsError(entered);
     /* Each weekly series the tournament runs in: the week of it that stays —
@@ -1841,17 +1852,19 @@ export class Directory {
       const c = latest.get(k);
       if (!c || o.meta.startUtc > c.meta.startUtc) latest.set(k, o);
     }
-    for (const o of latest.values()) {
-      if (!o.meta.repeat) continue;
+    const repeating = [...latest.values()].filter((o) => o.meta.repeat);
+    for (const [i, o] of repeating.entries()) {
+      onProgress?.('stop', repeating.length - i);
       const rest = withoutRepeat(o.meta);
       await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
     }
     let deleted = 0, closed = 0;
+    onProgress?.('delete', full.length);
     for (const [i, x] of full.entries()) {
       /* GitHub takes a quick run of changes for a flood, so a long one is paced. */
       if (i > 0 && full.length > 5) await new Promise((r) => setTimeout(r, 800));
       if ((await this.remove(x)) === 'deleted') deleted++; else closed++;
-      onProgress?.(i + 1, full.length);
+      onProgress?.('delete', full.length - i - 1);
     }
     return { deleted, closed };
   }
