@@ -169,9 +169,10 @@ describe('the listing every browser sees', () => {
 
 /* ------------------------------------------------------------- weekly series */
 
-import { nextInSeries, nextWeekly, parseMeta, seriesDue } from '../src/directory/github';
+import { nextInSeries, parseMeta, seriesDue } from '../src/directory/github';
 import { READ_PAST, SKILLS } from '../src/directory/github';
-import worker, { nextWeekly as relayNextWeekly } from '../relay/worker.js';
+import { nextTime } from '../src/directory/repeat';
+import worker, { nextTime as relayNextTime } from '../relay/worker.js';
 
 describe('weekly tournaments', () => {
   const ny = makeMeta({
@@ -182,9 +183,9 @@ describe('weekly tournaments', () => {
   it('keeps the wall-clock time across a change of clocks', () => {
     /* Clocks went back on Nov 1, 2026: 19:30 EDT is 23:30 UTC, 19:30 EST is 00:30 UTC. */
     expect(ny.startUtc).toBe('2026-10-29T23:30:00.000Z');
-    const next = nextWeekly(ny, Date.parse(ny.startUtc) + 1);
+    const next = nextTime(ny, Date.parse(ny.startUtc) + 1);
     expect(next).toEqual({ start: '2026-11-05T19:30', startUtc: '2026-11-06T00:30:00.000Z' });
-    expect(relayNextWeekly(ny, Date.parse(ny.startUtc) + 1)).toEqual(next);
+    expect(relayNextTime(ny, Date.parse(ny.startUtc) + 1)).toEqual(next);
   });
 
   it('skips weeks already gone, and remembers the series', () => {

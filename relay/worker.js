@@ -294,18 +294,18 @@ async function alreadyThere(owner, repo, issue, env, mark) {
 
 const META_RE = /<!--\s*bridge-tournament\s*([\s\S]*?)-->/;
 
-/** A phoenix comes back this long after each start, and is never put up with less notice than this. */
-const PHOENIX_MS = 30 * 60 * 1000;
-const PHOENIX_NOTICE_MS = 2 * 60 * 1000;
+/** Nothing is put up with less notice than this. */
+const NOTICE_MS = 2 * 60 * 1000;
+const STOP_RE = /^\s*\/stop-repeating\s*$/im;
 
 /**
  * Put the next of a repeating tournament on the list. Anybody's browser
  * may ask, so everything is checked here against GitHub itself: that it
  * repeats, that its start has passed, that the series has not been stopped,
- * and that the next is not there already. A phoenix, which comes back every
- * half hour, is only raised for the repository's owner, and one nobody entered
- * is moved on to its next time rather than copied. Nothing in the request is used
- * but the issue number.
+ * and that the next is not there already. One that nobody entered is moved on
+ * to its next time rather than copied, and one that repeats by the minute is
+ * only for the repository's owner. Nothing in the request is used but the
+ * issue number.
  */
 async function repeat(issue, url, env, ctx) {
   const { owner, repo } = repoPath(env);
@@ -316,9 +316,16 @@ async function repeat(issue, url, env, ctx) {
   if (found.pull_request || !m) throw new Refusal('No such tournament.', 404);
   let meta;
   try { meta = JSON.parse(m[1]); } catch { throw new Refusal('No such tournament.', 404); }
-  const phoenix = meta.repeat === 'phoenix';
-  if (meta.repeat !== 'weekly' && !phoenix) throw new Refusal('That tournament does not repeat.', 409);
-  if (phoenix && String(found.user && found.user.login).toLowerCase() !== owner.toLowerCase()) throw new Refusal('Only the owner of this list can run a phoenix tournament.', 403);
+  /* "phoenix" was every half hour, before there was a choice. */
+  const byMinute = meta.repeat === 'minutes' || meta.repeat === 'phoenix';
+  if (meta.repeat !== 'weekly' && meta.repeat !== 'daily' && !byMinute) throw new Refusal('That tournament does not repeat.', 409);
+  /* The next ones are made from the owner's account, so they say whose they
+     are — and are believed only there: on a page of anybody else's it is
+     whoever's page it is. */
+  const author = String((found.user && found.user.login) || '');
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const director = same(author, owner) && typeof meta.by === 'string' && meta.by ? meta.by : author;
+  if (byMinute && !same(director, owner)) throw new Refusal('Only the owner of this list can repeat a tournament that often.', 403);
   if (found.state === 'closed' && found.state_reason !== 'completed') throw new Refusal('That series has been stopped.', 409);
   const now = Date.now();
   if (!(now >= Date.parse(meta.startUtc))) throw new Refusal('Not due yet.', 409);
@@ -336,15 +343,31 @@ async function repeat(issue, url, env, ctx) {
     if (theirs === series && String(o.startUtc) > String(meta.startUtc)) return json({ ok: true, number: other.number, existed: true });
   }
 
-  const next = { ...meta, ...(phoenix ? nextPhoenix(meta, now) : nextWeekly(meta, now)), seriesId: series };
+  /* A director whose tournament is on the owner's page cannot change it, so
+     they say there that it is to stop. */
+  if (!same(director, owner) && found.comments > 0) {
+    const said = await github(`/repos/${owner}/${repo}/issues/${issue}/comments?per_page=100`, env);
+    if (!said.ok) throw new Refusal('The tournament page could not be read.', 502);
+    if ((await said.json()).some((c) => c.user && same(c.user.login, director) && STOP_RE.test(c.body || ''))) {
+      const { repeat: _r, every: _e, from: _f, to: _t, days: _d, ...rest } = meta;
+      await github(`/repos/${owner}/${repo}/issues/${issue}`, env, { method: 'PATCH', body: JSON.stringify({
+        body: (found.body || '').replace(/^\| \*\*Repeats\*\* \|.*\r?\n/m, '')
+          .replace(META_RE, () => `<!-- bridge-tournament\n${JSON.stringify(rest, null, 1)}\n-->`) }) });
+      ctx.waitUntil(forget(url.origin, owner, repo, issue));
+      return json({ ok: true, stopped: true });
+    }
+  }
+
+  const next = { ...meta, ...nextTime(meta, now), seriesId: series };
+  if (same(director, owner)) delete next.by; else next.by = director;
   const startRow = `| **Start** | ${next.start.replace('T', ' ')} (${next.timeZone}) — ${next.startUtc.slice(0, 16).replace('T', ' ')} UTC |`;
   const body = (found.body || '')
     .replace(/^\| \*\*Start\*\* \|.*$/m, startRow)
-    .replace(META_RE, `<!-- bridge-tournament\n${JSON.stringify(next, null, 1)}\n-->`);
+    .replace(META_RE, () => `<!-- bridge-tournament\n${JSON.stringify(next, null, 1)}\n-->`);
 
   /* Nobody entered: the same page takes the next time, and a quiet night
      leaves no string of empty tournaments behind. */
-  if (phoenix && found.state === 'open' && found.comments === 0) {
+  if (found.state === 'open' && found.comments === 0) {
     const said = await github(`/repos/${owner}/${repo}/issues/${issue}/comments?per_page=1`, env);
     if (said.ok && (await said.json()).length === 0) {
       const moved = await github(`/repos/${owner}/${repo}/issues/${issue}`, env, { method: 'PATCH', body: JSON.stringify({ body }) });
@@ -363,24 +386,43 @@ async function repeat(issue, url, env, ctx) {
   return json({ ok: true, number: created.number });
 }
 
-/** Whole half hours after its last start, and still to come — as the app works it out. */
-export function nextPhoenix(meta, now) {
-  const last = Date.parse(meta.startUtc);
-  const steps = Math.max(1, Math.floor((now + PHOENIX_NOTICE_MS - last) / PHOENIX_MS) + 1);
-  const at = new Date(last + steps * PHOENIX_MS);
-  const wall = new Date(at.getTime() + zoneOffsetMinutes(at, String(meta.timeZone || 'UTC')) * 60000);
-  return { start: wall.toISOString().slice(0, 16), startUtc: at.toISOString() };
+/* The times themselves, exactly as the app works them out (src/directory/repeat.ts). */
+const minutesOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+function onDay(m, day) {
+  const days = Array.isArray(m.days) ? m.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6) : [];
+  return days.length === 0 || days.includes((day + 7) % 7);
+}
+function allowed(m, wall) {
+  const day = new Date(`${wall.slice(0, 10)}T12:00:00Z`).getUTCDay();
+  const hours = m.repeat !== 'daily' && TIME_RE.test(m.from) && TIME_RE.test(m.to) && m.from !== m.to;
+  if (!hours) return onDay(m, day);
+  const at = minutesOf(wall.slice(11)), from = minutesOf(m.from), to = minutesOf(m.to);
+  if (from < to) return at >= from && at <= to && onDay(m, day);
+  return at >= from ? onDay(m, day) : at <= to && onDay(m, day - 1);
 }
 
-/** Same wall-clock time, whole weeks on, after now — as the app works it out. */
-export function nextWeekly(meta, now) {
+/** The next time after now, however long ago the last one was. */
+export function nextTime(meta, now) {
+  const zone = String(meta.timeZone || 'UTC');
+  if (meta.repeat === 'minutes' || meta.repeat === 'phoenix') {
+    const last = Date.parse(meta.startUtc), step = ([15, 30, 60].includes(meta.every) ? meta.every : 30) * 60000;
+    const first = Math.max(1, Math.floor((now + NOTICE_MS - last) / step) + 1);
+    for (let k = first; k < first + 9 * 96; k++) {
+      const at = new Date(last + k * step);
+      const wall = new Date(at.getTime() + zoneOffsetMinutes(at, zone) * 60000).toISOString().slice(0, 16);
+      if (allowed(meta, wall)) return { start: wall, startUtc: at.toISOString() };
+    }
+    throw new Refusal('No next time.', 409);
+  }
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(String(meta.start));
   if (!m) throw new Refusal('That tournament has no start time.', 409);
-  for (let weeks = 1; weeks < 1000; weeks++) {
-    const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 7 * weeks));
+  const by = meta.repeat === 'daily' ? 1 : 7;
+  for (let k = 1; k < 7000; k++) {
+    const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + by * k));
     const start = `${day.toISOString().slice(0, 10)}T${m[4]}`;
-    const at = zonedToUtc(start, String(meta.timeZone || 'UTC'));
-    if (at.getTime() > now) return { start, startUtc: at.toISOString() };
+    const at = zonedToUtc(start, zone);
+    if (at.getTime() > now && (by === 7 || allowed(meta, start))) return { start, startUtc: at.toISOString() };
   }
   throw new Refusal('No next date.', 409);
 }

@@ -9,7 +9,8 @@
  * Reading needs no login. Writing either uses a GitHub token the user pastes
  * in, or falls back to opening a pre-filled page on github.com.
  */
-import { zonedToUtc, zoneOffsetMinutes } from './time';
+import { zonedToUtc } from './time';
+import { nextTime, readRepeat, repeatText, type Repeat } from './repeat';
 import { readable } from '../engine/boards';
 import { fitRecords, readRecords, type HandRecords } from '../tournament/records';
 
@@ -89,7 +90,7 @@ export function welcomes(meta: { levels: readonly Skill[] }, skill: MaybeSkill):
   return skill !== '' && meta.levels.includes(skill);
 }
 
-export interface TournamentMeta {
+export interface TournamentMeta extends Repeat {
   v: 1;
   name: string;
   /** Display name of the initiator / tournament director. */
@@ -112,12 +113,6 @@ export interface TournamentMeta {
    * which fall back to DEFAULT_IDLE_SEC.
    */
   idleTimeoutSec?: number;
-  /**
-   * Held again until somebody stops it: every week, same day and time, or —
-   * a phoenix, which only the list's owner may make — every half hour, the
-   * next one put up as each one starts, so that there is only ever one to come.
-   */
-  repeat?: 'weekly' | 'phoenix';
   /** The system the robots bid. Absent means Standard American (SAYC). */
   robots?: 'sayc' | '2/1';
   /**
@@ -129,6 +124,12 @@ export interface TournamentMeta {
   lock?: string;
   /** The first tournament of a weekly series; absent on that first one itself. */
   seriesId?: number;
+  /**
+   * Who made the first of the series, where that is not whoever the page
+   * belongs to. The relay makes the next one from the owner's account, and the
+   * director must still be able to stop it. Believed only on the owner's pages.
+   */
+  by?: string;
   /**
    * Shared by every tournament one filling-in of the form made — all its
    * hours and days — and carried on to every week after them. To the
@@ -223,6 +224,8 @@ export interface Listing {
   meta: TournamentMeta;
   /** GitHub login of the issue author. */
   initiatorLogin: string;
+  /** Whose account its page belongs to, where that is not the director's: only that one, or the owner, can change or delete it. */
+  author?: string;
   status: Status;
   /** Null when comments could not be read (e.g. rate limit). */
   registrations: Registration[] | null;
@@ -304,49 +307,6 @@ export const WEEKDAYS: readonly { day: number; name: string }[] = [
   { day: 5, name: 'Fri' }, { day: 6, name: 'Sat' }, { day: 0, name: 'Sun' },
 ];
 
-/** The most tournaments one go at the form will make. */
-export const MOST_AT_ONCE = 168;
-
-/**
- * The start times one filling-in of the form comes to.
- *
- * A club that runs something every hour through the afternoon, three days a
- * week, should not have to fill the form in twenty times. Given the hours of
- * the day and the days of the week, this works out every start between them,
- * as wall-clock times in the tournament's own zone — the first week only,
- * since each of them can then repeat weekly on its own.
- *
- * The days are counted from the start date, so a Monday asked for on a
- * Wednesday is the Monday after it rather than one in the past.
- *
- * Every hour means every hour at the start time's minute, which may be on the
- * hour or on the half hour: 10:30 from 10 to 13 is 10:30, 11:30, 12:30 and
- * 13:30. Any other minute is refused, as a slip in typing it more likely than
- * a club that meets at twenty past.
- */
-export function repeatStarts(start: string, days: readonly number[], hours: readonly number[]): string[] {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(start);
-  if (!m) throw new Error('That start time could not be read');
-  const [y, mo, d, hh, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
-  const base = Date.UTC(y, mo - 1, d);
-  const everyHour = hours.length > 0;
-  if (everyHour && mi !== 0 && mi !== 30) throw new Error('A tournament on every hour has to start on the hour or on the half hour');
-  if (everyHour && hours.some((x) => !Number.isInteger(x) || x < 0 || x > 23)) throw new Error('Those hours are not hours of the day');
-  const wanted = days.length > 0 ? [...new Set(days)] : [new Date(base).getUTCDay()];
-  if (wanted.some((x) => !Number.isInteger(x) || x < 0 || x > 6)) throw new Error('Those are not days of the week');
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  const out: string[] = [];
-  for (const day of wanted.map((x) => (x - new Date(base).getUTCDay() + 7) % 7).sort((a, b) => a - b)) {
-    const on = new Date(base + day * 86400000);
-    const date = `${on.getUTCFullYear()}-${pad(on.getUTCMonth() + 1)}-${pad(on.getUTCDate())}`;
-    for (const hour of everyHour ? [...hours].sort((a, b) => a - b) : [hh]) {
-      out.push(`${date}T${pad(hour)}:${pad(mi)}`);
-    }
-  }
-  if (out.length > MOST_AT_ONCE) throw new Error(`That comes to ${out.length} tournaments; ${MOST_AT_ONCE} at a time is the most the form will make`);
-  return out;
-}
-
 /**
  * The entry list as it stood when the director closed it: everyone registered
  * at or before that moment, in the order they entered. Every player derives
@@ -407,7 +367,7 @@ export function issueBody(meta: TournamentMeta): string {
     `| **Inactivity limit** | ${idleSecOf(meta)} seconds, then a robot takes the seat |`,
     `| **Robots** | ${meta.robots === '2/1' ? '2/1' : 'SAYC'} |`,
     ...(meta.lock ? ['| **Entry** | Password needed — ask the director |'] : []),
-    ...(meta.repeat ? [`| **Repeats** | ${meta.repeat === 'phoenix' ? 'Every half hour' : 'Every week, same day and time'} |`] : []),
+    ...(meta.repeat ? [`| **Repeats** | ${repeatText(meta).replace(/^./, (x) => x.toUpperCase())} |`] : []),
     '',
     ...(meta.lock ? ['**This tournament takes a password.** Registering here on GitHub will not get you a seat: enter it through the site, which asks for the password.', ''] : []),
     'To register, add a comment containing `/register Your Name` (optionally followed by `pair:CODE` — two players using the same code are partnered — and `level:Your Level`).',
@@ -441,7 +401,8 @@ export function parseMeta(body: string | null | undefined): TournamentMeta | nul
       ...(Number.isFinite(Number(j.idleTimeoutSec))
         ? { idleTimeoutSec: Math.min(MAX_IDLE_SEC, Math.max(MIN_IDLE_SEC, Math.round(Number(j.idleTimeoutSec)))) }
         : {}),
-      ...(j.repeat === 'weekly' || j.repeat === 'phoenix' ? { repeat: j.repeat } : {}),
+      ...readRepeat(j as Record<string, unknown>),
+      ...(typeof j.by === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(j.by) ? { by: j.by } : {}),
       ...(j.robots === '2/1' ? { robots: '2/1' as const } : {}),
       ...(typeof j.lock === 'string' && /^v1\.[0-9a-f]{16,64}\.[A-Za-z0-9_-]{20,88}$/.test(j.lock) ? { lock: j.lock } : {}),
       ...(Number.isInteger(j.seriesId) && (j.seriesId as number) > 0 ? { seriesId: j.seriesId } : {}),
@@ -1139,63 +1100,29 @@ export function planStart(meta: TournamentMeta, comments: readonly RawComment[],
   }
 }
 
-/* ------------------------------------------------------- weekly series */
+/* ---------------------------------------------------- repeating series */
 
 /** Which series a tournament belongs to: the number of the first one. */
 export const seriesOf = (meta: TournamentMeta, number: number): number => meta.seriesId ?? number;
 
-/**
- * The next time a weekly tournament is held: the same wall-clock time in its
- * own time zone, a whole number of weeks on, and after `now` — so a series
- * nobody looked at for a while picks up again from the coming week rather
- * than filling the list with dates already gone. Daylight saving is the time
- * zone's business: 7:30 PM stays 7:30 PM.
- */
-export function nextWeekly(meta: TournamentMeta, now: number): { start: string; startUtc: string } {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(meta.start);
-  if (!m) throw new Error(`Bad start: ${meta.start}`);
-  for (let weeks = 1; ; weeks++) {
-    const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 7 * weeks));
-    const start = `${day.toISOString().slice(0, 10)}T${m[4]}`;
-    const at = zonedToUtc(start, meta.timeZone);
-    if (at.getTime() > now) return { start, startUtc: at.toISOString() };
-  }
-}
+/** Who directs a tournament: whoever made its page, or, where the owner's account made it for them, whoever it says. */
+export const creatorOf = (author: string, meta: TournamentMeta, owner: string): string =>
+  (author.toLowerCase() === owner.toLowerCase() && meta.by ? meta.by : author);
 
-/** How long after a phoenix starts the next one does. */
-export const PHOENIX_MS = 30 * 60_000;
-/** The least notice a phoenix gives: one put up later than this before a start would be missed by everybody. */
-export const PHOENIX_NOTICE_MS = 2 * 60_000;
+const STOP_RE = /^\s*\/stop-repeating\s*$/im;
+/** A director whose tournament's page belongs to the owner's account cannot change it, so they say it there. */
+export const saidStop = (comments: readonly RawComment[], director: string): boolean =>
+  comments.some((c) => !!director && (c.user?.login ?? '').toLowerCase() === director.toLowerCase() && STOP_RE.test(c.body ?? ''));
 
-/**
- * The next time a phoenix is held: whole half hours after its last start, and
- * still to come — so one that nobody was there to raise overnight comes back
- * at its own minutes of the hour when the first visitor arrives.
- */
-export function nextPhoenix(meta: TournamentMeta, now: number): { start: string; startUtc: string } {
-  const last = Date.parse(meta.startUtc);
-  const steps = Math.max(1, Math.floor((now + PHOENIX_NOTICE_MS - last) / PHOENIX_MS) + 1);
-  const at = new Date(last + steps * PHOENIX_MS);
-  const wall = new Date(at.getTime() + zoneOffsetMinutes(at, meta.timeZone) * 60_000);
-  return { start: wall.toISOString().slice(0, 16), startUtc: at.toISOString() };
-}
-
-/**
- * Where a new phoenix starts unless its director says otherwise: the coming
- * quarter past or quarter to the hour, on the clock of its own time zone, with
- * five minutes at least for somebody to see it.
- */
-export function firstPhoenix(timeZone: string, now: number): string {
-  const from = now + 5 * 60_000;
-  const wall = from + zoneOffsetMinutes(new Date(from), timeZone) * 60_000;
-  const quarter = 15 * 60_000;
-  const at = Math.ceil((wall - quarter) / PHOENIX_MS) * PHOENIX_MS + quarter;
-  return new Date(at).toISOString().slice(0, 16);
+/** The same tournament, held no more after this. */
+export function withoutRepeat(meta: TournamentMeta): TournamentMeta {
+  const { repeat: _r, every: _e, from: _f, to: _t, days: _d, ...rest } = meta;
+  return rest;
 }
 
 /** The next tournament of the series: the same in every way but the date. */
 export function nextInSeries(meta: TournamentMeta, number: number, now: number): TournamentMeta {
-  return { ...meta, ...(meta.repeat === 'phoenix' ? nextPhoenix(meta, now) : nextWeekly(meta, now)), seriesId: seriesOf(meta, number) };
+  return { ...meta, ...nextTime(meta, now), seriesId: seriesOf(meta, number) };
 }
 
 /**
@@ -1300,8 +1227,8 @@ export function visibleInList(l: { status: Status; meta: TournamentMeta }, now: 
      never finished, rather than finding it gone. */
   if (l.status === 'abandoned') return now - Date.parse(l.meta.startUtc) < playingWindowMs(l.meta) + KEEP_CANCELLED_MS;
   if (l.status === 'finished') return now - Date.parse(l.meta.startUtc) < KEEP_FINISHED_MS;
-  /* A phoenix nobody entered has nothing to say to anybody: the next is already up. */
-  if (l.status === 'cancelled' && l.meta.repeat === 'phoenix') return false;
+  /* One that comes round within the hour and nobody entered has nothing to say to anybody: the next is already up. */
+  if (l.status === 'cancelled' && l.meta.repeat === 'minutes') return false;
   if (l.status === 'cancelled') return now - Date.parse(l.meta.startUtc) < KEEP_CANCELLED_MS;
   return true;
 }
@@ -1491,6 +1418,8 @@ export class Directory {
   }
 
   private async toListing(issue: RawIssue, meta: TournamentMeta, now: number, read = true, given?: RawComment[]): Promise<Listing> {
+    const author = issue.user?.login ?? '';
+    const director = creatorOf(author, meta, this.repo.owner);
     let registrations: Registration[] | null = [];
     let results: TournamentResults | null = null;
     let partners: PartnersData | null = { seekers: [], invitations: [], notes: {} };
@@ -1521,11 +1450,12 @@ export class Directory {
         names = read.names;
         registrations = entrants(parseRegistrations(cs), meta);
         // Only the director or a registered player can publish results.
-        const trusted = new Set([issue.user?.login ?? '', ...registrations.map((r) => r.login)]);
+        const trusted = new Set([author, director, ...registrations.map((r) => r.login)]);
         results = parseResults(cs.filter((c) => trusted.has(c.user?.login ?? '')));
         partners = parsePartners(cs);
-        pinned = parseStart(cs, issue.user?.login ?? '');
-        boards = parseBoards(cs, issue.user?.login ?? '');
+        pinned = parseStart(cs, director);
+        boards = parseBoards(cs, director);
+        if (meta.repeat && director !== author && saidStop(cs, director)) meta = withoutRepeat(meta);
         abandoned = parseAbandoned(cs, trusted);
         records = hasRecords(cs);
       } catch (e) {
@@ -1544,7 +1474,7 @@ export class Directory {
       field = entrants(parseRegistrations(cs.filter((c) => c.created_at <= at)), meta);
     }
     return {
-      number: issue.number, url: issue.html_url, meta, initiatorLogin: issue.user?.login ?? '',
+      number: issue.number, url: issue.html_url, meta, initiatorLogin: director, ...(director !== author ? { author } : {}),
       status: deriveStatus(meta, issue, results, now, { started: !!pinned, plan, abandoned }),
       registrations, results, partners, roomId: this.roomId(issue.number),
       pinned, names, plan, ...(field ? { field } : {}), ...(boards ? { boards } : {}), ...(records ? { records } : {}),
@@ -1667,7 +1597,7 @@ export class Directory {
       return true;
     });
     this.due = seriesDue(unique, now);
-    this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta, by: issue.user?.login ?? '' }));
+    this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta, by: creatorOf(issue.user?.login ?? '', meta, this.repo.owner) }));
     /*
      * The list first, then the numbers on it. Everything here can be read
      * from the issues alone — name, time, format, whether it is over — and
@@ -1760,27 +1690,37 @@ export class Directory {
   }
 
   /**
-   * Raise a phoenix from here, as the relay does: moved on to its next time if
-   * nobody wrote on its page, so that a quiet night leaves nothing behind, and
-   * otherwise copied. Only for the list's owner: made by anybody else's token
-   * it would become theirs.
+   * Put up the next of a series from here, as the relay does: the same page
+   * moved on to its next time if nobody wrote on it, so that a quiet night
+   * leaves nothing behind, and otherwise a copy. Only for the list's owner, or
+   * the director where it is theirs to make: from anybody else's account it
+   * would become theirs.
    */
-  private async raisePhoenix(issue: RawIssue, meta: TournamentMeta, now: number): Promise<boolean> {
+  private async raise(issue: RawIssue, meta: TournamentMeta, now: number): Promise<boolean> {
     if (now < Date.parse(meta.startUtc)) return false;
-    if ((await this.whoAmI()).toLowerCase() !== this.repo.owner.toLowerCase()) return false;
+    const me = (await this.whoAmI()).toLowerCase();
+    const author = issue.user?.login ?? '';
+    const director = creatorOf(author, meta, this.repo.owner);
+    const owner = me === this.repo.owner.toLowerCase();
+    if (!owner && (me !== author.toLowerCase() || meta.repeat === 'minutes')) return false;
+    if (meta.repeat === 'minutes' && director.toLowerCase() !== this.repo.owner.toLowerCase()) return false;
+    const cs = issue.comments > 0 ? await this.comments(issue.number) : [];
+    if (saidStop(cs, director)) {
+      await this.req(this.api(`/issues/${issue.number}`), 'PATCH', { body: issueBody(withoutRepeat(meta)) });
+      return false;
+    }
     const next = nextInSeries(meta, issue.number, now);
     if (issue.state === 'open' && issue.comments === 0 && (await this.comments(issue.number)).length === 0) {
       await this.req(this.api(`/issues/${issue.number}`), 'PATCH', { body: issueBody(next) });
-    } else await this.create(next);
+    } else await this.create(director.toLowerCase() === me ? next : { ...next, by: director });
     return true;
   }
 
   /**
-   * Put the next tournament on the list for every series that needs one.
-   * With a token it is created here; otherwise the relay does it, checking
-   * for itself that it is due. A phoenix goes to the relay first, token or
-   * not: it comes round so often that two pages would often make it twice.
-   * Returns how many were asked for.
+   * Put the next tournament on the list for every series that needs one. The
+   * relay is asked first, token or not, since it sees what is there at that
+   * moment and two pages asking do not make it twice; where it cannot, whoever
+   * may makes it from here. Returns how many were asked for.
    */
   async continueSeries(now: number = Date.now()): Promise<number> {
     const due = this.due;
@@ -1788,16 +1728,12 @@ export class Directory {
     let asked = 0;
     for (const number of due) {
       try {
-        if (this.token) {
+        if (!await this.relayRepeat(number).catch(() => false)) {
+          if (!this.token) continue;
           const issue = await this.req<RawIssue>(this.api(`/issues/${number}`));
           const meta = parseMeta(issue.body);
-          if (!meta?.repeat) continue;
-          if (meta.repeat === 'phoenix') {
-            if (!await this.relayRepeat(number).catch(() => false) && !await this.raisePhoenix(issue, meta, now)) continue;
-          } else await this.create(nextInSeries(meta, number, now));
-        } else if (this.relay) {
-          if (!await this.relayRepeat(number)) continue;
-        } else continue;
+          if (!meta?.repeat || !await this.raise(issue, meta, now)) continue;
+        }
         asked++;
       } catch { /* somebody else's visit will try again */ }
     }
@@ -1834,7 +1770,7 @@ export class Directory {
       const key = seriesOf(full.meta, full.number);
       for (const o of this.series) {
         if (o.number === full.number || seriesOf(o.meta, o.number) !== key || !o.meta.repeat) continue;
-        const { repeat: _gone, ...rest } = o.meta;
+        const rest = withoutRepeat(o.meta);
         await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
       }
     }
@@ -1907,7 +1843,7 @@ export class Directory {
     }
     for (const o of latest.values()) {
       if (!o.meta.repeat) continue;
-      const { repeat: _gone, ...rest } = o.meta;
+      const rest = withoutRepeat(o.meta);
       await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
     }
     let deleted = 0, closed = 0;
@@ -1923,11 +1859,15 @@ export class Directory {
   /** Stop a tournament repeating after this one. Needs a token that may edit it. */
   async stopRepeating(l: Listing): Promise<void> {
     if (!this.token) throw new Error('A token is needed to change this tournament.');
-    /* Read afresh: a phoenix may have moved on since the list was read, and
-       must not be sent back to a time already gone. */
-    const meta = parseMeta((await this.req<RawIssue>(this.api(`/issues/${l.number}`))).body) ?? l.meta;
-    const { repeat: _gone, ...rest } = meta;
-    await this.req(this.api(`/issues/${l.number}`), 'PATCH', { body: issueBody(rest) });
+    /* Read afresh: it may have moved on since the list was read, and must not
+       be sent back to a time already gone. */
+    const issue = await this.req<RawIssue>(this.api(`/issues/${l.number}`));
+    const me = (await this.whoAmI()).toLowerCase();
+    if (me !== this.repo.owner.toLowerCase() && me !== (issue.user?.login ?? '').toLowerCase()) {
+      await this.req(this.api(`/issues/${l.number}/comments`), 'POST', { body: '/stop-repeating' });
+      return;
+    }
+    await this.req(this.api(`/issues/${l.number}`), 'PATCH', { body: issueBody(withoutRepeat(parseMeta(issue.body) ?? l.meta)) });
   }
 
   /**

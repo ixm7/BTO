@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { nextPhoenix as relayNext } from '../relay/worker.js';
-import { Directory, firstPhoenix, issueBody, makeMeta, nextInSeries, nextPhoenix, parseMeta, seriesDue, staleTournaments, visibleInList, type FetchLike } from '../src/directory/github';
+import worker, { nextTime as relayNext } from '../relay/worker.js';
+import { allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../src/directory/repeat';
+import { Directory, issueBody, makeMeta, nextInSeries, parseMeta, seriesDue, staleTournaments, visibleInList, type FetchLike } from '../src/directory/github';
 
 const meta = makeMeta({
   name: 'Phoenix', director: 'Ido', start: '2027-01-05T13:15', timeZone: 'America/New_York',
-  capacity: 16, rounds: 2, boardsPerRound: 2, levels: ['Beginner', 'Expert'], repeat: 'phoenix',
+  capacity: 16, rounds: 2, boardsPerRound: 2, levels: ['Beginner', 'Expert'], repeat: 'minutes', every: 30,
 } as never);
 const T = Date.parse(meta.startUtc);
 const MIN = 60_000;
@@ -30,9 +31,14 @@ function world(owner = 'ixm7') {
     if (u.pathname === '/user') return Response.json({ login });
     if (u.pathname === '/graphql') { log.push(`delete ${JSON.parse(String(init.body)).variables.id}`); return Response.json({ data: {} }); }
     const one = /\/issues\/(\d+)(\/comments)?$/.exec(u.pathname);
-    if (one?.[2]) return Response.json(said.get(Number(one[1])) ?? []);
+    if (one?.[2]) {
+      const n = Number(one[1]);
+      if (method === 'POST') { said.set(n, [...(said.get(n) ?? []), { id: 99, user: { login }, body: JSON.parse(String(init.body)).body, created_at: new Date().toISOString() }]); issues[n - 1]!.comments++; return Response.json({}, { status: 201 }); }
+      return Response.json(said.get(n) ?? []);
+    }
     if (one) {
       const x = issues[Number(one[1]) - 1]!;
+      if (method === 'PATCH' && login !== x.user.login && login !== owner) return Response.json({ message: 'no' }, { status: 403 });
       if (method === 'PATCH') Object.assign(x, JSON.parse(String(init.body)));
       return Response.json(x);
     }
@@ -54,14 +60,14 @@ function world(owner = 'ixm7') {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const clock = (t: number): void => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(t); };
 
-describe('a phoenix tournament', () => {
+describe('a tournament that repeats by the minute', () => {
   it('comes back half an hour later, at its own minutes of the hour', () => {
-    expect(nextPhoenix(meta, T + 1000)).toEqual({ start: '2027-01-05T13:45', startUtc: at(30) });
+    expect(nextTime(meta, T + 1000)).toEqual({ start: '2027-01-05T13:45', startUtc: at(30) });
     /* Nobody came all night: the first visitor finds the coming one, not a string of old ones. */
-    expect(nextPhoenix(meta, T + 700 * MIN).startUtc).toBe(at(720));
+    expect(nextTime(meta, T + 700 * MIN).startUtc).toBe(at(720));
     /* With no more than a couple of minutes to go, the one after. */
-    expect(nextPhoenix(meta, T + 719 * MIN).startUtc).toBe(at(750));
-    for (const m of [0, 1, 29, 30, 31, 95, 700, 719, 100_000]) expect(relayNext(meta, T + m * MIN)).toEqual(nextPhoenix(meta, T + m * MIN));
+    expect(nextTime(meta, T + 719 * MIN).startUtc).toBe(at(750));
+    for (const m of [0, 1, 29, 30, 31, 95, 700, 719, 100_000]) expect(relayNext(meta, T + m * MIN)).toEqual(nextTime(meta, T + m * MIN));
   });
 
   it('keeps wall-clock and real time together across a change of clocks and past midnight', () => {
@@ -77,7 +83,7 @@ describe('a phoenix tournament', () => {
   });
 
   it('starts, unless told otherwise, at the coming quarter past or to', () => {
-    const f = (utc: string, tz = 'America/New_York'): string => firstPhoenix(tz, Date.parse(utc));
+    const f = (utc: string, tz = 'America/New_York'): string => firstStart({ repeat: 'minutes', every: 30 }, tz, Date.parse(utc), 15);
     expect(f('2026-12-27T12:06:00Z')).toBe('2026-12-27T07:15');
     expect(f('2026-12-27T12:10:00Z')).toBe('2026-12-27T07:15');
     expect(f('2026-12-27T12:11:00Z')).toBe('2026-12-27T07:45');
@@ -86,8 +92,10 @@ describe('a phoenix tournament', () => {
   });
 
   it('is written on the page and read back', () => {
-    expect(parseMeta(issueBody(meta))!.repeat).toBe('phoenix');
-    expect(issueBody(meta)).toContain('| **Repeats** | Every half hour |');
+    expect(parseMeta(issueBody(meta))!).toMatchObject({ repeat: 'minutes', every: 30 });
+    expect(issueBody(meta)).toContain('| **Repeats** | Every 30 minutes |');
+    /* As it was written before there was a choice. */
+    expect(parseMeta(issueBody(meta).replace('"minutes"', '"phoenix"').replace(/ "every": 30,\n/, ''))).toMatchObject({ repeat: 'minutes', every: 30 });
   });
 
   it('is moved on by the relay if nobody entered, and copied if somebody did', async () => {
@@ -101,7 +109,7 @@ describe('a phoenix tournament', () => {
     expect((await w.relay(1)).status).toBe(409); // not again before its time
     w.enter(1); clock(T + 30 * MIN + 1000);
     expect(await (await w.relay(1)).json()).toMatchObject({ number: 2 });
-    expect(parseMeta(w.issues[1]!.body)).toMatchObject({ startUtc: at(60), seriesId: 1, repeat: 'phoenix' });
+    expect(parseMeta(w.issues[1]!.body)).toMatchObject({ startUtc: at(60), seriesId: 1, repeat: 'minutes' });
     expect(parseMeta(w.issues[0]!.body)!.startUtc).toBe(at(30));
     expect(await (await w.relay(1)).json()).toMatchObject({ existed: true, number: 2 });
   });
@@ -162,5 +170,102 @@ describe('a phoenix tournament', () => {
     expect(await d.deleteAll(l)).toEqual({ deleted: 1, closed: 0 });
     expect(w.log).toContain('delete N2');
     expect(parseMeta(w.issues[0]!.body)!.repeat).toBeUndefined(); // so it cannot rise again
+  });
+});
+
+describe('hours and days', () => {
+  const make = (r: Repeat, start: string, timeZone = 'America/New_York') => makeMeta({ ...base, ...r, start, timeZone } as never);
+  const base = { name: 'X', director: 'Ido', capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Expert'] };
+  const run = (r: Repeat, start: string, n: number): string[] => {
+    const out: string[] = []; let m = make(r, start);
+    for (let k = 0; k < n; k++) { const now = Date.parse(m.startUtc) + 1000; const next = nextTime(m, now); expect(relayNext(m, now)).toEqual(next); m = { ...m, ...next }; out.push(m.start); }
+    return out;
+  };
+
+  it('stops for the night and starts again', () => {
+    expect(run({ repeat: 'minutes', every: 60, from: '18:00', to: '20:00' }, '2027-01-05T18:00', 4)).toEqual(['2027-01-05T19:00', '2027-01-05T20:00', '2027-01-06T18:00', '2027-01-06T19:00']);
+    /* A start at quarter past keeps to it, and the last is not after the last hour. */
+    expect(run({ repeat: 'minutes', every: 30, from: '18:00', to: '19:00' }, '2027-01-05T18:15', 3)).toEqual(['2027-01-05T18:45', '2027-01-06T18:15', '2027-01-06T18:45']);
+    expect(run({ repeat: 'minutes', every: 15 }, '2027-01-05T23:30', 3)).toEqual(['2027-01-05T23:45', '2027-01-06T00:00', '2027-01-06T00:15']);
+  });
+
+  it('runs past midnight as part of the evening it began', () => {
+    /* Fridays (Jan 8), 10 PM to 1 AM. */
+    expect(run({ repeat: 'minutes', every: 60, from: '22:00', to: '01:00', days: [5] }, '2027-01-08T22:00', 5))
+      .toEqual(['2027-01-08T23:00', '2027-01-09T00:00', '2027-01-09T01:00', '2027-01-15T22:00', '2027-01-15T23:00']);
+  });
+
+  it('every day, or on the days asked for, by the clock on the wall', () => {
+    expect(run({ repeat: 'daily' }, '2027-03-13T19:30', 2)).toEqual(['2027-03-14T19:30', '2027-03-15T19:30']);
+    const m = make({ repeat: 'daily' }, '2027-03-13T19:30');
+    expect(Date.parse(nextTime(m, Date.parse(m.startUtc) + 1).startUtc) - Date.parse(m.startUtc)).toBe(23 * 3600_000); // the clocks go forward
+    expect(run({ repeat: 'daily', days: [1, 2, 3, 4, 5] }, '2027-01-07T19:30', 3)).toEqual(['2027-01-08T19:30', '2027-01-11T19:30', '2027-01-12T19:30']);
+    expect(run({ repeat: 'weekly' }, '2027-01-07T19:30', 2)).toEqual(['2027-01-14T19:30', '2027-01-21T19:30']);
+  });
+
+  it('agrees between the site and the relay whatever is asked for', () => {
+    let seed = 7; const rnd = (n: number): number => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (let k = 0; k < 400; k++) {
+      const hh = (): string => `${String(rnd(24)).padStart(2, '0')}:00`;
+      const r = readRepeat({ repeat: ['minutes', 'daily', 'weekly'][rnd(3)], every: [15, 30, 60][rnd(3)], days: [0, 1, 2, 3, 4, 5, 6].filter(() => rnd(2)), ...(rnd(2) ? { from: hh(), to: hh() } : {}) });
+      const m = make(r, `2027-0${1 + rnd(9)}-1${rnd(10)}T${hh().slice(0, 2)}:${['00', '15', '30', '45'][rnd(4)]}`, ['America/New_York', 'Asia/Kathmandu', 'Australia/Sydney', 'UTC'][rnd(4)]);
+      const now = Date.parse(m.startUtc) + rnd(20 * 24 * 3600) * 1000;
+      const next = nextTime(m, now);
+      expect(relayNext(m, now)).toEqual(next);
+      expect(Date.parse(next.startUtc)).toBeGreaterThan(now);
+      expect(allowed(m, next.start)).toBe(true);
+      expect(makeMeta({ ...m, start: next.start } as never).startUtc).toBe(next.startUtc);
+      expect(parseMeta(issueBody(m))).toMatchObject(r);
+    }
+  });
+
+  it('opens the form on a time the rule allows', () => {
+    const now = Date.parse('2026-12-27T12:06:00Z'); // Sunday, 7:06 AM in New York
+    const f = (r: Repeat, minute: number): string => firstStart({ repeat: 'minutes', ...r }, 'America/New_York', now, minute);
+    expect(f({ every: 60 }, 0)).toBe('2026-12-27T08:00');
+    expect(f({ every: 15 }, 15)).toBe('2026-12-27T07:15');
+    expect(f({ every: 30, from: '18:00', to: '23:00' }, 15)).toBe('2026-12-27T18:15');
+    expect(f({ every: 60, from: '18:00', to: '23:00', days: [1] }, 0)).toBe('2026-12-28T18:00');
+    expect(onAllowedDay({ repeat: 'daily', days: [2] }, '2026-12-27T19:30')).toBe('2026-12-29T19:30');
+  });
+
+  it('says it in words', () => {
+    const t = (r: Repeat): string => repeatText({ ...r, start: '2027-01-08T19:30' });
+    expect(t({ repeat: 'weekly' })).toBe('every Friday at the same time');
+    expect(t({ repeat: 'daily' })).toBe('every day at the same time');
+    expect(t({ repeat: 'daily', days: [1, 2, 3, 4, 5] })).toBe('on weekdays at the same time');
+    expect(t({ repeat: 'daily', days: [0, 3, 6] })).toBe('on Wednesdays, Saturdays and Sundays at the same time');
+    expect(t({ repeat: 'minutes', every: 15, from: '18:00', to: '23:00', days: [0, 6] })).toBe('every 15 minutes from 6 PM to 11 PM, on weekends');
+  });
+});
+
+describe('another director\'s', () => {
+  const daily = makeMeta({ name: 'Ann\'s', director: 'Ann', start: '2027-01-05T13:15', timeZone: 'America/New_York', capacity: 16, rounds: 1, boardsPerRound: 2, levels: ['Expert'], repeat: 'daily' } as never);
+
+  it('stays theirs when the relay makes the next, and stops when they say', async () => {
+    const w = world(); w.make('ann', '🂡 Ann\'s', issueBody(daily)); w.enter(1);
+    clock(T + 1000);
+    expect(await (await w.relay(1)).json()).toMatchObject({ number: 2 });
+    expect(w.issues[1]!.user.login).toBe('ixm7');
+    const ann = w.page('ann', true);
+    const l = (await ann.list()).find((x) => x.number === 2)!;
+    expect(l).toMatchObject({ initiatorLogin: 'ann', author: 'ixm7' });
+    await ann.stopRepeating(l);
+    expect((await ann.get(2)).meta.repeat).toBeUndefined();
+    clock(T + 24 * 60 * MIN + 1000);
+    expect(await (await w.relay(2)).json()).toMatchObject({ stopped: true });
+    expect(parseMeta(w.issues[1]!.body)!.repeat).toBeUndefined();
+    expect(w.issues).toHaveLength(2);
+  });
+
+  it('cannot be stopped by a stranger, nor made to look like the owner\'s', async () => {
+    const w = world(); w.make('ixm7', '🂡 Ann\'s', issueBody({ ...daily, by: 'ann' }));
+    clock(T - MIN);
+    const bob = w.page('bob', true); await bob.stopRepeating((await bob.list())[0]!);
+    clock(T + 1000);
+    expect(await (await w.relay(1)).json()).toMatchObject({ number: 2 });
+    expect(parseMeta(w.issues[1]!.body)).toMatchObject({ repeat: 'daily', by: 'ann' });
+    w.make('bob', '🂡 Fast', issueBody({ ...meta, by: 'ixm7' }));
+    expect((await w.relay(3)).status).toBe(403);
   });
 });

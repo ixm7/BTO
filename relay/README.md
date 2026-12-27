@@ -56,18 +56,19 @@ digits) and signs every comment with that tag. The app believes a tag only on
 a comment posted by the relay's own account, so nobody can speak for another
 player — but a player is tied to the browser they registered from.
 
-## Weekly tournaments
+## Repeating tournaments
 
-A tournament marked to repeat weekly gets next week's copy once this week's
-has started. The first visitor after that asks the relay for it; the relay
-checks GitHub itself (it repeats, it has started, the series was not stopped,
-next week's is not there yet) and creates it. No schedule to set up.
+There is only ever one time of a repeating tournament still to come. Once it
+has started, the first visitor asks the relay for the next; the relay checks
+GitHub itself (it repeats, it has started, the series was not stopped, the
+next is not there yet) and puts it up. If nobody entered, the same page is
+moved to its next time; otherwise a copy is made. No schedule to set up.
 
-## Phoenix tournaments
+Anybody who can make tournaments can repeat one daily or weekly. Repeating
+every 15, 30 or 60 minutes is for the repository's owner alone.
 
-A tournament marked `phoenix`, which only the repository's owner can make,
-comes back every half hour the same way: as each one starts, the first visitor
-asks for the next. If nobody entered, the same page is moved to the next time
-instead of a new one being made.
+Copies belong to the account of the relay's token, and say in `by` who the
+director is. A director who cannot change such a page stops it by commenting
+`/stop-repeating` on it, which the site does for them.
 
 Free plan: 100,000 requests a day.
