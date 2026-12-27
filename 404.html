@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Not found — Bridge Break</title>
+    <script>
+      /* Addresses here tell capitals apart; people do not. */
+      if (/^\/learn(\/|$)/i.test(location.pathname) && location.pathname !== '/learn/') location.replace('/learn/' + location.hash);
+    </script>
+  </head>
+  <body style="font-family:system-ui,sans-serif;text-align:center;margin:12vh 20px">
+    <h1 style="font-size:1.5rem">There is no page at this address</h1>
+    <p><a href="/">Tournaments</a> &nbsp; <a href="/learn/">Lessons and quizzes</a></p>
+  </body>
+</html>
