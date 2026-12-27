@@ -1418,11 +1418,6 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .bidcheck .sysrow { display: flex; gap: 6px; }
 .bidcheck .sysrow button { padding: 4px 11px; }
 .bidcheck .sysrow button[aria-pressed="true"] { background: var(--nav); border-color: var(--nav); color: #fff; }
-.checklist { line-height: 1.9; }
-.checklist .one { white-space: nowrap; margin-right: 5px; }
-.checklist .bnum { padding: 3px 9px; line-height: 1.3; }
-.checklist .bnum.sel { background: var(--nav); border-color: var(--nav); color: #fff; font-weight: 700; }
-.checklist .one:last-of-type { margin-right: 0; }
 /* As wide as the card above it, whatever that is: the panel adds nothing to the width of the two. */
 .cardwrap { width: fit-content; max-width: 100%; }
 .cardwrap .bidcheck.open { box-sizing: border-box; width: 0; min-width: 100%; }

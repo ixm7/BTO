@@ -255,17 +255,14 @@ function checkMark(c: BiddingCheck | null): HTMLElement | null {
  * after it the auction is no longer the system's.
  */
 function biddingPanel(open: boolean, system: System, board: number, now: BiddingCheck | null,
-  all: { board: number; check: BiddingCheck | null }[], on: RecordsHandlers): HTMLElement {
+  on: RecordsHandlers): HTMLElement {
   if (!open) {
     return h('div.bidcheck', h('button.open.inline', { onclick: () => on.check?.(true, system), title: 'Compare your own calls with the system\u2019s. Only you see this.' }, 'Check My Bidding'));
   }
   const name = SYSTEM_NAME[system];
   const d = now?.differs ?? null;
   const lesson = d && on.openLesson ? lessonFor(d.says) ?? lessonFor(d.shows) : null;
-  /* Every board with a call the robots would not make, close decisions too: opening one says which it was. */
-  const unlike = all.filter((x) => x.check?.differs).map((x) => x.board);
   const meaning = (c: Call, says: string): string => (c.type === 'pass' && (!says || says === 'Pass') ? 'you have nothing more to show.' : says ? `${lower(says)}.` : `${name} has no meaning for this here.`);
-  const list = unlike.map((b, i) => h('span.one', h(`button.bnum${b === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(b), title: `Board ${b}` }, String(b)), i < unlike.length - 1 ? ',' : null));
   return h('div.bidcheck.open',
     h('div.row', h('h4', 'Check My Bidding'),
       h('div.sysrow', { role: 'group', 'aria-label': 'System to compare with' }, (['sayc', '2/1'] as const).map((s) =>
@@ -281,7 +278,6 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
           lesson ? h('p', h('button.link', { type: 'button', title: 'Opens in a new tab', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
       : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
-    unlike.length ? h('p.checklist', `Your bidding on Board${unlike.length > 1 ? 's' : ''} `, list, ` doesn\u2019t match the ${name} robots\u2019 bidding.`) : null,
     h('p.markkey', Object.entries(MARKS).map(([k, [sign]]) => h('span', h(`span.mark.${k}`, { 'aria-hidden': 'true' }, sign), ` ${k}`))),
     h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark.`));
 }
@@ -378,7 +374,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
   const checked = checks.find((x) => x.board === board)?.check ?? null;
   const checkPanel = !canCheck ? null
     : biddingPanel(!!view.checking, system, board, checked,
-        checks, on);
+        on);
 
   const line = lineOn(review.hands);
   const diagram = dealDiagram({
