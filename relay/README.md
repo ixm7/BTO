@@ -63,4 +63,11 @@ has started. The first visitor after that asks the relay for it; the relay
 checks GitHub itself (it repeats, it has started, the series was not stopped,
 next week's is not there yet) and creates it. No schedule to set up.
 
+## Phoenix tournaments
+
+A tournament marked `phoenix`, which only the repository's owner can make,
+comes back every half hour the same way: as each one starts, the first visitor
+asks for the next. If nobody entered, the same page is moved to the next time
+instead of a new one being made.
+
 Free plan: 100,000 requests a day.

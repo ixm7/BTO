@@ -9,7 +9,7 @@
  * Reading needs no login. Writing either uses a GitHub token the user pastes
  * in, or falls back to opening a pre-filled page on github.com.
  */
-import { zonedToUtc } from './time';
+import { zonedToUtc, zoneOffsetMinutes } from './time';
 import { readable } from '../engine/boards';
 import { fitRecords, readRecords, type HandRecords } from '../tournament/records';
 
@@ -112,8 +112,12 @@ export interface TournamentMeta {
    * which fall back to DEFAULT_IDLE_SEC.
    */
   idleTimeoutSec?: number;
-  /** Held again every week, same day and time, until somebody stops it. */
-  repeat?: 'weekly';
+  /**
+   * Held again until somebody stops it: every week, same day and time, or —
+   * a phoenix, which only the list's owner may make — every half hour, the
+   * next one put up as each one starts, so that there is only ever one to come.
+   */
+  repeat?: 'weekly' | 'phoenix';
   /** The system the robots bid. Absent means Standard American (SAYC). */
   robots?: 'sayc' | '2/1';
   /**
@@ -403,7 +407,7 @@ export function issueBody(meta: TournamentMeta): string {
     `| **Inactivity limit** | ${idleSecOf(meta)} seconds, then a robot takes the seat |`,
     `| **Robots** | ${meta.robots === '2/1' ? '2/1' : 'SAYC'} |`,
     ...(meta.lock ? ['| **Entry** | Password needed — ask the director |'] : []),
-    ...(meta.repeat === 'weekly' ? ['| **Repeats** | Every week, same day and time |'] : []),
+    ...(meta.repeat ? [`| **Repeats** | ${meta.repeat === 'phoenix' ? 'Every half hour' : 'Every week, same day and time'} |`] : []),
     '',
     ...(meta.lock ? ['**This tournament takes a password.** Registering here on GitHub will not get you a seat: enter it through the site, which asks for the password.', ''] : []),
     'To register, add a comment containing `/register Your Name` (optionally followed by `pair:CODE` — two players using the same code are partnered — and `level:Your Level`).',
@@ -437,7 +441,7 @@ export function parseMeta(body: string | null | undefined): TournamentMeta | nul
       ...(Number.isFinite(Number(j.idleTimeoutSec))
         ? { idleTimeoutSec: Math.min(MAX_IDLE_SEC, Math.max(MIN_IDLE_SEC, Math.round(Number(j.idleTimeoutSec)))) }
         : {}),
-      ...(j.repeat === 'weekly' ? { repeat: 'weekly' as const } : {}),
+      ...(j.repeat === 'weekly' || j.repeat === 'phoenix' ? { repeat: j.repeat } : {}),
       ...(j.robots === '2/1' ? { robots: '2/1' as const } : {}),
       ...(typeof j.lock === 'string' && /^v1\.[0-9a-f]{16,64}\.[A-Za-z0-9_-]{20,88}$/.test(j.lock) ? { lock: j.lock } : {}),
       ...(Number.isInteger(j.seriesId) && (j.seriesId as number) > 0 ? { seriesId: j.seriesId } : {}),
@@ -1156,13 +1160,31 @@ export function nextWeekly(meta: TournamentMeta, now: number): { start: string; 
   }
 }
 
-/** Next week's tournament: the same in every way but the date. */
+/** How long after a phoenix starts the next one does. */
+export const PHOENIX_MS = 30 * 60_000;
+/** The least notice a phoenix gives: one put up later than this before a start would be missed by everybody. */
+export const PHOENIX_NOTICE_MS = 2 * 60_000;
+
+/**
+ * The next time a phoenix is held: whole half hours after its last start, and
+ * still to come — so one that nobody was there to raise overnight comes back
+ * at its own minutes of the hour when the first visitor arrives.
+ */
+export function nextPhoenix(meta: TournamentMeta, now: number): { start: string; startUtc: string } {
+  const last = Date.parse(meta.startUtc);
+  const steps = Math.max(1, Math.floor((now + PHOENIX_NOTICE_MS - last) / PHOENIX_MS) + 1);
+  const at = new Date(last + steps * PHOENIX_MS);
+  const wall = new Date(at.getTime() + zoneOffsetMinutes(at, meta.timeZone) * 60_000);
+  return { start: wall.toISOString().slice(0, 16), startUtc: at.toISOString() };
+}
+
+/** The next tournament of the series: the same in every way but the date. */
 export function nextInSeries(meta: TournamentMeta, number: number, now: number): TournamentMeta {
-  return { ...meta, ...nextWeekly(meta, now), seriesId: seriesOf(meta, number) };
+  return { ...meta, ...(meta.repeat === 'phoenix' ? nextPhoenix(meta, now) : nextWeekly(meta, now)), seriesId: seriesOf(meta, number) };
 }
 
 /**
- * Weekly tournaments whose latest occurrence has begun and has no successor
+ * Repeating tournaments whose latest occurrence has begun and has no successor
  * yet. A series stops when its latest is closed as not planned, or no longer
  * marked as repeating.
  */
@@ -1203,7 +1225,7 @@ export function staleTournaments(
   for (const n of latest.values()) {
     const f = found.find((x) => x.issue.number === n)!;
     const stopped = f.issue.state === 'closed' && f.issue.state_reason !== 'completed';
-    if (f.meta.repeat === 'weekly' && !stopped) keep.add(n);
+    if (f.meta.repeat && !stopped) keep.add(n);
   }
   return found.filter((f) => {
     if (keep.has(f.issue.number)) return false;
@@ -1228,7 +1250,7 @@ export function seriesDue(found: readonly { issue: { number: number; state: stri
     if (!cur || f.meta.startUtc > cur.meta.startUtc) latest.set(key, f);
   }
   return [...latest.values()]
-    .filter((f) => f.meta.repeat === 'weekly' && now >= Date.parse(f.meta.startUtc)
+    .filter((f) => !!f.meta.repeat && now >= Date.parse(f.meta.startUtc)
       && !(f.issue.state === 'closed' && f.issue.state_reason !== 'completed'))
     .map((f) => f.issue.number);
 }
@@ -1263,6 +1285,8 @@ export function visibleInList(l: { status: Status; meta: TournamentMeta }, now: 
      never finished, rather than finding it gone. */
   if (l.status === 'abandoned') return now - Date.parse(l.meta.startUtc) < playingWindowMs(l.meta) + KEEP_CANCELLED_MS;
   if (l.status === 'finished') return now - Date.parse(l.meta.startUtc) < KEEP_FINISHED_MS;
+  /* A phoenix nobody entered has nothing to say to anybody: the next is already up. */
+  if (l.status === 'cancelled' && l.meta.repeat === 'phoenix') return false;
   if (l.status === 'cancelled') return now - Date.parse(l.meta.startUtc) < KEEP_CANCELLED_MS;
   return true;
 }
@@ -1672,20 +1696,56 @@ export class Directory {
        list of its own accord. */
     /* Never from a tournament that was only skimmed: its result may be
        sitting in comments nobody read, and these are deleted for good. */
-    this.abandoned = out.filter((l) => !l.skimmed && (l.status === 'abandoned' || l.status === 'cancelled') && !visibleInList(l, now));
+    /* Nor the latest of a series that is still to have its next one made: that
+       one is made from it, and without it the series would end. */
+    const awaited = new Set(this.due);
+    this.abandoned = out.filter((l) => !l.skimmed && !awaited.has(l.number) && (l.status === 'abandoned' || l.status === 'cancelled') && !visibleInList(l, now));
     return out.filter((l) => visibleInList(l, now)).sort(byStart);
   }
 
   /** Abandoned tournaments found by the last `list()`, ready to be removed. */
   abandoned: Listing[] = [];
 
-  /** Weekly tournaments the last `list()` found in need of next week's. */
+  /** Repeating tournaments the last `list()` found in need of their next one. */
   due: number[] = [];
 
+  /** One time of a series, for telling whether it has been dealt with: a phoenix can keep its number and move on. */
+  timeOf(number: number): string {
+    return `${number}@${this.series.find((o) => o.number === number)?.meta.startUtc ?? ''}`;
+  }
+
+  /** Ask the relay to put up the next of a series. */
+  private async relayRepeat(number: number): Promise<boolean> {
+    if (!this.relay) return false;
+    const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ act: 'repeat', issue: number }),
+    });
+    return res.ok;
+  }
+
   /**
-   * Put next week's tournament on the list for every series that needs one.
+   * Raise a phoenix from here, as the relay does: moved on to its next time if
+   * nobody wrote on its page, so that a quiet night leaves nothing behind, and
+   * otherwise copied. Only for the list's owner: made by anybody else's token
+   * it would become theirs.
+   */
+  private async raisePhoenix(issue: RawIssue, meta: TournamentMeta, now: number): Promise<boolean> {
+    if (now < Date.parse(meta.startUtc)) return false;
+    if ((await this.whoAmI()).toLowerCase() !== this.repo.owner.toLowerCase()) return false;
+    const next = nextInSeries(meta, issue.number, now);
+    if (issue.state === 'open' && issue.comments === 0 && (await this.comments(issue.number)).length === 0) {
+      await this.req(this.api(`/issues/${issue.number}`), 'PATCH', { body: issueBody(next) });
+    } else await this.create(next);
+    return true;
+  }
+
+  /**
+   * Put the next tournament on the list for every series that needs one.
    * With a token it is created here; otherwise the relay does it, checking
-   * for itself that it is due. Returns how many were asked for.
+   * for itself that it is due. A phoenix goes to the relay first, token or
+   * not: it comes round so often that two pages would often make it twice.
+   * Returns how many were asked for.
    */
   async continueSeries(now: number = Date.now()): Promise<number> {
     const due = this.due;
@@ -1696,14 +1756,12 @@ export class Directory {
         if (this.token) {
           const issue = await this.req<RawIssue>(this.api(`/issues/${number}`));
           const meta = parseMeta(issue.body);
-          if (!meta || meta.repeat !== 'weekly') continue;
-          await this.create(nextInSeries(meta, number, now));
+          if (!meta?.repeat) continue;
+          if (meta.repeat === 'phoenix') {
+            if (!await this.relayRepeat(number).catch(() => false) && !await this.raisePhoenix(issue, meta, now)) continue;
+          } else await this.create(nextInSeries(meta, number, now));
         } else if (this.relay) {
-          const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ act: 'repeat', issue: number }),
-          });
-          if (!res.ok) continue;
+          if (!await this.relayRepeat(number)) continue;
         } else continue;
         asked++;
       } catch { /* somebody else's visit will try again */ }
@@ -1737,10 +1795,10 @@ export class Directory {
     const full = await this.get(l.number);
     if (full.registrations === null) throw new Error('The entry list could not be read, so the tournament was not deleted. Try again in a minute.');
     if (full.registrations.length > 0) throw new EntrantsError(full.registrations.length);
-    if (full.meta.repeat === 'weekly' || full.meta.seriesId !== undefined) {
+    if (full.meta.repeat || full.meta.seriesId !== undefined) {
       const key = seriesOf(full.meta, full.number);
       for (const o of this.series) {
-        if (o.number === full.number || seriesOf(o.meta, o.number) !== key || o.meta.repeat !== 'weekly') continue;
+        if (o.number === full.number || seriesOf(o.meta, o.number) !== key || !o.meta.repeat) continue;
         const { repeat: _gone, ...rest } = o.meta;
         await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
       }
@@ -1813,7 +1871,7 @@ export class Directory {
       if (!c || o.meta.startUtc > c.meta.startUtc) latest.set(k, o);
     }
     for (const o of latest.values()) {
-      if (o.meta.repeat !== 'weekly') continue;
+      if (!o.meta.repeat) continue;
       const { repeat: _gone, ...rest } = o.meta;
       await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
     }
@@ -1827,10 +1885,13 @@ export class Directory {
     return { deleted, closed };
   }
 
-  /** Stop a weekly tournament repeating after this one. Needs a token that may edit it. */
+  /** Stop a tournament repeating after this one. Needs a token that may edit it. */
   async stopRepeating(l: Listing): Promise<void> {
     if (!this.token) throw new Error('A token is needed to change this tournament.');
-    const { repeat: _gone, ...rest } = l.meta;
+    /* Read afresh: a phoenix may have moved on since the list was read, and
+       must not be sent back to a time already gone. */
+    const meta = parseMeta((await this.req<RawIssue>(this.api(`/issues/${l.number}`))).body) ?? l.meta;
+    const { repeat: _gone, ...rest } = meta;
     await this.req(this.api(`/issues/${l.number}`), 'PATCH', { body: issueBody(rest) });
   }
 

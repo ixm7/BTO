@@ -855,9 +855,9 @@ async function refresh(expect?: number): Promise<void> {
     }
     await sweepAbandoned(d);
     void saturdayTidyUp(d);
-    /* Weekly tournaments: once this week's has begun, put next week's up. */
-    d.due = d.due.filter((n) => !continued.has(n));
-    for (const n of d.due) continued.add(n);
+    /* Repeating tournaments: once this one has begun, put the next one up. */
+    d.due = d.due.filter((n) => Date.now() - (continued.get(d.timeOf(n)) ?? 0) > ASK_AGAIN_MS);
+    for (const n of d.due) continued.set(d.timeOf(n), Date.now());
     if (await d.continueSeries()) {
       await sleep(1500);
       listings = await d.list();
@@ -887,8 +887,9 @@ async function refresh(expect?: number): Promise<void> {
   if (openAgain && !node) void route();
 }
 
-/** Weekly tournaments this page has already asked to continue, so it asks once. */
-const continued = new Set<number>();
+/** Repeating tournaments this page has asked to continue, and when: it asks again only if nothing came of it. */
+const continued = new Map<string, number>();
+const ASK_AGAIN_MS = 2 * 60_000;
 
 /*
  * The Saturday tidy-up. The first time the site's owner opens it on a
@@ -1383,6 +1384,12 @@ function countdownCue(l: Listing | null | undefined, mine: boolean): void {
 const weekdayOf = (l: Listing): string =>
   new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: l.meta.timeZone }).format(new Date(l.meta.startUtc));
 
+/** Whether this is the owner of the tournament list, by the token in Settings. */
+const isOwner = (): boolean => {
+  const me = settings.githubLogin.trim().toLowerCase();
+  return !!settings.token && !!me && settings.repo.split('/')[0]?.trim().toLowerCase() === me;
+};
+
 /** Whoever can edit the tournament's page: its author, or the repository owner. */
 function canStop(l: Listing): boolean {
   const d = directory();
@@ -1485,7 +1492,7 @@ async function stopSeries(l: Listing): Promise<void> {
   if (!d) return;
   const key = l.meta.seriesId ?? l.number;
   const these = (listings ?? [l]).filter((x) => (x.meta.seriesId ?? x.number) === key
-    && x.meta.repeat === 'weekly' && x.meta.startUtc >= l.meta.startUtc);
+    && !!x.meta.repeat && x.meta.startUtc >= l.meta.startUtc);
   if (!these.some((x) => x.number === l.number)) these.push(l);
   try {
     for (const x of these) await d.stopRepeating(x);
@@ -1499,7 +1506,7 @@ async function stopSeries(l: Listing): Promise<void> {
  * it: every time still to come that the same filling-in of the form made,
  * hour by hour, day by day, and week by week.
  */
-interface Schedule { count: number; first: string; last: string; weekly: boolean; days: string[]; hourly: boolean; from: string; to: string; perDay: number }
+interface Schedule { count: number; first: string; last: string; weekly: boolean; phoenix: boolean; days: string[]; hourly: boolean; from: string; to: string; perDay: number }
 
 function scheduleOf(l: Listing): Schedule | null {
   const d = directory();
@@ -1522,9 +1529,10 @@ function scheduleOf(l: Listing): Schedule | null {
   const busiest = [...perDate.entries()].find(([, n]) => n === perDay)?.[0];
   const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: localTimeZone() });
   const times = these.filter((x) => date.format(new Date(x.meta.startUtc)) === busiest).map((x) => new Date(x.meta.startUtc));
-  if (these.length <= 1 && !weekly) return null;
+  const phoenix = these.some((x) => x.meta.repeat === 'phoenix');
+  if (these.length <= 1 && !weekly && !phoenix) return null;
   return {
-    count: these.length, weekly, days, hourly, perDay,
+    count: these.length, weekly, phoenix, days, hourly, perDay,
     from: times[0] ? clock.format(times[0]) : '', to: times.length ? clock.format(times[times.length - 1]!) : '',
     first: these[0]?.meta.startUtc ?? l.meta.startUtc,
     last: these[these.length - 1]?.meta.startUtc ?? l.meta.startUtc,
@@ -1535,6 +1543,7 @@ function scheduleOf(l: Listing): Schedule | null {
 function scheduleWords(s: Schedule): string {
   const list = (xs: string[]): string => xs.length < 2 ? (xs[0] ?? '')
     : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  if (s.phoenix) return 'every half hour, until it is stopped';
   const parts: string[] = [];
   if (s.hourly) parts.push(`every hour from ${s.from} to ${s.to} (${s.perDay} a day)`);
   if (s.days.length === 7) parts.push('every day');
@@ -1545,7 +1554,9 @@ function scheduleWords(s: Schedule): string {
 
 function deleteButton(l: Listing): HTMLElement {
   const s = scheduleOf(l);
-  const tip = s
+  const tip = s?.phoenix
+    ? 'Delete this tournament.\nIt comes back every half hour: Delete also stops that.\nThe Delete runs only if it has zero registrations.'
+    : s
     ? ['Delete this tournament.',
       `It repeats (${scheduleWords(s)}): Delete removes all of its scheduled times, not just this one.`,
       ...(s.weekly ? ['It also stops the weekly repeat.'] : []),
@@ -1574,13 +1585,14 @@ async function askDelete(l: Listing): Promise<void> {
   const many = these.length > 1;
   const first = these[0]?.meta.startUtc ?? l.meta.startUtc;
   const last = these[these.length - 1]?.meta.startUtc ?? l.meta.startUtc;
-  const repeats = these.some((x) => x.meta.repeat === 'weekly');
+  const repeats = these.some((x) => !!x.meta.repeat);
   const s = scheduleOf(l);
   dialog('Delete Tournament?', (close) => h('div',
     many
       ? h('p', `${l.meta.name} will be deleted: all ${these.length} times it is still to be held, from ${at(first)} to ${at(last)}.`)
       : h('p', `${l.meta.name}, starting ${at(l.meta.startUtc)}, will be deleted.`),
-    s ? h('div.note', { style: 'margin:0 0 10px' },
+    s?.phoenix ? h('p', 'It will also stop coming back every half hour. Ones already started stay, with their results.')
+    : s ? h('div.note', { style: 'margin:0 0 10px' },
       h('p', { style: 'margin:0 0 6px' }, h('b', 'How Delete works for a repeating tournament')),
       h('ul', { style: 'margin:0;padding-left:1.2em' },
         h('li', `This tournament was set up with one schedule: ${scheduleWords(s)}. `
@@ -1912,7 +1924,7 @@ function detailView(l: Listing): HTMLElement {
         h('dt', 'Boards'), ((controls) => h('dd', `${boardCount(l.meta)}:  ${boardsText(l.meta)}`,
           l.boards ? h('span.muted', ` \u00b7 from the director's own file${controls ? ', and can still be changed' : ''}`) : null,
           controls))(boardControls(l)),
-        l.meta.repeat === 'weekly' ? [h('dt', 'Repeats'), h('dd', `Every ${weekdayOf(l)} at the same time`,
+        l.meta.repeat ? [h('dt', 'Repeats'), h('dd', l.meta.repeat === 'phoenix' ? 'Every half hour' : `Every ${weekdayOf(l)} at the same time`,
           canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null,),
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
@@ -3489,6 +3501,10 @@ function openCreate(from?: Listing, replace = false): void {
       let release = (): void => {};
       try {
         const hourly = (f.elements.namedItem('hourly') as HTMLInputElement).checked;
+        const phoenix = isOwner() && !!(f.elements.namedItem('phoenix') as HTMLInputElement | null)?.checked;
+        if (phoenix && (hourly || (f.elements.namedItem('weekly') as HTMLInputElement).checked)) {
+          throw new Error('A phoenix tournament already repeats every half hour. Untick the other repeats, or untick Phoenix.');
+        }
         const from = Number(val(f, 'from')), to = Number(val(f, 'to'));
         if (hourly && to < from) throw new Error('The last hour comes before the first one');
         /* The director is whoever is making it. The field asked for a name
@@ -3504,11 +3520,11 @@ function openCreate(from?: Listing, replace = false): void {
           idleTimeoutSec: Number(val(f, 'idle')),
           scoring: val(f, 'type') === 'imps' ? 'imps' as const : 'matchpoints' as const,
           ...(val(f, 'robots') === '2/1' ? { robots: '2/1' as const } : {}),
-          ...((f.elements.namedItem('weekly') as HTMLInputElement).checked ? { repeat: 'weekly' as const } : {}),
+          ...(phoenix ? { repeat: 'phoenix' as const } : (f.elements.namedItem('weekly') as HTMLInputElement).checked ? { repeat: 'weekly' as const } : {}),
           /* Everything this one filling-in makes is one tournament, to delete as one. */
           batch: randomSeed(),
         };
-        const days = WEEKDAYS.filter((x) => (f.elements.namedItem(`day-${x.day}`) as HTMLInputElement | null)?.checked).map((x) => x.day);
+        const days = phoenix ? [] : WEEKDAYS.filter((x) => (f.elements.namedItem(`day-${x.day}`) as HTMLInputElement | null)?.checked).map((x) => x.day);
         const hours = hourly ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [];
         const starts = repeatStarts(val(f, 'start'), days, hours);
         /* Everything is checked before anything is made, so a form that is
@@ -3613,6 +3629,12 @@ function openCreate(from?: Listing, replace = false): void {
         m?.lock
           ? 'The tournament this came from has a password, and it cannot be carried over: only a signature of it is kept, and that cannot be read back. Set one here to lock this one too.'
           : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
+      isOwner() ? h('label.check', {
+        'data-tip': 'As each one starts, the next appears on the list, starting half an hour later. '
+          + 'A start at 10:15 repeats at 10:45, 11:15, 11:45, and so on, until you stop or delete it. '
+          + 'Only you, as the owner of this site, see this option.',
+      }, h('input', { type: 'checkbox', name: 'phoenix', checked: m?.repeat === 'phoenix' }),
+        'Phoenix: comes back every half hour') : null,
       h('label.check', {
         'data-tip': 'Once each week\u2019s tournament starts, next week\u2019s appears on the list, ready for players to register.',
       }, h('input', { type: 'checkbox', name: 'weekly', checked: m?.repeat === 'weekly' }),

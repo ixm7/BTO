@@ -290,15 +290,21 @@ async function alreadyThere(owner, repo, issue, env, mark) {
   return false;
 }
 
-/* ------------------------------------------------------- weekly series */
+/* ---------------------------------------------------- repeating series */
 
 const META_RE = /<!--\s*bridge-tournament\s*([\s\S]*?)-->/;
 
+/** A phoenix comes back this long after each start, and is never put up with less notice than this. */
+const PHOENIX_MS = 30 * 60 * 1000;
+const PHOENIX_NOTICE_MS = 2 * 60 * 1000;
+
 /**
- * Put next week's copy of a weekly tournament on the list. Anybody's browser
+ * Put the next of a repeating tournament on the list. Anybody's browser
  * may ask, so everything is checked here against GitHub itself: that it
  * repeats, that its start has passed, that the series has not been stopped,
- * and that next week's is not there already. Nothing in the request is used
+ * and that the next is not there already. A phoenix, which comes back every
+ * half hour, is only raised for the repository's owner, and one nobody entered
+ * is moved on to its next time rather than copied. Nothing in the request is used
  * but the issue number.
  */
 async function repeat(issue, url, env, ctx) {
@@ -310,7 +316,9 @@ async function repeat(issue, url, env, ctx) {
   if (found.pull_request || !m) throw new Refusal('No such tournament.', 404);
   let meta;
   try { meta = JSON.parse(m[1]); } catch { throw new Refusal('No such tournament.', 404); }
-  if (meta.repeat !== 'weekly') throw new Refusal('That tournament does not repeat.', 409);
+  const phoenix = meta.repeat === 'phoenix';
+  if (meta.repeat !== 'weekly' && !phoenix) throw new Refusal('That tournament does not repeat.', 409);
+  if (phoenix && String(found.user && found.user.login).toLowerCase() !== owner.toLowerCase()) throw new Refusal('Only the owner of this list can run a phoenix tournament.', 403);
   if (found.state === 'closed' && found.state_reason !== 'completed') throw new Refusal('That series has been stopped.', 409);
   const now = Date.now();
   if (!(now >= Date.parse(meta.startUtc))) throw new Refusal('Not due yet.', 409);
@@ -328,18 +336,40 @@ async function repeat(issue, url, env, ctx) {
     if (theirs === series && String(o.startUtc) > String(meta.startUtc)) return json({ ok: true, number: other.number, existed: true });
   }
 
-  const next = { ...meta, ...nextWeekly(meta, now), seriesId: series };
+  const next = { ...meta, ...(phoenix ? nextPhoenix(meta, now) : nextWeekly(meta, now)), seriesId: series };
   const startRow = `| **Start** | ${next.start.replace('T', ' ')} (${next.timeZone}) — ${next.startUtc.slice(0, 16).replace('T', ' ')} UTC |`;
   const body = (found.body || '')
     .replace(/^\| \*\*Start\*\* \|.*$/m, startRow)
     .replace(META_RE, `<!-- bridge-tournament\n${JSON.stringify(next, null, 1)}\n-->`);
+
+  /* Nobody entered: the same page takes the next time, and a quiet night
+     leaves no string of empty tournaments behind. */
+  if (phoenix && found.state === 'open' && found.comments === 0) {
+    const said = await github(`/repos/${owner}/${repo}/issues/${issue}/comments?per_page=1`, env);
+    if (said.ok && (await said.json()).length === 0) {
+      const moved = await github(`/repos/${owner}/${repo}/issues/${issue}`, env, { method: 'PATCH', body: JSON.stringify({ body }) });
+      if (!moved.ok) throw new Refusal(`The tournament could not be moved to its next time (error ${moved.status}).`, 502);
+      ctx.waitUntil(forget(url.origin, owner, repo, issue));
+      return json({ ok: true, number: issue, moved: true });
+    }
+  }
+
   const made = await github(`/repos/${owner}/${repo}/issues`, env, {
     method: 'POST', body: JSON.stringify({ title: found.title, body }),
   });
-  if (!made.ok) throw new Refusal(`Next week's tournament could not be created (error ${made.status}).`, 502);
+  if (!made.ok) throw new Refusal(`The next tournament could not be created (error ${made.status}).`, 502);
   const created = await made.json();
   ctx.waitUntil(forget(url.origin, owner, repo, created.number));
   return json({ ok: true, number: created.number });
+}
+
+/** Whole half hours after its last start, and still to come — as the app works it out. */
+export function nextPhoenix(meta, now) {
+  const last = Date.parse(meta.startUtc);
+  const steps = Math.max(1, Math.floor((now + PHOENIX_NOTICE_MS - last) / PHOENIX_MS) + 1);
+  const at = new Date(last + steps * PHOENIX_MS);
+  const wall = new Date(at.getTime() + zoneOffsetMinutes(at, String(meta.timeZone || 'UTC')) * 60000);
+  return { start: wall.toISOString().slice(0, 16), startUtc: at.toISOString() };
 }
 
 /** Same wall-clock time, whole weeks on, after now — as the app works it out. */
