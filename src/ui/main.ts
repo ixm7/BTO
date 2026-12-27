@@ -933,7 +933,8 @@ const sweptAlready = new Set<number>();
  */
 async function sweepAbandoned(d: Directory): Promise<void> {
   if (!d.canWrite) return;
-  d.abandoned = d.abandoned.filter((l) => !sweptAlready.has(l.number));
+  /* A few at a time, so that GitHub does not take them for a flood: the next reading of the list takes the next few. */
+  d.abandoned = d.abandoned.filter((l) => !sweptAlready.has(l.number)).slice(0, 20);
   if (d.abandoned.length === 0) return;
   for (const l of d.abandoned) sweptAlready.add(l.number);
 

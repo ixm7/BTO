@@ -927,6 +927,8 @@ export function playingWindowMs(meta: TournamentMeta): number {
 
 /** How many hundreds of tournaments a list will hold. */
 const LIST_PAGES = 4;
+/** And at most this many more of open ones older than those, which is far more than a tidy list has. */
+const OLDER_PAGES = 20;
 
 /** How many tournaments are read at a time once the list is up. */
 const READ_AT_ONCE = 6;
@@ -1614,12 +1616,31 @@ export class Directory {
     return cs;
   }
 
+  /**
+   * Every open tournament made before the newest few hundred. What is coming
+   * up must be on the list however many have been made since: one left out
+   * would not only be missing, its next time would never be made. Oldest
+   * first, so that it ends where the pages already read begin.
+   */
+  private async olderOpen(read: readonly RawIssue[]): Promise<RawIssue[]> {
+    const have = new Set(read.map((x) => x.number));
+    const from = Math.min(...have);
+    const out: RawIssue[] = [];
+    for (let page = 1; page <= OLDER_PAGES; page++) {
+      const batch = await this.req<RawIssue[]>(this.api(`/issues?state=open&per_page=100&sort=created&direction=asc&page=${page}`));
+      out.push(...batch.filter((x) => x.number < from && !have.has(x.number)));
+      if (batch.length < 100 || batch.some((x) => x.number >= from)) break;
+    }
+    return out;
+  }
+
   /** All tournaments in the repository, soonest upcoming first, then past ones newest first. */
   async list(now: number = Date.now(), onPartial?: (listings: Listing[]) => void): Promise<Listing[]> {
     /* A club that runs something every hour has hundreds of these, so the
        list is read a page at a time until it runs out or reaches the most a
        list is worth showing. */
     const issues: RawIssue[] = [];
+    let older = true;
     for (let page = 1; page <= LIST_PAGES; page++) {
       /* The first page is asked for without a page number, which is the
          address the relay empties from its cache when somebody registers.
@@ -1628,8 +1649,9 @@ export class Directory {
       const q = `/issues?state=all&per_page=100&sort=created&direction=desc${page === 1 ? '' : `&page=${page}`}`;
       const batch = await this.req<RawIssue[]>(this.api(q));
       issues.push(...batch);
-      if (batch.length < 100) break;
+      if (batch.length < 100) { older = false; break; }
     }
+    if (older) issues.push(...await this.olderOpen(issues));
     const found: { issue: RawIssue; meta: TournamentMeta }[] = [];
     for (const issue of issues) {
       if (issue.pull_request) continue;
