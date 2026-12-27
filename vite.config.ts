@@ -25,6 +25,6 @@ export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [stamp()],
-  build: { target: 'es2022', outDir: 'dist', sourcemap: true },
+  build: { target: 'es2022', outDir: 'dist', sourcemap: true, rollupOptions: { input: ['index.html', 'learn/index.html'] } },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

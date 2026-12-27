@@ -4953,7 +4953,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
   }
   if (state && reviewing) {
     return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId), ...checkView(state.config.robots) }, {
-      ...(state.finished ? { check: setCheck } : {}),
+      ...(state.finished ? { check: setCheck, openLesson: openLearn } : {}),
       pickBoard: (b) => { recBoard = b; recTable = null; render(); },
       pickTable: (t) => { recTable = t; render(); },
       showLineExample: openLineExample,
@@ -5116,7 +5116,7 @@ function render(): void {
     : room && (awaitingStart || session) && !node ? waitingRoom(room)
     : node && room ? roomView(node, room)
     : detail ? detailView(detail)
-    : opening !== null ? openingView() : learning() ? learnView() : directoryView();
+    : opening !== null ? openingView() : directoryView();
   /*
    * Everything but the felt is held in. A page of panels stretched across a
    * large window stands its columns an inch apart and is read worse for the
@@ -5144,8 +5144,8 @@ function render(): void {
     onDetail ? null : noticeTag(),
     inviteBanner(),
     view));
-  /* What is kept and put back, a lesson or its search box, loses its place in passing. */
-  if (held instanceof HTMLElement && held.isConnected && held !== document.activeElement && held.closest('.learn, .learn-menu')) held.focus({ preventScroll: true });
+  /* What is kept and put back, the lessons' search box, loses its place in passing. */
+  if (held instanceof HTMLElement && held.isConnected && held !== document.activeElement && held.closest('.learn-menu')) held.focus({ preventScroll: true });
 }
 
 /**
@@ -5306,18 +5306,14 @@ function toList(): void {
   else void route();
 }
 
-/* ---- lessons ----
-   `#learn` is the list of topics and `#learn=michaels` one of them. The page
-   is fetched the first time it is asked for. It keeps its own element, which
-   is put back at every redraw, so a quiz is not disturbed by the clock. */
-let learn: import('./learn').LearnPage | null = null;
-let learnFailed = false;
-const learning = (): boolean => /^#learn(=|$)/.test(location.hash);
+/*
+ * The lessons are a page of their own, in a tab of their own: see learnEntry.ts
+ * for why. The one tab is used again for the next lesson.
+ */
 function openLearn(topic?: string): void {
-  const to = typeof topic === 'string' ? `learn=${topic}` : 'learn';
-  if (location.hash === `#${to}`) void route(); else location.hash = to;
+  window.open(`learn/${typeof topic === 'string' ? `#${topic}` : ''}`, 'bridge-break-learn')?.focus();
 }
-/** Not from a table or a room, which would stay on the screen in its place. */
+/** Not while playing: the lessons are for before and after. */
 const canLearn = (): boolean => !node && !room && !inLiveTournament();
 
 /* The Learn button on a wide screen: a menu of the categories, and a box that
@@ -5338,7 +5334,7 @@ function learnMenu(): HTMLElement {
     },
   },
   h('button', {
-    'aria-haspopup': 'true', 'aria-expanded': String(learnOpen), title: 'Short lessons and quizzes',
+    'aria-haspopup': 'true', 'aria-expanded': String(learnOpen), title: 'Short lessons and quizzes, in a tab of their own',
     onclick: () => {
       if (learnOpen) { close(); return; }
       learnOpen = true;
@@ -5351,27 +5347,11 @@ function learnMenu(): HTMLElement {
   learnOpen ? h('div.menu', learnFind, SECTIONS.map((s) => h('button', { type: 'button', onclick: () => pick(s.id) },
     s.name, isReady(s) ? null : h('span.soon', 'Coming soon')))) : null);
 }
-async function loadLearn(): Promise<void> {
-  try {
-    learnFailed = false;
-    learn ??= new (await import('./learn')).LearnPage((topic) => { location.hash = topic ? `learn=${topic}` : 'learn'; }, toList);
-    if (!learning()) return;
-    learn.open(/^#learn=([a-z0-9]+)$/.exec(location.hash)?.[1] ?? null);
-  } catch { learnFailed = true; }
-  render();
-}
-function learnView(): HTMLElement {
-  if (learn) return learn.el;
-  return h('div.panel', learnFailed
-    ? ['The lessons could not be loaded. ', h('button', { onclick: () => void loadLearn() }, 'Try Again')]
-    : h('p.muted', 'Opening the lessons\u2026'));
-}
-
 async function route(): Promise<void> {
   if (takeScannedKit()) { openSettings(); return; }
   const number = addressed();
   openAgain = false;
-  if (number === null) { detail = null; opening = null; render(); if (learning()) void loadLearn(); return; }
+  if (number === null) { detail = null; opening = null; render(); return; }
   detail = listings?.find((l) => l.number === number) ?? null;
   opening = detail ? null : number;
   render();
@@ -5451,23 +5431,9 @@ setInterval(() => {
 const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
 watchOnline(() => render(), settings.transport !== 'local');
-/* A lesson needs nothing from the relay: opened by its address, it is there at once. */
-if (learning()) void loadLearn();
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
 /* On opening — a tab Chrome restored from its cache is old from the start —
    and every few minutes after, for a tab that stays open across a deploy. */
 void checkBuild();
 setInterval(() => { void checkBuild(); }, 5 * 60_000);
-/*
- * A newcomer is asked for a name, but not on top of a lesson: that needs no
- * name, and they may have followed a link straight to it. Then it waits until
- * they go on to the tournaments.
- */
-let askedName = false;
-const askName = (): void => {
-  if (askedName || settings.name || learning()) return;
-  askedName = true;
-  openSettings();
-};
-window.addEventListener('hashchange', askName);
-askName();
+if (!settings.name) openSettings();

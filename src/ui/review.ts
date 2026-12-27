@@ -262,7 +262,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
             h('li', callWords(d.system), ` \u2013 ${meaning(d.system, d.says)}`),
             h('li', callWords(d.call), d.passedForcing ? ' \u2013 partner\u2019s last call was forcing, so it asked you to bid again.' : ` \u2013 ${meaning(d.call, d.shows)}`)),
           d.close ? h('p', 'Your call fits this hand too, or would with a point more or less.') : null,
-          lesson ? h('p', h('button.link', { type: 'button', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
+          lesson ? h('p', h('button.link', { type: 'button', title: 'Opens in a new tab', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
       : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
     unlike.length ? h('p.checklist', `Your bidding on Board${unlike.length > 1 ? 's' : ''} `, list, ` doesn\u2019t match the ${name} robots\u2019 bidding.`) : null,
