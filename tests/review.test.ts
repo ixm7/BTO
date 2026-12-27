@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseCall, chooseCard } from '../src/engine/bot';
 import { planConfig } from '../src/tournament/plan';
-import { boardComplete, cardTotal, pairOf, reviewBoard, scorecard } from '../src/tournament/review';
+import { boardComplete, cardTotal, pairOf, placeOf, reviewBoard, scorecard } from '../src/tournament/review';
 import { reduce, standings, turnAt, type LobbyPlayer, type TState } from '../src/tournament/state';
 
 const roster = (n: number): LobbyPlayer[] =>
@@ -37,6 +37,18 @@ function oneTableAhead(players: number): { state: TState; board: number } {
   }
   return { state, board: state.results[0]!.board };
 }
+
+describe('which seat is the reader\'s', () => {
+  it('is found for everybody in the draw, by the name they entered under', () => {
+    const s = played(8, 1);
+    for (const p of s.config.pairs) for (const [i, x] of p.players.entries()) {
+      expect(placeOf(s, x.id)).toBe(i);
+      const r = s.results.find((q) => s.config.pairs[q.nsPair] === p)!;
+      if (r) expect(s.tables.find((t) => t.index === r.table)!.seats[i === 0 ? 'N' : 'S']!.id).toBe(x.id);
+    }
+    expect(placeOf(s, 'this-browser')).toBeNull();
+  });
+});
 
 describe('a board the field has not finished', () => {
   it('is not complete while another table can still play it', () => {

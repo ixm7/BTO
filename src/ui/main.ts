@@ -7,7 +7,7 @@ import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, lo
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
 import { planConfig, unmannedTables } from '../tournament/plan';
-import { cardImps, cardTotal, impText, pairOf, scorecard } from '../tournament/review';
+import { cardImps, cardTotal, impText, pairOf, placeOf, scorecard } from '../tournament/review';
 import { collect, describe, pack, unpack } from './backup';
 import { qrSvg } from './qr';
 import { auctionTable, ddCell, ddHead, dealDiagram, renderRecords, type RecordsMode } from './review';
@@ -4952,8 +4952,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
     } else if (!revealPrimed) revealPrimed = true;
   }
   if (state && reviewing) {
-    const place = state.config.pairs.find((p) => p.id === myPair)?.players.findIndex((p) => p.id === settings.playerId) ?? -1;
-    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: place === 0 || place === 1 ? place : null, ...checkView(state.config.robots) }, {
+    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId), ...checkView(state.config.robots) }, {
       ...(state.finished ? { check: setCheck } : {}),
       pickBoard: (b) => { recBoard = b; recTable = null; render(); },
       pickTable: (t) => { recTable = t; render(); },
@@ -4970,7 +4969,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       h('p.muted', settings.transport === 'local'
         ? 'Connection: this browser only. Open this page in more tabs and enter the same room to add players.'
         : 'Players connect directly to each other. It can take a few seconds for everyone to appear.'),
-      h('div.table-scroll', h('table.list', h('tbody', lobby.map((p, i) => h(`tr${p.id === settings.playerId ? '.me' : ''}`,
+      h('div.table-scroll', h('table.list', h('tbody', lobby.map((p, i) => h(`tr${p.id === n.me.playerId ? '.me' : ''}`,
         h('td.num', i + 1), h('td', p.name), h('td.muted', p.pairCode ? `pair: ${p.pairCode}` : '')))))),
       h('p', `Starting now would make ${tables} table${tables === 1 ? '' : 's'}; robots fill any empty seats.`),
       n.isCoordinator

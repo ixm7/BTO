@@ -103,6 +103,13 @@ export function pairOf(state: TState, playerId: string): number | null {
   return null;
 }
 
+/** Which of the pair they are: 0 sits North or East, 1 South or West. Null if they are not in the draw. */
+export function placeOf(state: TState, playerId: string): 0 | 1 | null {
+  const pair = pairOf(state, playerId);
+  if (pair === null) return null;
+  return state.config.pairs[pair]!.players[0]?.id === playerId ? 0 : 1;
+}
+
 export const pairAt = (state: TState, index: number): Pair | undefined => state.config.pairs[index];
 
 /**
