@@ -1178,6 +1178,19 @@ export function nextPhoenix(meta: TournamentMeta, now: number): { start: string;
   return { start: wall.toISOString().slice(0, 16), startUtc: at.toISOString() };
 }
 
+/**
+ * Where a new phoenix starts unless its director says otherwise: the coming
+ * quarter past or quarter to the hour, on the clock of its own time zone, with
+ * five minutes at least for somebody to see it.
+ */
+export function firstPhoenix(timeZone: string, now: number): string {
+  const from = now + 5 * 60_000;
+  const wall = from + zoneOffsetMinutes(new Date(from), timeZone) * 60_000;
+  const quarter = 15 * 60_000;
+  const at = Math.ceil((wall - quarter) / PHOENIX_MS) * PHOENIX_MS + quarter;
+  return new Date(at).toISOString().slice(0, 16);
+}
+
 /** The next tournament of the series: the same in every way but the date. */
 export function nextInSeries(meta: TournamentMeta, number: number, now: number): TournamentMeta {
   return { ...meta, ...(meta.repeat === 'phoenix' ? nextPhoenix(meta, now) : nextWeekly(meta, now)), seriesId: seriesOf(meta, number) };

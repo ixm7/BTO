@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { nextPhoenix as relayNext } from '../relay/worker.js';
-import { Directory, issueBody, makeMeta, nextInSeries, nextPhoenix, parseMeta, seriesDue, staleTournaments, visibleInList, type FetchLike } from '../src/directory/github';
+import { Directory, firstPhoenix, issueBody, makeMeta, nextInSeries, nextPhoenix, parseMeta, seriesDue, staleTournaments, visibleInList, type FetchLike } from '../src/directory/github';
 
 const meta = makeMeta({
   name: 'Phoenix', director: 'Ido', start: '2027-01-05T13:15', timeZone: 'America/New_York',
@@ -74,6 +74,15 @@ describe('a phoenix tournament', () => {
       m = n;
     }
     expect(m.start.slice(0, 10)).toBe('2026-11-02');
+  });
+
+  it('starts, unless told otherwise, at the coming quarter past or to', () => {
+    const f = (utc: string, tz = 'America/New_York'): string => firstPhoenix(tz, Date.parse(utc));
+    expect(f('2026-12-27T12:06:00Z')).toBe('2026-12-27T07:15');
+    expect(f('2026-12-27T12:10:00Z')).toBe('2026-12-27T07:15');
+    expect(f('2026-12-27T12:11:00Z')).toBe('2026-12-27T07:45');
+    expect(f('2026-12-28T04:50:00Z')).toBe('2026-12-28T00:15'); // over midnight
+    expect(f('2026-12-27T12:06:00Z', 'Asia/Kathmandu')).toBe('2026-12-27T18:15');
   });
 
   it('is written on the page and read back', () => {

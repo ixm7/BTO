@@ -1,7 +1,7 @@
 import { SECTIONS, isReady } from '../learn/sections';
 import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { firstPhoenix, CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, overlap, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, repeatStarts, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -3492,7 +3492,7 @@ function openCreate(from?: Listing, replace = false): void {
     const tomorrow = m
       ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(soon)
       : `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}`;
-    const defaultStart = old ? (these[0]?.meta.start ?? old.meta.start).slice(0, 16) : m
+    const defaultStart = m?.repeat === 'phoenix' && isOwner() ? firstPhoenix(tz, Date.now()) : old ? (these[0]?.meta.start ?? old.meta.start).slice(0, 16) : m
       ? `${tomorrow}T${(m.start.split('T')[1] ?? '19:30').slice(0, 5)}`
       : `${tomorrow}T19:30`;
     const form = h('form.grid', { onsubmit: async (e: Event) => {
@@ -3631,9 +3631,17 @@ function openCreate(from?: Listing, replace = false): void {
           : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
       isOwner() ? h('label.check', {
         'data-tip': 'As each one starts, the next appears on the list, starting half an hour later. '
+          + 'Ticking this sets the start to the next quarter past or quarter to the hour; you can change it. '
           + 'A start at 10:15 repeats at 10:45, 11:15, 11:45, and so on, until you stop or delete it. '
           + 'Only you, as the owner of this site, see this option.',
-      }, h('input', { type: 'checkbox', name: 'phoenix', checked: m?.repeat === 'phoenix' }),
+      }, h('input', { type: 'checkbox', name: 'phoenix', checked: m?.repeat === 'phoenix',
+        /* The form opens on tomorrow evening, which is no use to one meant to
+           be always about to start. It can still be changed. */
+        onchange: (e: Event) => {
+          const box = e.currentTarget as HTMLInputElement;
+          if (!box.checked || !box.form) return;
+          (box.form.elements.namedItem('start') as HTMLInputElement).value = firstPhoenix(val(box.form, 'tz'), Date.now());
+        } }),
         'Phoenix: comes back every half hour') : null,
       h('label.check', {
         'data-tip': 'Once each week\u2019s tournament starts, next week\u2019s appears on the list, ready for players to register.',
