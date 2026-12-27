@@ -232,6 +232,22 @@ const callWords = (c: Call): HTMLElement => {
 };
 const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) && !/^(Jacoby|Michaels|Blackwood|Stayman|Ingberman)/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
+/* Same, close or different: signs that compare, where a tick and a warning
+   triangle would sound like right and wrong. */
+const MARKS = {
+  same: ['\u2713', 'same bidding'],
+  close: ['\u2248', 'a close decision'],
+  different: ['\u2260', 'different bidding'],
+} as const;
+
+/** Beside a board's number while bidding is being checked. Nothing where there was no call to compare. */
+function checkMark(c: BiddingCheck | null): HTMLElement | null {
+  if (!c || (!c.differs && c.calls === 0)) return null;
+  const kind = !c.differs ? 'same' : c.differs.close ? 'close' : 'different';
+  const [sign, words] = MARKS[kind];
+  return h(`span.mark.${kind}`, { role: 'img', 'aria-label': words, title: words[0]!.toUpperCase() + words.slice(1) }, sign);
+}
+
 /**
  * The reader's own calls beside the system's. It never says that a call was
  * wrong: it says what the system would have done and why, and which calls
@@ -266,6 +282,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
       : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
     unlike.length ? h('p.checklist', `Your bidding on Board${unlike.length > 1 ? 's' : ''} `, list, ` doesn\u2019t match the ${name} robots\u2019 bidding.`) : null,
+    h('p.markkey', Object.entries(MARKS).map(([k, [sign]]) => h('span', h(`span.mark.${k}`, { 'aria-hidden': 'true' }, sign), ` ${k}`))),
     h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark.`));
 }
 
@@ -319,6 +336,16 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         ddCell(against)))
     : null;
 
+  /* Your own calls against the system, for your own eyes: only on your own card. */
+  const system = view.system ?? 'sayc';
+  const seatIn = (r: BoardResult): Seat => (r.nsPair === myPair ? (view.me === 0 ? 'N' : 'S') : view.me === 0 ? 'E' : 'W');
+  const canCheck = played && !others && on.check && (view.me === 0 || view.me === 1) && card.some((r) => r.result.auction?.length);
+  const checkOf = (b: number, r: BoardResult): BiddingCheck | null => {
+    if (!r.auction?.length) return null;
+    return checkBidding(boardFor(state.config, b), dealerForBoard(b), r.auction, seatIn(r), system);
+  };
+  const checks = canCheck && view.checking ? card.map((r) => ({ board: r.board, check: checkOf(r.board, r.result) })) : [];
+
   const rows = others
     ? traveller.map((t: TravellerRow) => {
         const s = fromOurSide(t.result, weAreNS, t.nsMatchpoints, t.top);
@@ -332,7 +359,8 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
           ddBoardCell(state, t.result, weAreNS ? 'NS' : 'EW', played && t.mine));
       })
     : card.map((r) => h(`tr.pick${r.board === board ? '.sel' : ''}`, { onclick: () => on.pickBoard(r.board) },
-        h('td', String(r.board)), h('td', r.result.text),
+        checks.length ? h('td.checked', h('span.bno', String(r.board)), checkMark(checks.find((x) => x.board === r.board)?.check ?? null)) : h('td', String(r.board)),
+        h('td', r.result.text),
         h('td.num', r.weScore === null ? '' : String(r.weScore)),
         h('td.num', r.theyScore === null ? '' : String(r.theyScore)),
         ...(byImps ? [h('td.num', impText(r.weImps))] : [h('td.num', `${r.wePercent}%`)]),
@@ -347,18 +375,10 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
   const { N, E, S, W } = review.hands;
   const ourSeats = review.own ? (review.own.result.nsPair === myPair ? 'NS' : 'EW') : '';
 
-  /* Your own calls against the system, for your own eyes: only on your own card. */
-  const system = view.system ?? 'sayc';
-  const seatIn = (r: BoardResult): Seat => (r.nsPair === myPair ? (view.me === 0 ? 'N' : 'S') : view.me === 0 ? 'E' : 'W');
-  const canCheck = played && !others && on.check && (view.me === 0 || view.me === 1) && card.some((r) => r.result.auction?.length);
-  const checkOf = (b: number, r: BoardResult): BiddingCheck | null => {
-    if (!r.auction?.length) return null;
-    return checkBidding(boardFor(state.config, b), dealerForBoard(b), r.auction, seatIn(r), system);
-  };
-  const checked = canCheck && view.checking && review.own ? checkOf(board, review.own.result) : null;
+  const checked = checks.find((x) => x.board === board)?.check ?? null;
   const checkPanel = !canCheck ? null
     : biddingPanel(!!view.checking, system, board, checked,
-        view.checking ? card.map((r) => ({ board: r.board, check: checkOf(r.board, r.result) })) : [], on);
+        checks, on);
 
   const line = lineOn(review.hands);
   const diagram = dealDiagram({

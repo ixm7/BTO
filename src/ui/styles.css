@@ -1431,3 +1431,11 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .learn h3 + .topics { margin: 8px 0 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 /* How much of a long delete is left. */
 .countdown { font-weight: 700; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+/* How each board's bidding compares, beside its number. Blue and orange, never red and green. */
+.mark { font-weight: 700; font-size: 1.05em; }
+.mark.same { color: #0b4f97; }
+.mark.close { color: #5c6660; }
+.mark.different { color: #b35900; }
+.checked { white-space: nowrap; }
+.checked .bno { display: inline-block; min-width: 2.4ch; }
+.markkey { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; }
