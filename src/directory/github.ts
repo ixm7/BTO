@@ -41,6 +41,17 @@ export function overlap(a: TournamentMeta, b: TournamentMeta): boolean {
   return from < to + expectedLength(b) && to < from + expectedLength(a);
 }
 
+/**
+ * The tournaments this player has entered that one more would run into. Only
+ * those still to be played or being played: one that is over keeps its
+ * entries, whether it was finished, called off or given up on, and nobody is
+ * busy with it.
+ */
+export function clashing(l: Listing, all: readonly Listing[], me: string): Listing[] {
+  return all.filter((o) => o.number !== l.number && (o.status === 'upcoming' || o.status === 'starting' || o.status === 'in progress')
+    && !!o.registrations?.some((r) => r.login.toLowerCase() === me.toLowerCase()) && overlap(l.meta, o.meta));
+}
+
 /** The skill a player has set, if any: an empty string means they have not said. */
 export type MaybeSkill = Skill | '';
 
