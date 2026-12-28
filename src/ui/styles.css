@@ -1435,9 +1435,18 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .checked .bno { display: inline-block; min-width: 2.4ch; }
 .markkey { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; }
 
+/* Beside the title on a phone only: elsewhere the one at the foot is in view. */
+.dlg-head .head-save { display: none; }
+
 /* A long form on a phone keeps its buttons in view: Save should not be a
    scroll away from the one thing that was changed. */
 @media (max-width: 640px), (max-height: 560px) {
   dialog:has(.dlg-foot) { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding-bottom: 0; scroll-padding-bottom: 90px; }
+  dialog.saves-above { padding-top: 0; padding-bottom: 18px; scroll-padding: 80px 0 20px; }
+  .saves-above .dlg-head { position: sticky; top: 0; z-index: 3; align-items: center; margin: 0 -18px 10px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .dlg-head .head-save { display: inline-block; }
+  .saves-above .dlg-foot .row { display: none; }
+  .saves-above .dlg-foot:not(:has(.error)) { display: none; }
   .dlg-foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -18px; padding: 10px 18px 12px; background: var(--card); border-top: 1px solid var(--line); }
+  .saves-above .dlg-foot { bottom: -18px; margin-bottom: -18px; }
 }

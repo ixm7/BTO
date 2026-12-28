@@ -2261,7 +2261,7 @@ function openPartners(initial: Listing): void {
 /* --------------------------------------------------------------- dialogs */
 
 function dialog(title: string | Node, build: (close: () => void) => HTMLElement, onClose?: () => void,
-  headButton?: string): void {
+  headButton?: string, headSave?: string): void {
   const dlg = h('dialog') as HTMLDialogElement;
   const close = (): void => { dlg.close(); dlg.remove(); onClose?.(); };
   /* The cross is the same door as Escape and as whatever button the dialog
@@ -2271,8 +2271,12 @@ function dialog(title: string | Node, build: (close: () => void) => HTMLElement,
   dlg.append(h('div.dlg-head', h('h2', title),
     headButton
       ? h('button.open.inline.dlg-close', { type: 'button', onclick: close }, headButton)
-      : h('button.x', { type: 'button', title: 'Close', 'aria-label': 'Close', onclick: close }, '\u00d7')),
+      : [headSave ? h('button.primary.head-save', { type: 'submit' }, headSave) : null,
+        h('button.x', { type: 'button', title: 'Close', 'aria-label': 'Close', autofocus: true, onclick: close }, '\u00d7')]),
   build(close));
+  /* On a phone a long form's button is up here, beside its title, where no
+     scrolling and no keyboard can hide it. */
+  if (headSave) { dlg.classList.add('saves-above'); dlg.querySelector('form')!.id = 'dlg-form'; dlg.querySelector('.head-save')!.setAttribute('form', 'dlg-form'); }
   dlg.addEventListener('cancel', () => { dlg.remove(); onClose?.(); });
   document.body.append(dlg);
   dlg.showModal();
@@ -3190,7 +3194,7 @@ function openSettings(creator = false): void {
       h('div.dlg-foot', err,
         h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Save'))));
     return form;
-  });
+  }, undefined, undefined, 'Save');
 }
 
 /**
