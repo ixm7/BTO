@@ -1434,3 +1434,10 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .checked { white-space: nowrap; }
 .checked .bno { display: inline-block; min-width: 2.4ch; }
 .markkey { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; }
+
+/* A long form on a phone keeps its buttons in view: Save should not be a
+   scroll away from the one thing that was changed. */
+@media (max-width: 640px), (max-height: 560px) {
+  dialog:has(.dlg-foot) { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding-bottom: 0; scroll-padding-bottom: 90px; }
+  .dlg-foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -18px; padding: 10px 18px 12px; background: var(--card); border-top: 1px solid var(--line); }
+}

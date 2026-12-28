@@ -3187,8 +3187,8 @@ function openSettings(creator = false): void {
               : [])),
           helpPanel)),
 
-      err,
-      h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Save')));
+      h('div.dlg-foot', err,
+        h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Save'))));
     return form;
   });
 }
@@ -3765,9 +3765,9 @@ function openCreate(from?: Listing, replace = false): void {
       h('div.repeat-days', { hidden: was.repeat !== 'minutes' && was.repeat !== 'daily' },
         field('On These Days', h('div.levels', WEEKDAYS.map((x) => h('label.check',
           h('input', { type: 'checkbox', name: `day-${x.day}`, checked: !was.days || was.days.includes(x.day), onchange: changed }), x.name))))),
-      err,
-      h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'),
-        h('button.primary', { type: 'submit' }, old ? 'Create and Delete the Old One' : 'Create Tournament')));
+      h('div.dlg-foot', err,
+        h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'),
+          h('button.primary', { type: 'submit' }, old ? 'Create and Delete the Old One' : 'Create Tournament'))));
     return form;
   });
 }
