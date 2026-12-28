@@ -277,7 +277,7 @@ function biddingPanel(open: boolean, system: System, board: number, now: Bidding
           d.close ? h('p', 'Your call fits this hand too, or would with a point more or less.') : null,
           lesson ? h('p', h('button.link', { type: 'button', title: 'Opens in a new tab', onclick: () => on.openLesson?.(lesson.id) }, `Lesson: ${lesson.name}`)) : null]
       : now.calls === 0 ? h('p', now.lost ? `Partner made a call that ${name} has no meaning for, so there is nothing to compare on this board.` : 'You had no call to make on this board.')
-      : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'is what' : 'are what'} ${name} would choose${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
+      : h('p', `\u2713 ${now.calls === 1 ? 'Your call' : `Your ${now.calls} calls`} on board ${board} ${now.calls === 1 ? 'matches' : 'match'} ${name} Robot bidding${now.lost ? `, up to a call by partner that ${name} has no meaning for` : ''}.`),
     h('p.markkey', Object.entries(MARKS).map(([k, [sign]]) => h('span', h(`span.mark.${k}`, { 'aria-hidden': 'true' }, sign), ` ${k}`))),
     h('p.muted', `This compares your bids with the robots\u2019 ${name} version. Just a benchmark.`));
 }
