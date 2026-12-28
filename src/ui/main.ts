@@ -2609,7 +2609,7 @@ const openLineExample = (): void => openExample('Play with Solver Hints', 'solve
 const openQuizExample = (): void => openExample('Tutorials & Quizzes', 'tutorials-quizzes.png', 720, 520,
   'A quiz hand on Losing Trick Count. Partner opened one spade, and the answer, three spades, is explained by counting the losers in each suit.');
 
-const openBenchmarkExample = (): void => openExample('Benchmark Your Bidding', 'benchmark-bidding.png', 639, 787,
+const openBenchmarkExample = (): void => openExample('Benchmark Your Bidding', 'benchmark-bidding.png', 641, 838,
   'The Bidding Benchmark in the hand records. In the table of boards a sign beside each number says whether the bidding was the same as the robots\u2019, close, or different. '
   + 'On board 4 the player\u2019s third call was five clubs, where SAYC would choose three no trumps. The panel says what each call means, and the call is outlined in the auction below.');
 
