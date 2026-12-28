@@ -3575,9 +3575,13 @@ function openSentences(): void {
 const creatorRequest = (code: string): string => `mailto:${MAIL}?subject=${encodeURIComponent('Bridge Break: Creator Code request')}&body=${encodeURIComponent(
   `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${code}\n`)}`;
 
-/** A Creator Code as it is kept, or '' where it is not one: an email address, two bars and six digits. */
+/**
+ * A Creator Code as it is kept, or '' where it is not one: an email address,
+ * two bars and six digits. Bars are hard to find on a phone, so a space or
+ * the like between the two parts will do.
+ */
 function readCode(x: string): string {
-  const m = /^([^\s@<>"',;:|]+@[^\s@<>"',;:|]+\.[A-Za-z0-9-]{2,})\s*\|\|\s*(\d{6})$/.exec(x.trim());
+  const m = /^([^\s@<>"',;:|]+@[^\s@<>"',;:|]+\.[A-Za-z0-9-]{2,})[\s|,;:/]+(\d{6})$/.exec(x.trim());
   return m && m[1]!.length <= 120 ? `${m[1]!.toLowerCase()}||${m[2]}` : '';
 }
 
@@ -3590,18 +3594,11 @@ function readCode(x: string): string {
 function askForCode(): void {
   dialog('Create Tournament', (close) => {
     const said = h('div', { 'aria-live': 'polite' });
-    const [email0 = '', digits0 = ''] = settings.creatorCode.split('||');
-    /* The whole code, pasted in one piece, fills in both boxes. */
-    const split = (e: Event): void => {
-      const code = readCode((e.currentTarget as HTMLInputElement).value);
-      if (code) [mail.value, six.value] = code.split('||') as [string, string];
-    };
-    const mail = h('input', { name: 'email', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'email', spellcheck: false, value: email0, oninput: split }) as HTMLInputElement;
-    const six = h('input', { name: 'digits', type: 'text', inputMode: 'numeric', required: true, maxLength: 6, pattern: '[0-9]{6}', title: 'Six digits', autocomplete: 'off', value: digits0 }) as HTMLInputElement;
+    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com||482915', value: settings.creatorCode }) as HTMLInputElement;
     const keep = (): string => {
-      const code = readCode(`${mail.value}||${six.value}`);
-      if (!code) said.replaceChildren(h('div.error', 'Enter your email address and six digits.'));
-      else { settings.creatorCode = code; saveSettings(settings); }
+      const code = readCode(box.value);
+      if (!code) said.replaceChildren(h('div.error', 'Enter your email address, two bars and six digits, like name@example.com||482915'));
+      else { box.value = code; settings.creatorCode = code; saveSettings(settings); }
       return code;
     };
     return h('form.grid', { onsubmit: async (e: Event) => {
@@ -3613,11 +3610,8 @@ function askForCode(): void {
         ? h('div.note', 'This code is not on the list of creators yet. If you have not asked for it, press Request Approval.')
         : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.'));
     } },
-      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code, approved by Ido, who runs this site. You make it yourself: your email address and any six digits you choose.'),
-      h('div.two',
-        field('Your Email Address', mail),
-        field('Six Digits You Choose', six)),
-      h('small.muted', 'Keep the digits to yourself. Only Ido sees your code.'),
+      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, two bars and any six digits you choose.'),
+      field('Creator Code', box),
       said,
       h('div.row', h('span.spacer'),
         h('button', { type: 'button', onclick: () => {
@@ -3651,7 +3645,7 @@ function openCreators(): void {
         show(await d.creators(op, code));
         const email = code.split('||')[0] ?? '';
         const tell = `mailto:${email}?subject=${encodeURIComponent('Bridge Break: you can now create tournaments')}&body=${encodeURIComponent(
-          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${code}\n\nIt is your email address, two bars (||) and the six digits you chose.\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, copy the whole code above, paste it into the first box and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
+          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${code}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
         said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. `, h('a', { href: tell }, 'Tell them by email')) : '');
         if (op === 'add') box.value = '';
       } catch (x) {
