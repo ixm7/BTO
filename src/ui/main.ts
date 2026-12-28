@@ -14,9 +14,10 @@ import { auctionTable, ddCell, ddHead, dealDiagram, renderRecords, type RecordsM
 import { ddFailed, ddTricks, onDdReady } from './ddClient';
 import { ddRecords, pairsOfRanking, squaresPlayed, type DdRecord } from '../tournament/doubleDummy';
 import { dealerForBoard, vulnerabilityForBoard } from '../engine/deal';
+import { benchSystem, type Bidder } from '../tournament/benchSystem';
 import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tournament/records';
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
-import { NOTE_MAX, boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
+import { NOTE_MAX, ROBOT_NAME, boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
 import { installHoverTips } from './hoverTip';
 import { every, wakeIn } from './ticker';
@@ -226,6 +227,8 @@ function fetchPastRecords(l: Listing): void {
     try {
       const data = await d.records(l.number);
       if (!data) throw new Error('This tournament did not write its hands down.');
+      /* What the pair agreed decides what their bidding is compared with. */
+      await loadPairCards();
       got.data = data;
     } catch (e) { got.error = (e as Error).message; }
     render();
@@ -248,13 +251,33 @@ function openPastRecords(l: Listing): void {
   render();
 }
 
-/* One's own bidding is checked against the system the player says they play,
-   or else the one the robots bid. */
-let checkSystem: 'sayc' | '2/1' | null = null;
-const checkView = (robots?: string): { system: 'sayc' | '2/1' } => ({
-  system: checkSystem ?? (settings.systems.startsWith('2/1') ? '2/1' : settings.systems.startsWith('SAYC') ? 'sayc' : robots === '2/1' ? '2/1' : 'sayc'),
-});
-function setCheck(system: 'sayc' | '2/1'): void { checkSystem = system; render(); }
+/* One's own bidding is compared with what the pair were playing, as near as
+   can be told, until the player presses the other system. That choice is for
+   the tournament it was made in: the next one may have another partner. */
+let checkChosen: { at: string; system: 'sayc' | '2/1' } | null = null;
+function checkView(at: string, me: Bidder, partner: Bidder | null, robots?: string): { system: 'sayc' | '2/1' } {
+  if (checkChosen?.at === at) return { system: checkChosen.system };
+  return { system: benchSystem(me, partner, partner ? pairCards.get(pairKey(me.id, partner.id)) : undefined, robots) };
+}
+const setCheck = (at: string) => (system: 'sayc' | '2/1'): void => { checkChosen = { at, system }; render(); };
+
+/** The partner in a finished tournament, whose hands name players only as they were called. */
+function pastPartner(l: Listing, name: string | undefined): Bidder | null {
+  if (!name) return null;
+  if (name === ROBOT_NAME) return { id: 'bot', bot: true };
+  const found = (l.registrations ?? []).filter((r) => r.login.toLowerCase() !== myId() && r.name.trim().toLowerCase() === name.trim().toLowerCase());
+  return found.length === 1 ? { id: found[0]!.login, systems: found[0]!.systems } : null;
+}
+
+/** The partner at a tournament this browser is still in. */
+function livePartner(n: TournamentNode, state: TState): Bidder | null {
+  const pair = pairOf(state, n.me.playerId);
+  const p = pair === null ? undefined : state.config.pairs[pair]?.players.find((x) => x.id !== n.me.playerId);
+  if (!p) return null;
+  if (p.bot) return { id: p.id, bot: true };
+  const systems = n.playerInfo().get(p.id)?.systems ?? room?.listing?.registrations?.find((r) => r.login === p.id)?.systems;
+  return { id: p.id, systems: systemsOf(systems ?? '') };
+}
 
 /** The records panel for a tournament nobody is playing any more. */
 function pastRecordsPanel(l: Listing): HTMLElement | null {
@@ -265,8 +288,10 @@ function pastRecordsPanel(l: Listing): HTMLElement | null {
   const state = stateOfRecords(data, l.meta.name);
   const pair = pairOfName(data, myNameIn(l));
   const named = pair === null ? -1 : (data.pairs[pair] ?? []).findIndex((p) => p.trim().toLowerCase() === myNameIn(l).trim().toLowerCase());
-  return renderRecords(state, pair, { board: recBoard, table: recTable, mode: recMode, me: named === 0 || named === 1 ? named : null, ...checkView(l.meta.robots) }, {
-    check: setCheck, openLesson: openLearn,
+  return renderRecords(state, pair, { board: recBoard, table: recTable, mode: recMode, me: named === 0 || named === 1 ? named : null,
+    ...checkView(String(l.number), { id: myId() ?? '', systems: settings.systems },
+      named === 0 || named === 1 ? pastPartner(l, data.pairs[pair!]?.[1 - named]) : null, l.meta.robots) }, {
+    check: setCheck(String(l.number)), openLesson: openLearn,
     pickBoard: (b) => { recBoard = b; recTable = null; render(); },
     pickTable: (t) => { recTable = t; render(); },
     showLineExample: openLineExample,
@@ -4949,8 +4974,9 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
     } else if (!revealPrimed) revealPrimed = true;
   }
   if (state && reviewing) {
-    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId), ...checkView(state.config.robots) }, {
-      ...(state.finished ? { check: setCheck, openLesson: openLearn } : {}),
+    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId),
+      ...checkView(state.config.id, { id: n.me.playerId, systems: settings.systems }, livePartner(n, state), state.config.robots) }, {
+      ...(state.finished ? { check: setCheck(state.config.id), openLesson: openLearn } : {}),
       pickBoard: (b) => { recBoard = b; recTable = null; render(); },
       pickTable: (t) => { recTable = t; render(); },
       showLineExample: openLineExample,
