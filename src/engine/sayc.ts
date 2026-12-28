@@ -102,6 +102,9 @@ const isMajor = (s: Strain): s is 'H' | 'S' => s === 'H' || s === 'S';
 const isSuit = (s: Strain): s is Suit => s !== 'N';
 const MAJORS: Suit[] = ['S', 'H'];
 const NAME: Record<Strain, string> = { C: 'clubs', D: 'diamonds', H: 'hearts', S: 'spades', N: 'no-trump' };
+/** A bid to be passed says where it means to play. */
+const toPlay = (level: number, strain: Strain): string =>
+  `To play: ${level === 6 ? 'a small slam' : 'game'} in ${strain === 'N' ? 'no-trump' : NAME[strain]}`;
 /**
  * A bid is a jump only when the same suit could have been bid lower. After
  * 1♥ (2♠), 3♥ is the cheapest raise there is, so it is an ordinary one; after
@@ -317,12 +320,12 @@ function ntResponses(c: Ctx, level: number, lo: number, hi: number): Rule[] {
     });
   }
   out.push({ call: B(6, 'N'), says: 'To play: enough for a small slam', hcp: R(slam, 37) });
-  out.push({ call: B(4, 'N'), says: 'Invites six no-trump', hcp: R(quant, slam - 1), tag: 'quant' });
+  out.push({ call: B(4, 'N'), says: 'Invites six no-trump: pass with a minimum', hcp: R(quant, slam - 1), tag: 'quant' });
   /* In a forcing auction there is no stopping below game, so three no-trump
      is where a hand with nothing to say belongs, however little it holds. */
-  out.push({ call: B(3, 'N'), says: 'To play', hcp: R(c.gf ? 0 : game, quant - 1) });
-  if (level === 1) out.push({ call: B(2, 'N'), says: 'Invites game', hcp: R(invite, game - 1), tag: 'invite' });
-  if (!c.gf) out.push({ call: PASS, says: 'Not enough for game', hcp: R(0, (level === 1 ? invite : game) - 1) });
+  out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(c.gf ? 0 : game, quant - 1) });
+  if (level === 1) out.push({ call: B(2, 'N'), says: `Invites game: ${invite}–${game - 1} points`, hcp: R(invite, game - 1), tag: 'invite' });
+  if (!c.gf) out.push({ call: PASS, says: `Not enough for game: fewer than ${level === 1 ? invite : game} points`, hcp: R(0, (level === 1 ? invite : game) - 1) });
   return out;
 }
 
@@ -359,10 +362,10 @@ function ntInterfered(c: Ctx): Rule[] {
        rescue left at this level is two spades. */
     if (l === 2 && s === 'S') out.push({ call: B(2, s), says: `To play: five or more ${NAME[s]}`, hcp: R(0, 9), len: { [s]: [5, 13] } });
     if (l === 3 && !isMajor(s)) out.push({ call: B(3, s), says: `To play: six or more ${NAME[s]}`, hcp: R(0, 9), len: { [s]: [6, 13] } });
-    if (isMajor(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: 'To play', hcp: R(10, 37), len: { [s]: [6, 13] } });
+    if (isMajor(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: toPlay(4, s), hcp: R(10, 37), len: { [s]: [6, 13] } });
   }
-  out.push({ call: B(3, 'N'), says: 'To play', hcp: R(10, 37), when: (v) => c.theirs.every((t) => v.stop(t)) });
-  out.push({ call: PASS, says: 'Nothing to say', hcp: R(0, 9) });
+  out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(10, 37), when: (v) => c.theirs.every((t) => v.stop(t)) });
+  out.push({ call: PASS, says: 'Fewer than 10 points, nothing to show', hcp: R(0, 9) });
   return out;
 }
 
@@ -406,7 +409,7 @@ function respondToOne(c: Ctx, x: Suit): Rule[] {
     out.push({ call: B(3, 'N'), says: 'To play: 13–15 with their suit stopped', hcp: R(13, 15), when: (v) => v.stop(y) });
     out.push({ call: B(2, 'N'), says: '11–12 with their suit stopped', hcp: R(11, 12), when: (v) => v.stop(y), tag: 'invite' });
     if (lvl('N') === 1) out.push({ call: B(1, 'N'), says: '8–10 with their suit stopped', hcp: R(8, 10), when: (v) => v.stop(y) });
-    out.push({ call: PASS, says: 'Nothing to say', hcp: R(0, 9) });
+    out.push({ call: PASS, says: 'Fewer than 10 points, nothing to show', hcp: R(0, 9) });
     return out;
   }
 
@@ -549,16 +552,16 @@ function respondToPreempt(c: Ctx, level: number, x: Suit): Rule[] {
   const out: Rule[] = [];
   const game = isMajor(x) ? 4 : 5;
   if (isMajor(x) && level < 4) {
-    out.push({ call: B(4, x), says: 'To play', hcp: R(0, 37), len: { [x]: [2, 13] }, when: (v) => (v.len[x] >= 2 && v.hcp >= 16) || (v.len[x] >= 4 && v.short(x) >= 3) });
+    out.push({ call: B(4, x), says: toPlay(4, x), hcp: R(0, 37), len: { [x]: [2, 13] }, when: (v) => (v.len[x] >= 2 && v.hcp >= 16) || (v.len[x] >= 4 && v.short(x) >= 3) });
   }
-  if (!isMajor(x)) out.push({ call: B(3, 'N'), says: 'To play', hcp: R(16, 37), when: (v) => SUITS.every((s) => s === x || v.stop(s)) && v.len[x] >= 2 });
+  if (!isMajor(x)) out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(16, 37), when: (v) => SUITS.every((s) => s === x || v.stop(s)) && v.len[x] >= 2 });
   const cheap = c.cheapest(x);
   if (level === 2 && cheap && cheap <= 3) {
     const says = cheap > level + 1 ? 'Weak jump raise: support, fewer than 6 points' : 'Raise: support, fewer than 6 points';
     out.push({ call: B(cheap, x), says, hcp: R(0, 13), len: { [x]: [3, 13] }, when: (v) => v.hcp >= 5, tag: 'preempt', ...(cheap > level + 1 ? { alert: true } : {}) });
   }
   void game;
-  out.push({ call: PASS, says: 'Nothing to add', hcp: R(0, 15) });
+  out.push({ call: PASS, says: 'Fewer than 16 points, nothing to add', hcp: R(0, 15) });
   return out;
 }
 
@@ -654,10 +657,10 @@ function advanceOvercall(c: Ctx, p: Suit, level: number): Rule[] {
     if (l === 1 || l === 2) out.push({ call: B(l, s), says: `Five or more ${NAME[s]}, ${l === 1 ? 8 : 10} or more points`, hcp: R(l === 1 ? 8 : 10, 16), len: { [s]: [5, 13] }, when: (v) => v.len[p] <= 2 && v.top(s, 5) >= 2 });
   }
   const stopped = (v: View): boolean => c.theirs.every((s) => v.stop(s));
-  out.push({ call: B(3, 'N'), says: 'To play', hcp: R(15, 37), when: stopped });
+  out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(15, 37), when: stopped });
   out.push({ call: B(2, 'N'), says: '12–14 points, their suit stopped', hcp: R(12, 14), when: stopped, tag: 'invite' });
   if (c.cheapest('N') === 1) out.push({ call: B(1, 'N'), says: '8–11 points, their suit stopped', hcp: R(8, 11), when: stopped });
-  out.push({ call: PASS, says: 'Nothing to say', hcp: R(0, 10) });
+  out.push({ call: PASS, says: 'Fewer than 11 points, nothing to show', hcp: R(0, 10) });
   return out;
 }
 
@@ -672,7 +675,7 @@ function advanceDouble(c: Ctx): Rule[] {
 
   if (!free) out.push({ call: PASS, says: 'Converts the double to penalties', len: { [t]: [5, 13] }, when: (v) => v.len[t] >= 5 && v.top(t, 5) >= 3, tag: 'final' });
   for (const s of MAJORS) {
-    if (unbid.includes(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: 'To play', hcp: R(11, 37), len: { [s]: [4, 13] }, when: (v) => best(v) === s && (v.len[s] >= 5 || v.hcp >= 13) && v.hcp + v.short(s) >= 13 });
+    if (unbid.includes(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: toPlay(4, s), hcp: R(11, 37), len: { [s]: [4, 13] }, when: (v) => best(v) === s && (v.len[s] >= 5 || v.hcp >= 13) && v.hcp + v.short(s) >= 13 });
   }
   out.push({ call: B(3, 'N'), says: 'To play: their suit stopped', hcp: R(13, 37), when: (v) => stopped(v) && !MAJORS.some((m) => unbid.includes(m) && v.len[m] >= 4) });
   { const l = c.cheapest(t); if (l && l <= 3) out.push({ call: B(l, t), says: 'Strong: asks the doubler to choose', hcp: R(12, 37), forcing: true, tag: 'cue', alert: true }); }
@@ -688,9 +691,9 @@ function advanceDouble(c: Ctx): Rule[] {
     const top = c.legal(B(l + 1, s)) && l + 1 <= 3 ? (free ? 9 : 8) : 11;   // no room to jump: the range stretches
     out.push({ call: B(l, s), says: `${free ? 6 : 0}–${top} points, best suit ${NAME[s]}`, hcp: R(free ? 6 : 0, top), len: { [s]: [free ? 4 : 3, 13] }, when: (v) => best(v) === s });
   }
-  if (free) out.push({ call: PASS, says: 'Nothing to say', hcp: R(0, 5) });
-  else for (const s of unbid) { const l = c.cheapest(s); if (l) out.push({ call: B(l, s), says: `Best suit ${NAME[s]}`, when: (v) => best(v) === s, fb: true }); }
-  if (free) out.push({ call: PASS, says: 'Nothing to say', fb: true });
+  if (free) out.push({ call: PASS, says: 'Fewer than 6 points', hcp: R(0, 5) });
+  else for (const s of unbid) { const l = c.cheapest(s); if (l) out.push({ call: B(l, s), says: `Has to bid: the best suit is ${NAME[s]}`, when: (v) => best(v) === s, fb: true }); }
+  if (free) out.push({ call: PASS, says: 'No good suit to show', fb: true });
   return out;
 }
 
@@ -699,7 +702,7 @@ function advanceTwoSuiter(c: Ctx, suits: Suit[]): Rule[] {
   const out: Rule[] = [];
   const pick = (v: View): Suit => suits.slice().sort((p, q) => (v.len[q] - v.len[p]) || (c.cheapest(p) - c.cheapest(q)) || (SUITS.indexOf(p) - SUITS.indexOf(q)))[0] as Suit;
   for (const s of suits) {
-    if (isMajor(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: 'To play', hcp: R(12, 37), len: { [s]: [3, 13] }, when: (v) => pick(v) === s });
+    if (isMajor(s) && c.legal(B(4, s))) out.push({ call: B(4, s), says: toPlay(4, s), hcp: R(12, 37), len: { [s]: [3, 13] }, when: (v) => pick(v) === s });
     const l = c.cheapest(s);
     if (l) out.push({ call: B(l, s), says: `Prefers ${NAME[s]}`, hcp: R(0, 11), when: (v) => pick(v) === s });
   }
@@ -712,7 +715,7 @@ function advanceTwoSuiter(c: Ctx, suits: Suit[]): Rule[] {
  */
 function advanceMajorMichaels(c: Ctx, o: Suit): Rule[] {
   const out: Rule[] = [];
-  if (c.legal(B(4, o))) out.push({ call: B(4, o), says: 'To play', hcp: R(12, 37), len: { [o]: [3, 13] } });
+  if (c.legal(B(4, o))) out.push({ call: B(4, o), says: toPlay(4, o), hcp: R(12, 37), len: { [o]: [3, 13] } });
   if (c.cheapest('N') === 2) out.push({ call: B(2, 'N'), says: 'Asks which minor', len: { [o]: [0, 2] }, forcing: true, tag: 'michaels-ask', alert: true });
   const l = c.cheapest(o);
   if (l) out.push({ call: B(l, o), says: `Prefers ${NAME[o]}`, hcp: R(0, 11) });
@@ -800,7 +803,7 @@ function rebid(c: Ctx): Rule[] {
       ];
       for (const s of ['S', 'H'] as Suit[]) out.push({ call: B(2, s), says: `Five or more ${NAME[s]}`, len: { [s]: [5, 13] }, when: (v) => openingSuit(v) === s, forcing: true });
       for (const s of ['D', 'C'] as Suit[]) out.push({ call: B(3, s), says: `Five or more ${NAME[s]}`, len: { [s]: [5, 13] }, when: (v) => openingSuit(v) === s, forcing: true });
-      out.push({ call: B(2, 'N'), says: '22–24 points', hcp: R(22, 24), tag: 'nt22' });
+      out.push({ call: B(2, 'N'), says: '22–24 points, no five-card suit to show', hcp: R(22, 24), tag: 'nt22' });
       return out;
     }
     if (pdTag === 'cue-raise' && myLast.e.call.type === 'bid' && isSuit(myLast.e.call.strain)) {
@@ -808,9 +811,9 @@ function rebid(c: Ctx): Rule[] {
       const opened = c.opener === c.me;
       const extra = opened ? 14 : 13;
       const out: Rule[] = [];
-      if (isMajor(x)) out.push({ call: B(4, x), says: 'Accepts: enough for game', hcp: R(extra - 1, 37), when: (v) => v.lp >= extra });
-      else out.push({ call: B(3, 'N'), says: 'Accepts: enough for game', hcp: R(extra, 37), when: (v) => c.theirs.every((s) => v.stop(s)) });
-      out.push({ call: B(c.cheapest(x), x), says: 'A minimum', hcp: R(0, extra) });
+      if (isMajor(x)) out.push({ call: B(4, x), says: `Better than a minimum: game in ${NAME[x]}`, hcp: R(extra - 1, 37), when: (v) => v.lp >= extra });
+      else out.push({ call: B(3, 'N'), says: 'Better than a minimum: game in no-trump, their suit stopped', hcp: R(extra, 37), when: (v) => c.theirs.every((s) => v.stop(s)) });
+      out.push({ call: B(c.cheapest(x), x), says: `A minimum: back to ${NAME[x]}`, hcp: R(0, extra) });
       return out;
     }
     if (pdTag === 'michaels-ask') {
@@ -895,7 +898,7 @@ function rebid(c: Ctx): Rule[] {
   if (myTag.startsWith('unusual:') || myTag.startsWith('michaels')) return [{ call: PASS, says: 'Pass', when: (v) => v.hcp < 17 }, ...lastResort(place(c))];
 
   /* ---- the no-trump bidder after an invitation ---- */
-  if (pdTag === 'quant') return [{ call: B(6, 'N'), says: 'Accepts: a maximum', when: (v) => v.hcp > mid(c.know[c.me].hcp) }, { call: PASS, says: 'Declines: a minimum' }];
+  if (pdTag === 'quant') return [{ call: B(6, 'N'), says: 'Accepts the invitation to six: a maximum', when: (v) => v.hcp > mid(c.know[c.me].hcp) }, { call: PASS, says: 'Declines the invitation to six: a minimum' }];
 
   /* ---- responder's second call: the fourth suit ---- */
   { const f = fourthSuit(c); if (f) return [f, ...place(c)]; }
@@ -924,11 +927,11 @@ function answerNegativeDouble(c: Ctx): Rule[] {
   out.push({ call: B(3, 'N'), says: '18 or more points, their suit stopped', hcp: R(18, 21), when: stopped });
   if (c.legal(B(3, x)) && c.cheapest(x) <= 2) out.push({ call: B(3, x), says: `Six ${NAME[x]}, 16 or more points`, hcp: R(16, 21), len: { [x]: [6, 13] }, tag: 'invite' });
   if (c.cheapest('N') === 1) out.push({ call: B(1, 'N'), says: '12–14 points, their suit stopped', hcp: R(0, 14), read: R(12, 14), when: stopped });
-  out.push({ call: B(c.cheapest(x), x), says: `Rebids ${NAME[x]}`, hcp: R(0, 15), read: R(12, 15), len: { [x]: [5, 13] }, when: (v) => v.len[x] >= 5 });
+  out.push({ call: B(c.cheapest(x), x), says: `Five or more ${NAME[x]}, a minimum`, hcp: R(0, 15), read: R(12, 15), len: { [x]: [5, 13] }, when: (v) => v.len[x] >= 5 });
   for (const s of (['C', 'D'] as Suit[])) {
     if (s !== x && !c.theirs.includes(s) && c.cheapest(s) && c.cheapest(s) <= 2) out.push({ call: B(c.cheapest(s), s), says: `Four or more ${NAME[s]}`, len: { [s]: [4, 13] } });
   }
-  out.push({ call: B(c.cheapest(x), x), says: `Rebids ${NAME[x]}` });
+  out.push({ call: B(c.cheapest(x), x), says: `Back to ${NAME[x]}, nothing more to show` });
   return out;
 }
 
@@ -941,10 +944,10 @@ function afterStayman(c: Ctx, answer: Call & { type: 'bid' }): Rule[] {
   if (isMajor(answer.strain)) {
     const m = answer.strain;
     out.push({ call: B(4, m), says: 'To play: a fit, and enough for game', hcp: R(game, 37), len: { [m]: [4, 4] }, when: (v) => v.len[m] >= 4 });
-    if (L === 2) out.push({ call: B(3, m), says: 'A fit: invites game', hcp: R(game - 2, game - 1), len: { [m]: [4, 4] }, when: (v) => v.len[m] >= 4, tag: 'invite' });
+    if (L === 2) out.push({ call: B(3, m), says: `Invites game: four ${NAME[m]}`, hcp: R(game - 2, game - 1), len: { [m]: [4, 4] }, when: (v) => v.len[m] >= 4, tag: 'invite' });
   }
-  out.push({ call: B(3, 'N'), says: 'To play', hcp: R(c.gf ? 0 : game, 37) });
-  if (L === 2 && !c.gf) out.push({ call: B(2, 'N'), says: 'Invites game', hcp: R(game - 2, game - 1), tag: 'invite' });
+  out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(c.gf ? 0 : game, 37) });
+  if (L === 2 && !c.gf) out.push({ call: B(2, 'N'), says: `Invites game: ${game - 2}–${game - 1} points`, hcp: R(game - 2, game - 1), tag: 'invite' });
   if (!c.gf) out.push({ call: PASS, says: 'Pass' });
   return out;
 }
@@ -958,10 +961,10 @@ function afterTransfer(c: Ctx, m: Suit): Rule[] {
   out.push({ call: B(6, 'N'), says: 'To play: enough for a small slam', hcp: R(33 - pd[0], 37), tag: 'final' });
   out.push({ call: B(4, m), says: 'To play: six or more trumps', hcp: R(game - 1, 37), len: { [m]: [6, 13] } });
   if (accepted === 2) out.push({ call: B(3, m), says: 'Six trumps: invites game', hcp: R(game - 3, game - 2), len: { [m]: [6, 13] }, tag: 'invite' });
-  out.push({ call: B(3, 'N'), says: 'Exactly five trumps, enough for game: choose', hcp: R(c.gf ? 0 : game, 37), len: { [m]: [5, 5] }, tag: 'choice' });
-  if (accepted === 2 && !c.gf) out.push({ call: B(2, 'N'), says: 'Exactly five trumps: invites game', hcp: R(game - 2, game - 1), len: { [m]: [5, 5] }, tag: 'invite-choice' });
+  out.push({ call: B(3, 'N'), says: `Exactly five ${NAME[m]}, enough for game: opener chooses which`, hcp: R(c.gf ? 0 : game, 37), len: { [m]: [5, 5] }, tag: 'choice' });
+  if (accepted === 2 && !c.gf) out.push({ call: B(2, 'N'), says: `Invites game: exactly five ${NAME[m]}`, hcp: R(game - 2, game - 1), len: { [m]: [5, 5] }, tag: 'invite-choice' });
   if (c.gf) out.push({ call: B(4, m), says: 'To play: six or more trumps', len: { [m]: [6, 13] } });
-  else out.push({ call: PASS, says: 'To play', hcp: R(0, game - 3) });
+  else out.push({ call: PASS, says: 'Not enough for game', hcp: R(0, game - 3) });
   return out;
 }
 
@@ -969,10 +972,10 @@ function afterBlackwood(c: Ctx, shown: number): Rule[] {
   const fit = findFit(c);
   const strain: Strain = fit ?? 'N';
   return [
-    { call: B(6, strain), says: 'To play', when: (v) => { const n = shown === 0 && v.aces <= 1 ? 4 : shown; return v.aces + n >= 3; }, tag: 'final' },
+    { call: B(6, strain), says: toPlay(6, strain), when: (v) => { const n = shown === 0 && v.aces <= 1 ? 4 : shown; return v.aces + n >= 3; }, tag: 'final' },
     ...(c.legal(B(5, strain)) ? [{ call: B(5, strain), says: 'To play: two aces are missing', tag: 'final' } as Rule] : []),
-    { call: PASS, says: 'To play', when: () => c.last?.strain === strain, tag: 'final' },
-    { call: B(6, strain), says: 'To play', tag: 'final' },
+    { call: PASS, says: 'Content to play here', when: () => c.last?.strain === strain, tag: 'final' },
+    { call: B(6, strain), says: toPlay(6, strain), tag: 'final' },
   ];
 }
 
@@ -986,13 +989,13 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
   /* Partner raised. */
   if (r.strain === x) {
     if (rTag === 'preempt') {
-      if (isMajor(x) && r.level < 4) out.push({ call: B(4, x), says: '19 or more points', hcp: R(19, 21) });
+      if (isMajor(x) && r.level < 4) out.push({ call: B(4, x), says: `19 or more points: game in ${NAME[x]}`, hcp: R(19, 21) });
       out.push({ call: PASS, says: 'Pass' });
       return out;
     }
     if (r.level === 2) {
       if (isMajor(x)) {
-        out.push({ call: B(4, x), says: '19 or more points', hcp: R(18, 21), when: (v) => v.lp + (v.short(x) > 2 ? 1 : 0) >= 19 });
+        out.push({ call: B(4, x), says: `19 or more points with the fit: game in ${NAME[x]}`, hcp: R(18, 21), when: (v) => v.lp + (v.short(x) > 2 ? 1 : 0) >= 19 });
         /* Invitational: a new suit asks for help in it, where a weak suit of
            three or more cards would decide whether game makes. */
         out.push(...afterFit(c, x, (v, t) => v.lp >= 16 && v.lp <= 18 && trySuit(c, v, x) === t, () => false)
@@ -1000,13 +1003,13 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
         out.push({ call: B(3, x), says: 'Invites game: 16–18 points', hcp: R(15, 18), when: (v) => v.lp >= 16, tag: 'invite' });
       } else {
         out.push({ call: B(3, 'N'), says: '18–19 points, balanced', hcp: R(18, 19), when: (v) => v.balanced });
-        out.push({ call: B(2, 'N'), says: 'Invites game', hcp: R(16, 17), when: (v) => v.semi, tag: 'invite' });
+        out.push({ call: B(2, 'N'), says: 'Invites game: 16–17 points, fairly balanced', hcp: R(16, 17), when: (v) => v.semi, tag: 'invite' });
       }
-      out.push({ call: PASS, says: 'A minimum', hcp: R(0, 15), read: R(12, 15) });
+      out.push({ call: PASS, says: 'A minimum: not enough for game', hcp: R(0, 15), read: R(12, 15) });
     } else if (r.level === 3) {
-      if (isMajor(x)) out.push({ call: B(4, x), says: 'Accepts the invitation', hcp: R(13, 21), when: (v) => v.lp >= 14 || v.hcp >= 13 });
-      else out.push({ call: B(3, 'N'), says: 'Accepts the invitation', hcp: R(14, 21), when: (v) => v.semi || v.hcp >= 16 });
-      out.push({ call: PASS, says: 'Declines: a minimum', hcp: R(0, 13), read: R(12, 13) });
+      if (isMajor(x)) out.push({ call: B(4, x), says: `Accepts the invitation: game in ${NAME[x]}`, hcp: R(13, 21), when: (v) => v.lp >= 14 || v.hcp >= 13 });
+      else out.push({ call: B(3, 'N'), says: 'Accepts the invitation: game in no-trump', hcp: R(14, 21), when: (v) => v.semi || v.hcp >= 16 });
+      out.push({ call: PASS, says: 'Declines the invitation: a minimum', hcp: R(0, 13), read: R(12, 13) });
     } else out.push({ call: PASS, says: 'Pass' });
     return out;
   }
@@ -1025,24 +1028,24 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
         /* Partner's no-trump was forcing: with nothing else to say, the longer minor, even on three cards. */
         out.push({ call: B(2, 'C'), says: 'A minimum; may be only three clubs', hcp: R(0, 16), read: R(12, 16), len: { C: [3, 13] }, when: (v) => v.len.C >= v.len.D });
         out.push({ call: B(2, 'D'), says: 'A minimum; may be only three diamonds', hcp: R(0, 16), read: R(12, 16), len: { D: [3, 13] } });
-        out.push({ call: B(2, x), says: `Rebids ${NAME[x]}`, fb: true });
+        out.push({ call: B(2, x), says: `Back to ${NAME[x]}, nothing more to show`, fb: true });
         return out;
       }
       out.push({ call: PASS, says: 'A minimum, balanced', hcp: R(0, 16), read: R(12, 16) });
       return out;
     }
     if (r.level === 2 && rTag !== 'invite') {            // 13–15, forcing to game
-      if (isMajor(x)) out.push({ call: B(4, x), says: `Six ${NAME[x]}`, len: { [x]: [6, 13] } });
-      out.push({ call: B(6, 'N'), says: 'To play', hcp: R(20, 21) });
-      out.push({ call: B(3, 'N'), says: 'To play' });
+      if (isMajor(x)) out.push({ call: B(4, x), says: `Six ${NAME[x]}: game there`, len: { [x]: [6, 13] } });
+      out.push({ call: B(6, 'N'), says: toPlay(6, 'N'), hcp: R(20, 21) });
+      out.push({ call: B(3, 'N'), says: toPlay(3, 'N') });
       return out;
     }
     if (r.level === 2) {                                   // 11–12, invitational
-      out.push({ call: B(3, 'N'), says: 'Accepts', hcp: R(14, 21) });
-      out.push({ call: PASS, says: 'Declines', hcp: R(0, 13), read: R(12, 13) });
+      out.push({ call: B(3, 'N'), says: 'Accepts the invitation: 14 or more points', hcp: R(14, 21) });
+      out.push({ call: PASS, says: 'Declines the invitation: 12–13 points', hcp: R(0, 13), read: R(12, 13) });
       return out;
     }
-    if (r.level === 3) { out.push({ call: B(6, 'N'), says: 'To play', hcp: R(17, 21) }); out.push({ call: PASS, says: 'Pass', hcp: R(0, 16), read: R(12, 16) }); return out; }
+    if (r.level === 3) { out.push({ call: B(6, 'N'), says: toPlay(6, 'N'), hcp: R(17, 21) }); out.push({ call: PASS, says: 'Pass', hcp: R(0, 16), read: R(12, 16) }); return out; }
   }
 
   if (!isSuit(r.strain)) return out;
@@ -1065,15 +1068,15 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
     out.push({ call: B(2, x), says: `Six ${NAME[x]}, a minimum`, hcp: R(0, 15), read: R(12, 15), len: { [x]: [6, 13] } });
     if (isMajor(y)) out.push({ call: B(2, y), says: 'Three-card support, a minimum', hcp: R(0, 15), read: R(12, 15), len: { [y]: [3, 13] }, when: (v) => v.short(y) >= 3 });
     out.push({ call: B(2, x), says: `Five ${NAME[x]}, a minimum`, hcp: R(0, 15), read: R(12, 15), len: { [x]: [5, 13] } });
-    out.push({ call: B(1, 'N'), says: 'A minimum', hcp: R(0, 15), read: R(12, 15) });
+    out.push({ call: B(1, 'N'), says: 'A minimum, with nothing else to show', hcp: R(0, 15), read: R(12, 15) });
     return out;
   }
 
   /* Partner bid a new suit at the two level: 10 or more, forcing. */
   if (r.level === 2 && SUITS.indexOf(y) < SUITS.indexOf(x)) {
     const need = y === 'H' ? 3 : 4;
-    if (isMajor(y)) out.push({ call: B(4, y), says: 'Support and extra values', hcp: R(15, 21), len: { [y]: [need, 13] } });
-    out.push({ call: B(3, y), says: 'Support', hcp: R(0, 16), read: R(12, 16), len: { [y]: [need, 13] }, forcing: true });
+    if (isMajor(y)) out.push({ call: B(4, y), says: `Support for ${NAME[y]} and extra values`, hcp: R(15, 21), len: { [y]: [need, 13] } });
+    out.push({ call: B(3, y), says: `Support for ${NAME[y]}`, hcp: R(0, 16), read: R(12, 16), len: { [y]: [need, 13] }, forcing: true });
     out.push({ call: B(3, 'N'), says: '15 or more points, balanced', hcp: R(15, 19), when: (v) => v.balanced });
     for (const s of SUITS) if (s !== x && s !== y && cheap(s) === 2) {
       const reverse = SUITS.indexOf(s) > SUITS.indexOf(x);
@@ -1082,7 +1085,7 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
     out.push({ call: B(3, x), says: `Six ${NAME[x]}, extra values`, hcp: R(15, 21), len: { [x]: [6, 13] }, forcing: true });
     out.push({ call: B(2, 'N'), says: '12–14 points, balanced', hcp: R(0, 14), read: R(12, 14), when: (v) => v.balanced, forcing: true });
     out.push({ call: B(2, x), says: `Rebids ${NAME[x]}, a minimum`, hcp: R(0, 15), read: R(12, 15), len: { [x]: [5, 13] }, forcing: true });
-    out.push({ call: B(2, 'N'), says: 'A minimum', hcp: R(0, 14), read: R(12, 14), forcing: true });
+    out.push({ call: B(2, 'N'), says: 'A minimum, with nothing else to show', hcp: R(0, 14), read: R(12, 14), forcing: true });
     return out;
   }
   return out;
@@ -1172,13 +1175,13 @@ function answerTry(c: Ctx, A: Suit, s: Suit): Rule[] {
   const accept = (v: View): boolean => (help(v) && pts(v) > shown[0]) || pts(v) > mid(shown);
   const out: Rule[] = [];
   if (isMajor(A)) {
-    if (c.legal(B(4, A))) out.push({ call: B(4, A), says: `Accepts: help in ${NAME[s]}, or a maximum`, when: accept });
+    if (c.legal(B(4, A))) out.push({ call: B(4, A), says: `Accepts the game try: help in ${NAME[s]}, or a maximum`, when: accept });
   } else {
     const ours = new Set<Suit>([A, s]);
     c.a.calls.forEach((e) => { if (sideOf(e.seat) === sideOf(c.me) && e.call.type === 'bid' && isSuit(e.call.strain)) ours.add(e.call.strain); });
     const unbid = SUITS.filter((t) => !ours.has(t));
-    if (c.legal(B(3, 'N'))) out.push({ call: B(3, 'N'), says: 'Accepts, with the other suits stopped', when: (v) => accept(v) && unbid.every((t) => v.stop(t)) });
-    if (c.legal(B(5, A))) out.push({ call: B(5, A), says: `Accepts: help in ${NAME[s]}`, when: (v) => accept(v) && help(v) });
+    if (c.legal(B(3, 'N'))) out.push({ call: B(3, 'N'), says: 'Accepts the game try, with the other suits stopped', when: (v) => accept(v) && unbid.every((t) => v.stop(t)) });
+    if (c.legal(B(5, A))) out.push({ call: B(5, A), says: `Accepts the game try: help in ${NAME[s]}`, when: (v) => accept(v) && help(v) });
   }
   const l = c.cheapest(A);
   if (l) out.push({ call: B(l, A), says: `Declines: a minimum without help in ${NAME[s]}` });
@@ -1194,7 +1197,7 @@ function answerControl(c: Ctx, A: Suit): Rule[] {
   const asked = [...c.acts(c.me), ...c.acts(c.pd)].some((x) => c.tagOf(x.i) === 'blackwood');
   const out: Rule[] = [];
   if (!asked && c.legal(B(4, 'N'))) out.push({ call: B(4, 'N'), says: 'Blackwood: how many aces?', when: (v) => total(v) >= 33, forcing: true, tag: 'blackwood', alert: true });
-  if (c.legal(B(6, A))) out.push({ call: B(6, A), says: 'To play', when: (v) => total(v) >= 33 && (asked || !c.legal(B(4, 'N'))), tag: 'final' });
+  if (c.legal(B(6, A))) out.push({ call: B(6, A), says: toPlay(6, A), when: (v) => total(v) >= 33 && (asked || !c.legal(B(4, 'N'))), tag: 'final' });
   const keen = (v: View): boolean => total(v) >= 30 || pts(v) > mid(me);
   for (const { s, l } of ladder(c, A)) {
     if (bidValue(l, s) >= bidValue(5, A)) break;
@@ -1202,7 +1205,7 @@ function answerControl(c: Ctx, A: Suit): Rule[] {
   }
   const l = c.cheapest(A);
   if (l && l <= 5) out.push({ call: B(l, A), says: 'Signs off: no more to show' });
-  else if (l === 6) out.push({ call: B(6, A), says: 'To play' });
+  else if (l === 6) out.push({ call: B(6, A), says: toPlay(6, A) });
   return out;
 }
 
@@ -1265,7 +1268,7 @@ function afterRelay(c: Ctx, x: Suit, y: Suit, z: Suit): Rule[] {
   if (z !== 'C' && z !== x) out.push({ call: B(3, z), says: `To play in ${NAME[z]}`, len: { [z]: [4, 13] } });
   else if (z === 'C') out.push({ call: PASS, says: 'To play in clubs', when: (v) => v.len.C >= 4 });
   if (y !== 'C' && c.legal(B(3, y))) out.push({ call: B(3, y), says: `To play: six or more ${NAME[y]}`, len: { [y]: [6, 13] } });
-  out.push({ call: PASS, says: 'To play' });
+  out.push({ call: PASS, says: 'Content to play here' });
   return out;
 }
 
@@ -1367,7 +1370,7 @@ function place(c: Ctx): Rule[] {
     const stillOurs = (v: View): boolean => total(v) >= 25;
     for (const s of ['S', 'H', 'N', 'D', 'C'] as Strain[]) {
       const g = gameIn(s);
-      if (c.legal(B(g, s)) && c.cheapest(s) <= g) out.push({ call: B(g, s), says: 'To play', hcp: R(25 - pd[0] - slack, 37), when: (v) => stillOurs(v) && strainFor(v) === s && (s !== 'N' || c.theirs.every((t) => v.stop(t))) });
+      if (c.legal(B(g, s)) && c.cheapest(s) <= g) out.push({ call: B(g, s), says: toPlay(g, s), hcp: R(25 - pd[0] - slack, 37), when: (v) => stillOurs(v) && strainFor(v) === s && (s !== 'N' || c.theirs.every((t) => v.stop(t))) });
     }
     if (last.level >= 3) out.push({ call: DBL, says: 'Penalty: we hold the balance of the points', hcp: R(25 - pd[0], 37), when: (v) => v.hcp + pd[0] >= 25 && c.theirs.includes(last.strain as Suit) ? v.len[last.strain as Suit] >= 2 : v.hcp + pd[0] >= 26, tag: 'penalty' });
     /* Competing for the part-score: as high as the trumps are long. Never in
@@ -1391,7 +1394,7 @@ function place(c: Ctx): Rule[] {
     if (!askedAlready && c.legal(B(4, 'N')) && last.strain !== 'N') {
       out.push({ call: B(4, 'N'), says: 'Blackwood: how many aces?', hcp: R(33 - pd[0] - slack, 37), when: (v) => total(v) >= 33 && !!fitOf(v) && v.hcp + pd[0] >= 29, forcing: true, tag: 'blackwood', alert: true });
     }
-    out.push({ call: B(6, 'N'), says: 'To play', hcp: R(33 - pd[0], 37), when: (v) => v.hcp + pd[0] >= 33 && strainFor(v) === 'N', tag: 'final' });
+    out.push({ call: B(6, 'N'), says: toPlay(6, 'N'), hcp: R(33 - pd[0], 37), when: (v) => v.hcp + pd[0] >= 33 && strainFor(v) === 'N', tag: 'final' });
   }
 
   /* ---- a suit is agreed: new suits are game tries or controls, never to play ---- */
@@ -1408,33 +1411,33 @@ function place(c: Ctx): Rule[] {
     const accept = (v: View): boolean => pdTag === 'choice' || total(v) >= 25 || (worth(v) > mid(me) && worth(v) + mid(pd) >= 24.5);
     const pdSuit = pdTag.endsWith('choice') ? (MAJORS.find((m) => c.know[c.pd].len[m][0] >= 5) ?? null) : null;
     for (const s of ['S', 'H'] as Suit[]) {
-      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: 'Accepts: game in the fit', when: (v) => accept(v) && (pdSuit ? pdSuit === s && v.len[s] >= 3 : strainFor(v) === s) });
+      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: `${pdTag === 'choice' ? 'Chooses' : 'Accepts the invitation:'} game in ${NAME[s]}, with a fit`, when: (v) => accept(v) && (pdSuit ? pdSuit === s && v.len[s] >= 3 : strainFor(v) === s) });
     }
-    if (c.legal(B(3, 'N')) && last.level <= 3) out.push({ call: B(3, 'N'), says: 'Accepts', when: (v) => accept(v) && pdTag !== 'choice' && (!pdSuit || v.len[pdSuit] < 3) });
-    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: 'Accepts', when: (v) => accept(v) && strainFor(v) === s });
-    if (pdSuit && c.cheapest(pdSuit) === 3) out.push({ call: B(3, pdSuit), says: 'Declines, with three-card support', len: { [pdSuit]: [3, 13] } });
-    out.push({ call: PASS, says: pdTag === 'choice' ? 'No fit: plays in no-trump' : 'Declines' });
+    if (c.legal(B(3, 'N')) && last.level <= 3) out.push({ call: B(3, 'N'), says: 'Accepts the invitation: game in no-trump', when: (v) => accept(v) && pdTag !== 'choice' && (!pdSuit || v.len[pdSuit] < 3) });
+    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: `Accepts the invitation: game in ${NAME[s]}`, when: (v) => accept(v) && strainFor(v) === s });
+    if (pdSuit && c.cheapest(pdSuit) === 3) out.push({ call: B(3, pdSuit), says: `Declines the invitation, with three-card support for ${NAME[pdSuit]}`, len: { [pdSuit]: [3, 13] } });
+    out.push({ call: PASS, says: pdTag === 'choice' ? 'No fit: plays in no-trump' : 'Declines the invitation' });
     return out;
   }
 
   /* ---- game ---- */
   if (!atGame) {
     for (const s of ['S', 'H'] as Suit[]) {
-      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: 'To play', hcp: R(25 - pd[0] - slack, 32 - pd[0]), len: fitLen(s), when: (v) => (gf || total(v) >= 25) && strainFor(v) === s });
+      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: toPlay(4, s), hcp: R(25 - pd[0] - slack, 32 - pd[0]), len: fitLen(s), when: (v) => (gf || total(v) >= 25) && strainFor(v) === s });
     }
     for (const s of ['S', 'H'] as Suit[]) {
       if (c.legal(B(4, s))) out.push({ call: B(4, s), says: `To play: six or more ${NAME[s]}`, hcp: R(26 - pd[0] - slack, 32 - pd[0]), len: { [s]: [6, 13] }, when: (v) => total(v) >= 26 && !fitOf(v) });
     }
-    if (c.legal(B(3, 'N'))) out.push({ call: B(3, 'N'), says: 'To play', hcp: R(25 - pd[0], 32 - pd[0]), when: (v) => (gf || v.hcp + pd[0] >= 25) && strainFor(v) === 'N' });
+    if (c.legal(B(3, 'N'))) out.push({ call: B(3, 'N'), says: toPlay(3, 'N'), hcp: R(25 - pd[0], 32 - pd[0]), when: (v) => (gf || v.hcp + pd[0] >= 25) && strainFor(v) === 'N' });
     for (const s of ['D', 'C'] as Suit[]) {
-      if (c.legal(B(5, s))) out.push({ call: B(5, s), says: 'To play', hcp: R(27 - pd[0] - slack, 32 - pd[0]), when: (v) => total(v) >= 28 && fitOf(v) === s });
+      if (c.legal(B(5, s))) out.push({ call: B(5, s), says: toPlay(5, s), hcp: R(27 - pd[0] - slack, 32 - pd[0]), when: (v) => total(v) >= 28 && fitOf(v) === s });
     }
     /* Past three no-trump with the points for game: the best spot left. */
     for (const s of ['S', 'H'] as Suit[]) {
-      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: 'To play', hcp: R(25 - pd[0], 32 - pd[0]), when: (v) => (gf || v.hcp + pd[0] >= 25) && !c.legal(B(3, 'N')) && v.len[s] + c.know[c.pd].len[s][0] >= 7 });
+      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: toPlay(4, s), hcp: R(25 - pd[0], 32 - pd[0]), when: (v) => (gf || v.hcp + pd[0] >= 25) && !c.legal(B(3, 'N')) && v.len[s] + c.know[c.pd].len[s][0] >= 7 });
     }
     if (gf) for (const s of ['D', 'C'] as Suit[]) {
-      if (c.legal(B(5, s)) && !c.legal(B(3, 'N'))) out.push({ call: B(5, s), says: 'To play', when: (v) => fitOf(v) === s });
+      if (c.legal(B(5, s)) && !c.legal(B(3, 'N'))) out.push({ call: B(5, s), says: toPlay(5, s), when: (v) => fitOf(v) === s });
     }
 
     /* ---- worth a try ---- */
@@ -1444,14 +1447,14 @@ function place(c: Ctx): Rule[] {
       const pdMid = pd[0] + Math.min(pd[1] - pd[0], 8) / 2;
       const near = (v: View): boolean => total(v) >= 23 || worth(v) + pdMid >= 25.5;
       for (const s of ['S', 'H'] as Suit[]) {
-        if (c.legal(B(3, s)) && c.cheapest(s) <= 3 && !(last.strain === s && last.level === 3)) out.push({ call: B(3, s), says: 'Invites game', hcp: R(23 - pd[0] - slack, 24 - pd[0]), len: fitLen(s), when: (v) => near(v) && strainFor(v) === s, tag: 'invite' });
+        if (c.legal(B(3, s)) && c.cheapest(s) <= 3 && !(last.strain === s && last.level === 3)) out.push({ call: B(3, s), says: `Invites game in ${NAME[s]}`, hcp: R(23 - pd[0] - slack, 24 - pd[0]), len: fitLen(s), when: (v) => near(v) && strainFor(v) === s, tag: 'invite' });
       }
       for (const s of ['S', 'H', 'D', 'C'] as Suit[]) {
         if (c.legal(B(3, s)) && c.cheapest(s) <= 3 && !(last.strain === s && last.level === 3) && c.acts(c.me).some((x) => x.e.call.type === 'bid' && x.e.call.strain === s)) {
           out.push({ call: B(3, s), says: `Invites game: six or more ${NAME[s]}`, hcp: R(23 - pd[0] - slack, 24 - pd[0]), len: { [s]: [6, 13] }, when: (v) => near(v), tag: 'invite' });
         }
       }
-      if (c.cheapest('N') === 2) out.push({ call: B(2, 'N'), says: 'Invites game', hcp: R(23 - pd[0], 24 - pd[0]), when: (v) => near(v) && strainFor(v) === 'N' && v.hcp + pd[0] >= 23, tag: 'invite' });
+      if (c.cheapest('N') === 2) out.push({ call: B(2, 'N'), says: 'Invites game in no-trump', hcp: R(23 - pd[0], 24 - pd[0]), when: (v) => near(v) && strainFor(v) === 'N' && v.hcp + pd[0] >= 23, tag: 'invite' });
     }
   }
 
@@ -1475,7 +1478,7 @@ function place(c: Ctx): Rule[] {
   if (own && isSuit(own.strain)) {
     const s = own.strain;
     const l = c.cheapest(s);
-    if (l && l <= 3) out.push({ call: B(l, s), says: `Rebids ${NAME[s]}`, len: { [s]: [6, 13] }, when: (v) => v.len[s] >= 6 });
+    if (l && l <= 3) out.push({ call: B(l, s), says: `Six or more ${NAME[s]}, nothing more to show`, len: { [s]: [6, 13] }, when: (v) => v.len[s] >= 6 });
   }
   /* A long suit of one's own that has not been mentioned: to play, when the alternatives are worse. */
   for (const s of ['S', 'H', 'D', 'C'] as Suit[]) {
@@ -1489,8 +1492,8 @@ function place(c: Ctx): Rule[] {
   /* Forced, with nothing above to say: the cheapest honest thing. */
   const rest: Rule[] = [];
   if (n && n <= 3) rest.push({ call: B(n, 'N'), says: 'Nothing more to show', when: (v) => v.semi || !pdFirst || !isSuit(pdFirst.strain) || v.len[pdFirst.strain] < 2 });
-  if (own && isSuit(own.strain) && c.cheapest(own.strain)) rest.push({ call: B(c.cheapest(own.strain), own.strain), says: `Rebids ${NAME[own.strain]}`, when: (v) => v.len[own.strain as Suit] >= 5 });
-  if (pdFirst && isSuit(pdFirst.strain) && c.cheapest(pdFirst.strain)) rest.push({ call: B(c.cheapest(pdFirst.strain), pdFirst.strain), says: `Back to ${NAME[pdFirst.strain]}` });
+  if (own && isSuit(own.strain) && c.cheapest(own.strain)) rest.push({ call: B(c.cheapest(own.strain), own.strain), says: `Back to ${NAME[own.strain]}, nothing more to show`, when: (v) => v.len[own.strain as Suit] >= 5 });
+  if (pdFirst && isSuit(pdFirst.strain) && c.cheapest(pdFirst.strain)) rest.push({ call: B(c.cheapest(pdFirst.strain), pdFirst.strain), says: `Back to ${NAME[pdFirst.strain]}, nothing more to show` });
   if (n) rest.push({ call: B(n, 'N'), says: 'Nothing more to show' });
   out.push(...lastResort(rest));
   return out;
@@ -1635,7 +1638,7 @@ export function chooseSayc(hand: readonly Card[], a: AuctionState, seat: Seat, s
   }
   if (noPass) {
     /* Nothing listed at all: the cheapest no-trump, or the cheapest bid there is. */
-    for (const s of ['N', 'C', 'D', 'H', 'S'] as Strain[]) { const l = c.cheapest(s); if (l) { const call = B(l, s); if (s === 'N' || SUITS.every((x) => c.cheapest(x) === 0 || bidValue(c.cheapest(x), x) >= bidValue(l, s))) return { call, says: s === 'N' ? 'Nothing more to show' : 'The cheapest bid', alert: false }; } }
+    for (const s of ['N', 'C', 'D', 'H', 'S'] as Strain[]) { const l = c.cheapest(s); if (l) { const call = B(l, s); if (s === 'N' || SUITS.every((x) => c.cheapest(x) === 0 || bidValue(c.cheapest(x), x) >= bidValue(l, s))) return { call, says: s === 'N' ? 'Nothing more to show' : 'Nothing more to show: the cheapest bid', alert: false }; } }
   }
   return { call: PASS, says: 'Pass', alert: false };
 }

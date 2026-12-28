@@ -30,7 +30,7 @@ describe('checking one\u2019s own bidding', () => {
     /* Four spades and 10 points opposite 1NT: Stayman, not a leap to game. */
     const a = auction('N', bid(1, 'N'), P, bid(3, 'N'), P, P, P);
     const c = checkBidding(hands('SKJ74 H83 DAQ62 CT95'), 'N', a.calls, 'S', 'sayc');
-    expect(c.differs).toMatchObject({ index: 2, turn: 0, call: bid(3, 'N'), system: bid(2, 'C'), shows: 'To play' });
+    expect(c.differs).toMatchObject({ index: 2, turn: 0, call: bid(3, 'N'), system: bid(2, 'C'), shows: 'To play: game in no-trump' });
     expect(lessonFor(c.differs!.says)).toEqual({ id: 'stayman', name: 'Stayman' });
   });
 
