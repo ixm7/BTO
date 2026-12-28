@@ -392,6 +392,8 @@ export interface TableViewOptions {
    * anybody, so the line that says who the table is waiting for is left off.
    */
   frozen?: boolean;
+  /** What a frozen table is waiting for, if it is worth saying. */
+  holding?: string;
   /**
    * Where the auction goes once play has begun: a panel beside the table
    * rather than the foot of the rail on it, so the cards have the width and
@@ -508,7 +510,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
       ...(info?.pairVsNt ? { pairVsNt: info.pairVsNt } : {}),
       ...(info?.pairNote ? { pairNote: info.pairNote } : {}), ...(info?.pairCard ? { pairCard: true } : {}),
       ...(info?.note ? { note: info.note } : {}) };
-    const label = h(`div.who${vul ? '.vul' : ''}${turn?.seat === seat ? '.active' : ''}${player.bot ? '.bot' : ''}${seat === mySeat ? '.me' : ''}`,
+    const label = h(`div.who${vul ? '.vul' : ''}${turn?.seat === seat && !o.frozen ? '.active' : ''}${player.bot ? '.bot' : ''}${seat === mySeat ? '.me' : ''}`,
       { 'data-tip': tip, ...(tipPair ? { 'data-tip-pair': tipPair } : {}),
         'aria-label': tipPair ? `${tip}\nPair card\n${tipPair}` : tip },
       h('b.seat-letter', seat),
@@ -557,7 +559,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   if (table.auction) {
     for (let i = 0; i < order.indexOf(table.auction.dealer); i++) cells.push(h('td', ''));
     for (const e of table.auction.calls) cells.push(callCell(e.call, e.alert));
-    if (!play) cells.push(h('td.pending', '?'));
+    if (!play && !o.frozen) cells.push(h('td.pending', '?'));
   }
   const rows: HTMLElement[] = [];
   for (let i = 0; i < cells.length; i += 4) rows.push(h('tr', cells.slice(i, i + 4)));
@@ -604,6 +606,7 @@ export function renderTable(o: TableViewOptions): HTMLElement {
   }
   let phoneStatus: string | null = null;
   /* A board being looked back at waits for nobody. */
+  if (o.holding) status = o.holding;
   if (turn && !o.frozen) {
     const actor = table.seats[turn.controller];
     if (iControl) {

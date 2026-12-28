@@ -48,6 +48,45 @@ export function textSaid(text: string): string {
     .replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').trim();
 }
 
+/**
+ * A robot's explanation, cut to what the bid itself does not say. The whole
+ * of it is there to read; an ear wants the name of a convention, not its
+ * definition, and no counts that everybody at the table knows already.
+ */
+export function shortSaid(call: Call, says: string): string {
+  let out = gist(call, says);
+  /* "Three spades. Invites game in spades": the second one says nothing. */
+  if (call.type === 'bid') {
+    const own = call.strain === 'N' ? 'no-trump' : `${SUIT[call.strain]}s`;
+    out = out.replace(new RegExp(`^((?:Invites|Chooses) game) in ${own}.*`), '$1').replace(new RegExp(`^(Competing|To play) in ${own}$`), '$1');
+  }
+  return out.replace(/, nothing more to show$/, '');
+}
+
+function gist(call: Call, says: string): string {
+  if (/^Can be short/.test(says)) return 'Can be short';
+  const cut = says.indexOf(': ');
+  if (cut < 0) {
+    /* A suit bid at the one level: its points are what they always are. */
+    if (call.type === 'bid' && call.level === 1 && call.strain !== 'N') says = says.replace(/, \d+(\u2013\d+| or more) points$/, '');
+    return says.replace(/, (balanced|no suit to show at the one level|best suit \w+)$/, '');
+  }
+  const head = says.slice(0, cut), rest = says.slice(cut + 2);
+  const suits = rest.match(/clubs|diamonds|hearts|spades/g) ?? [];
+  const points = /\d+(\u2013\d+| or more) points|fewer than \d+ points/.exec(rest)?.[0];
+  const maybe = /may be only .*/.exec(rest)?.[0];
+  if (head === 'Transfer' && suits[0]) return `Transfer to ${suits[0]}`;
+  if (/^(Michaels|Unusual)$/.test(head)) return `${head}: ${suits.join(' and ')}${/minor/.test(rest) ? ' and a minor' : ''}`;
+  if (head === 'Negative double') return `Negative: ${suits.join(' and ')}`;
+  if (/^(Raise|Jump)$/.test(head)) return points ? `${head}, ${points}` : head;
+  if (head === 'Three no-trump') return rest[0]!.toUpperCase() + rest.slice(1);
+  if (head === 'Cue bid') return rest[0]!.toUpperCase() + rest.slice(1).replace(/ for no-trump$/, '');
+  if (/: (a strong hand|invites game)$/.test(says)) return says;
+  if (head === 'Invites game' && /^exactly/.test(rest)) return says;
+  if (/^(Strong|Ingberman)$/.test(head)) return says.replace(/;.*/, '');
+  return maybe ? `${head}, ${maybe}` : head;
+}
+
 /** "West, two clubs. Stayman: asks for a four-card major." */
 export function alertSaid(seat: Seat, call: Call, alert: string): string {
   const what = textSaid(alert);

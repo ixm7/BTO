@@ -628,7 +628,23 @@ export class TournamentNode {
 
   private hearVoice(who: string, ms: number, all: boolean): void {
     if (ms > 0) this.voices.set(who, { until: this.o.now() + Math.min(ms, VOICE_WAIT_MS), all });
-    else this.voices.delete(who);
+    else if (this.voices.delete(who)) setTimeout(() => { if (!this.closed) this.emit(); }, 0);
+  }
+
+  /** When each table's play was first seen waiting for its opening lead. */
+  private leadSeen = new Map<number, { board: number; at: number }>();
+
+  /**
+   * Whether the opening lead is waiting for an alert still being read out
+   * somewhere at the table: whoever leads should have heard the whole
+   * auction. Never for longer than a voice is waited for at all.
+   */
+  leadHeld(table: TableState): boolean {
+    if (!table.play || table.play.cardsPlayed > 0 || table.boardNo === null) return false;
+    const now = this.o.now();
+    let seen = this.leadSeen.get(table.index);
+    if (!seen || seen.board !== table.boardNo) this.leadSeen.set(table.index, seen = { board: table.boardNo, at: now });
+    return now - seen.at < VOICE_WAIT_MS && [...this.voices.values()].some((v) => v.until > now);
   }
 
   /** Tell the table that this page is reading an alert out, so that a robot's next one can wait for it. */
@@ -905,6 +921,13 @@ export class TournamentNode {
       /* A claim has just come to nothing: let the table read why before the
          robots play on, which would clear it. */
       if (this.readingClaimEnd(table, now)) { robotsWaiting = true; continue; }
+      /* An alert is still being read out: nobody leads yet, and the leader's
+         clock starts when it is done. */
+      if (this.leadHeld(table)) {
+        this.waitingSince.set(table.index, { key: turnKey(table), at: now });
+        robotsWaiting = true;
+        continue;
+      }
       const player = table.seats[turn.controller];
       let auto = !!player.bot;
       if (!auto) {

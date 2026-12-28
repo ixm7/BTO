@@ -23,7 +23,7 @@ import { installHoverTips } from './hoverTip';
 import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
-import { alertSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
+import { alertSaid, shortSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
 import { isObvious } from '../engine/sayc';
 import { announce, armSound, cardSwoosh, dropAnnouncements, say, watchVoice, setSound, startFanfare, turnChime } from './sound';
 import { TEST_USERS, h, loadSettings, markBusy, saveSettings, testMode, testUser, type Settings } from './dom';
@@ -4640,6 +4640,7 @@ const turnSeenAt = new Map<string, number>();
  */
 const AUCTION_HOLD_MS = 1000;
 const playSeenAt = new Map<string, number>();
+let leadWait: ReturnType<typeof setTimeout> | null = null;
 function auctionHeld(n: TournamentNode, table: TableState): boolean {
   if (!table.play || !table.auction || table.boardNo === null) return false;
   const key = `${n.state?.config.id}:${table.index}:${table.boardNo}`;
@@ -4652,7 +4653,12 @@ function auctionHeld(n: TournamentNode, table: TableState): boolean {
     playSeenAt.set(key, at);
     setTimeout(() => render(), AUCTION_HOLD_MS + 30);
   }
-  return Date.now() - at < AUCTION_HOLD_MS;
+  if (Date.now() - at < AUCTION_HOLD_MS) return true;
+  /* Longer while an alert is still being read out. Its end redraws the table;
+     should that never come, so does this. */
+  if (!n.leadHeld(table)) return false;
+  if (!leadWait) leadWait = setTimeout(() => { leadWait = null; render(); }, 1000);
+  return true;
 }
 
 /** The turn clock as it looks at 80%, for the About text: four of five segments filled. */
@@ -4796,14 +4802,17 @@ watchVoice((ms) => node?.voice(ms, voiceNow().all));
 function sayAlerts(n: TournamentNode, table: TableState): void {
   const a = table.auction;
   if (!a) return;
-  if (table.play) { dropAnnouncements(); heardCalls = a.calls.length; return; }
+  /* Once a card is played, what is left to say is about the hand before it. */
+  if ((table.play?.cardsPlayed ?? 0) > 0) { dropAnnouncements(); heardCalls = a.calls.length; return; }
   const plan = voiceNow();
   for (let i = heardCalls; i < a.calls.length; i++) {
     const e = a.calls[i]!;
     const who = table.seats[e.seat];
     if (!plan.on || !e.alert?.trim() || who.id === n.me.playerId) continue;
-    const obvious = isObvious({ dealer: a.dealer, calls: a.calls.slice(0, i) }, e.seat, e.call, e.alert, n.state?.config.robots ?? 'sayc') ?? !!who.bot;
-    if (plan.all || !obvious) announce(alertSaid(e.seat, e.call, e.alert));
+    const known = isObvious({ dealer: a.dealer, calls: a.calls.slice(0, i) }, e.seat, e.call, e.alert, n.state?.config.robots ?? 'sayc');
+    /* A robot's words are cut short for the ear; a person's are their own. */
+    const robots = known !== undefined || !!who.bot;
+    if (plan.all || !(known ?? !!who.bot)) announce(alertSaid(e.seat, e.call, robots ? shortSaid(e.call, e.alert) : e.alert));
   }
   heardCalls = a.calls.length;
 }
@@ -5102,7 +5111,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       const held = auctionHeld(n, table);
       main.append(renderTable({
         table: held ? { ...table, play: null } : table, mySeat: held ? null : at?.seat ?? null, viewSeat: ownSeat,
-        ...(held ? { frozen: true } : {}),
+        ...(held ? { frozen: true, ...(n.leadHeld(table) ? { holding: 'Play starts after the announcement\u2026' } : {}) } : {}),
         onCall: (c, alert) => n.call(c, alert), onPlay: (seat, card) => n.play(seat, card),
         onClaim: () => openClaim(n), onAnswerClaim: (yes) => n.answerClaim(yes), onWithdrawClaim: () => n.withdrawClaim(),
         isPresent: (id) => n.isPresent(id),

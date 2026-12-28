@@ -4,7 +4,7 @@ import { isObvious } from '../src/engine/sayc';
 import { MemoryHub } from '../src/net/transport';
 import { TournamentNode, type RobotBrain } from '../src/tournament/node';
 import * as simple from '../src/engine/bot';
-import { alertSaid, textSaid, voiceAlertsOf, voicePlan } from '../src/ui/spoken';
+import { alertSaid, shortSaid, textSaid, voiceAlertsOf, voicePlan } from '../src/ui/spoken';
 
 const bid = (s: string): Call => parseCall(s)!;
 const auction = (...calls: string[]): AuctionState => calls.reduce((a, c) => applyCall(a, currentBidder(a)!, bid(c)), newAuction('N'));
@@ -18,6 +18,20 @@ describe('an alert, spoken', () => {
   it('puts signs into words', () => {
     expect(textSaid('6\u201310 points, bids 3\u2663 over 1NT')).toBe('6 to 10 points, bids three clubs over one no-trump');
     expect(textSaid('5+ \u2665\uFE0F, 2/1')).toBe('5 or more hearts, two over one');
+  });
+  it('is short for a robot: what the bid does not say itself', () => {
+    const cut = (c: string, t: string): string => shortSaid(bid(c), t);
+    expect(cut('1C', 'Can be short: two or more clubs, 12\u201321 points')).toBe('Can be short');
+    expect(cut('1S', 'Five or more spades, 12\u201321 points')).toBe('Five or more spades');
+    expect(cut('1N', '15\u201317 points, balanced')).toBe('15\u201317 points');
+    expect(cut('2C', 'Stayman: asks for a four-card major')).toBe('Stayman');
+    expect(cut('2H', 'Transfer: five or more spades')).toBe('Transfer to spades');
+    expect(cut('2D', 'Michaels: five hearts and five cards in a minor')).toBe('Michaels: hearts and a minor');
+    expect(cut('2S', 'Raise: three or more spades, 6\u201310 points')).toBe('Raise, 6\u201310 points');
+    expect(cut('3S', 'Invites game in spades')).toBe('Invites game');
+    expect(cut('3H', 'Cue bid: asks for a stopper in hearts for no-trump')).toBe('Asks for a stopper in hearts');
+    expect(cut('2C', 'Forcing: 10 or more points; may be only three clubs')).toBe('Forcing, may be only three clubs');
+    expect(cut('X', 'Take-out: a strong hand')).toBe('Take-out: a strong hand');
   });
   it('is on by default for phones only, without the obvious', () => {
     const v = voiceAlertsOf(undefined);
@@ -70,5 +84,21 @@ describe('a robot, while an alert is being read out', () => {
     n.start({ id: 't', name: 'T', boardsPerRound: 1, rounds: 1, seed: 'v' });
     await sleep(300); passIfMine(n); await sleep(60);
     expect(bids(n)).toBe(1);
+  });
+  it('waits for the last alert before the opening lead, and then leads', async () => {
+    const n = await start();
+    n.start({ id: 't', name: 'T', boardsPerRound: 1, rounds: 1, seed: 'v' });
+    for (let i = 0; i < 100 && !n.mySeat()!.table.play; i++) {
+      const at = n.mySeat()!;
+      if (at.table.auction!.calls.length === 3) n.voice(5000, true);
+      passIfMine(n); await sleep(5);
+    }
+    const table = (): ReturnType<TournamentNode['mySeat']> => n.mySeat();
+    n.voice(5000, true);
+    await sleep(200);
+    expect(table()!.table.play!.cardsPlayed).toBe(0);
+    expect(n.leadHeld(table()!.table)).toBe(true);
+    n.voice(0, true);
+    expect(n.leadHeld(table()!.table)).toBe(false);
   });
 });

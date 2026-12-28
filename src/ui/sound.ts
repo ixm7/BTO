@@ -141,7 +141,7 @@ let queue: string[] = [];
 let speaking: SpeechSynthesisUtterance | null = null;
 let onVoice: (ms: number) => void = () => {};
 /** The most a sentence should take, for a voice that never says it has finished. */
-const lasts = (text: string): number => 1500 + 90 * text.length;
+const lasts = (text: string): number => 3000 + 150 * text.length;
 const voiceLeft = (): void => onVoice((speaking ? lasts(speaking.text) : 0) + queue.reduce((n, t) => n + lasts(t), 0));
 
 /** Told how much longer the voice may go on, whenever that changes; 0 when it is quiet. */
