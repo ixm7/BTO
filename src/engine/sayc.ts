@@ -1659,3 +1659,18 @@ export function nearlyChosen(hand: readonly Card[], a: AuctionState, seat: Seat,
 export function chooseCall(hand: readonly Card[], a: AuctionState, seat: Seat): Call {
   return chooseSayc(hand, a, seat).call;
 }
+
+/* Not all that needs saying is an alert by the book: these, too, are more than what the bid looks like. */
+const TELLING = /^Blackwood|^(Game f|F)orcing|may be only|topper in|^My minor|^Weak jump/;
+
+/**
+ * Whether an explanation says only what the call looks like, as "Raise: three
+ * or more hearts" does of two hearts, and "Stayman" does not of two clubs.
+ * Undefined where the words are not the system's: somebody typed them.
+ */
+export function isObvious(before: AuctionState, seat: Seat, call: Call, says: string, sys: System = 'sayc'): boolean | undefined {
+  const read = readAuction(before, sys);
+  const found = rulesFor(makeCtx(before, seat, read.know, read.told, sys)).filter((r) => same(r.call, call) && r.says === says);
+  if (found.length === 0) return undefined;
+  return !found.some((r) => r.alert) && !TELLING.test(says);
+}

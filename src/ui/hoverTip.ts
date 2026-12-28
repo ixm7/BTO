@@ -50,6 +50,7 @@ export function installHoverTips(): void {
   tip.hidden = true;
   document.body.append(tip);
 
+  let touched = false;
   const show = (e: PointerEvent | MouseEvent, sel: string): void => {
     const el = (e.target as Element | null)?.closest?.(sel) as HTMLElement | null;
     const text = el?.dataset.tip;
@@ -101,14 +102,13 @@ export function installHoverTips(): void {
       tip.dataset.key = key;
     }
     tip.hidden = false;
-    if (el?.dataset.tipTap !== undefined) placeBeside(el); else place(e.clientX, e.clientY);
+    if (el && (el.dataset.tipTap !== undefined || touched)) placeBeside(el); else place(e.clientX, e.clientY);
   };
   document.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') show(e, '[data-tip]'); }, { passive: true });
   /* A finger cannot point, so where a tip is all that explains a thing, and
      a tap on it does nothing else, the tap shows it. */
-  let touched = false;
   document.addEventListener('pointerdown', (e) => { touched = e.pointerType === 'touch'; }, { capture: true, passive: true });
-  document.addEventListener('click', (e) => { if (touched && !(e.target as Element | null)?.closest?.('button, a')) show(e, '[data-tip-keys], [data-tip-tap]'); });
+  document.addEventListener('click', (e) => { if (touched && !(e.target as Element | null)?.closest?.('button, a')) show(e, '[data-tip-keys], [data-tip-tap], .alerted[data-tip]'); });
   /* Leaving the window, scrolling or clicking puts it away. */
   document.addEventListener('pointerleave', hide);
   document.addEventListener('pointerdown', hide, { passive: true });

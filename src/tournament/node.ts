@@ -11,6 +11,7 @@
 import { SEATS, type Card, type Seat } from '../engine/cards';
 import { illegalReason, type AuctionState, type Call } from '../engine/bidding';
 import { chooseCall, chooseCard } from '../engine/bot';
+import { isObvious } from '../engine/sayc';
 import { controllerOf, illegalPlayReason, type PlayState } from '../engine/play';
 import type { Transport } from '../net/transport';
 import {
@@ -76,6 +77,8 @@ export interface RobotBrain {
  * nobody at them play with no pause at all.
  */
 export const ROBOT_DELAY_MS = 1250;
+/** The longest a robot holds its call for a voice still reading the last one. */
+export const VOICE_WAIT_MS = 15_000;
 
 /** The least time a robot takes over a claim, so the people at the table can read it first. */
 export const CLAIM_READ_MS = 2500;
@@ -154,6 +157,8 @@ type Msg =
   | { k: 'intent'; ev: TEvent }
   | { k: 'ev'; seq: number; ev: TEvent }
   | { k: 'syncreq'; have: number }
+  /** This player's page is reading an alert out, for this much longer at most; `all` if it reads the obvious ones too. */
+  | { k: 'voice'; ms: number; all: boolean }
   | { k: 'sync'; from: number; events: TEvent[] }
   /** `out`: gone for good, not merely moving rooms, so a robot may have the seat at once. */
   | { k: 'bye'; out?: boolean };
@@ -618,6 +623,30 @@ export class TournamentNode {
     } satisfies Msg, to);
   }
 
+  /** Pages reading an alert out, and until when at the latest. */
+  private voices = new Map<string, { until: number; all: boolean }>();
+
+  private hearVoice(who: string, ms: number, all: boolean): void {
+    if (ms > 0) this.voices.set(who, { until: this.o.now() + Math.min(ms, VOICE_WAIT_MS), all });
+    else this.voices.delete(who);
+  }
+
+  /** Tell the table that this page is reading an alert out, so that a robot's next one can wait for it. */
+  voice(ms: number, all: boolean): void {
+    if (this.closed) return;
+    this.hearVoice(this.transport.selfId, ms, all);
+    this.transport.send({ k: 'voice', ms, all } satisfies Msg);
+  }
+
+  /** Whether a call the robot is about to make would be read out over the last one somewhere at the table. */
+  private talkedOver(before: AuctionState, seat: Seat, call: Call, alert: string | undefined): boolean {
+    if (!alert) return false;
+    const now = this.o.now();
+    const still = [...this.voices.values()].filter((v) => v.until > now);
+    if (still.length === 0) return false;
+    return still.some((v) => v.all) || isObvious(before, seat, call, alert, this.state?.config.robots ?? 'sayc') === false;
+  }
+
   private onMessage(m: Msg, from: string): void {
     if (this.closed || !m || typeof m !== 'object') return;
     const known = this.peerMap.get(from);
@@ -652,6 +681,9 @@ export class TournamentNode {
         this.seatRobotsForLeavers();
         break;
       }
+      case 'voice':
+        if (typeof m.ms === 'number') this.hearVoice(from, m.ms, !!m.all);
+        break;
       case 'syncreq':
         this.transport.send({ k: 'sync', from: m.have, events: this.log.slice(m.have) } satisfies Msg, from);
         break;
@@ -915,6 +947,7 @@ export class TournamentNode {
             if (illegalReason(table.auction, turn.seat, chosen.call) === null) { call = chosen.call; alert = chosen.alert?.slice(0, ALERT_MAX); }
           } catch { /* the simple robot's call stands */ }
         }
+        if (this.talkedOver(table.auction, turn.seat, call, alert)) continue; // looked at again in a moment
         this.append({ t: 'call', table: table.index, board: table.boardNo, seat: turn.seat, call, ...(alert ? { alert } : {}) });
         continue;
       }

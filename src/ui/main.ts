@@ -23,7 +23,9 @@ import { installHoverTips } from './hoverTip';
 import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
-import { armSound, cardSwoosh, say, setSound, startFanfare, turnChime } from './sound';
+import { alertSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
+import { isObvious } from '../engine/sayc';
+import { announce, armSound, cardSwoosh, dropAnnouncements, say, watchVoice, setSound, startFanfare, turnChime } from './sound';
 import { TEST_USERS, h, loadSettings, markBusy, saveSettings, testMode, testUser, type Settings } from './dom';
 import { alertSentences, renderTable } from './tableView';
 import { resultToString } from '../engine/scoring';
@@ -3080,6 +3082,7 @@ function openSettings(creator = false): void {
         name: val(f, 'name'), skill: toSkill(val(f, 'skill')) ?? '',
         /* The description travels as one line of a comment on the tournament
            page, so the lines it was typed on become spaces. */
+        voiceAlerts: voiceAlertsOf(val(f, 'voice')),
         partnerNote: val(f, 'note').replace(/\s*\n\s*/g, ' '),
         systems: systemsOf(val(f, 'systems')),
         token: val(f, 'token') });
@@ -3120,6 +3123,10 @@ function openSettings(creator = false): void {
         `Visible to other players when they point at or click your name, at the table and on the list of registered players. Up to ${NOTE_MAX} characters.`),
       h('label.check', { title: 'A chime when the table is waiting on you, and the brush of each card as it is played' },
         h('input', { type: 'checkbox', name: 'sound', checked: settings.sound }), ' Play sounds at the table'),
+      tipped('Voice Alerts',
+        h('select', { name: 'voice' },
+          VOICE_ALERTS.map((x) => h('option', { value: x, selected: settings.voiceAlerts === x }, VOICE_WORDS[x]))),
+        'Announce robot bid explanations and player alerts. Silent if you do not play sounds at the table.'),
       h('div.row', { style: 'gap:10px; align-items:center' },
         h('button', { type: 'button', onclick: openSentences, title: 'The alert explanations offered as you type' }, 'Alert Sentences\u2026'),
         h('small.muted', 'Offered as you type an alert.')),
@@ -4773,6 +4780,33 @@ let heardBoard = '';
 let heardCards = 0;
 let heardMyTurn = false;
 let heardClaim = false;
+let heardCalls = 0;
+
+/** A phone or a tablet, where nothing can be pointed at. Some of them say they can hover, so the name counts too. */
+const onMobile = (): boolean => {
+  try {
+    return matchMedia('(hover: none) and (pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+      || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  } catch { return false; }
+};
+const voiceNow = (): { on: boolean; all: boolean } => voicePlan(settings.voiceAlerts, onMobile());
+watchVoice((ms) => node?.voice(ms, voiceNow().all));
+
+/** Read out the explanations of calls made since the table was last drawn, but not the player's own. */
+function sayAlerts(n: TournamentNode, table: TableState): void {
+  const a = table.auction;
+  if (!a) return;
+  if (table.play) { dropAnnouncements(); heardCalls = a.calls.length; return; }
+  const plan = voiceNow();
+  for (let i = heardCalls; i < a.calls.length; i++) {
+    const e = a.calls[i]!;
+    const who = table.seats[e.seat];
+    if (!plan.on || !e.alert?.trim() || who.id === n.me.playerId) continue;
+    const obvious = isObvious({ dealer: a.dealer, calls: a.calls.slice(0, i) }, e.seat, e.call, e.alert, n.state?.config.robots ?? 'sayc') ?? !!who.bot;
+    if (plan.all || !obvious) announce(alertSaid(e.seat, e.call, e.alert));
+  }
+  heardCalls = a.calls.length;
+}
 
 /**
  * The table speaks up three times: when it is your turn, so you can look away
@@ -4789,7 +4823,12 @@ function soundCues(n: TournamentNode, table: TableState): void {
     heardCards = cards;
     heardMyTurn = false;
     heardClaim = false;
+    dropAnnouncements();
+    /* Arriving in the middle of an auction, what has been said is not news. */
+    const had = table.auction?.calls.length ?? 0;
+    heardCalls = had > 1 ? had : 0;
   }
+  sayAlerts(n, table);
   if (heardClaim && !table.claim && table.claimEnd?.why === 'refused') say('Claim rejected');
   heardClaim = !!table.claim;
   if (cards > heardCards) cardSwoosh();

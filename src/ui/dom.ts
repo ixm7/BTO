@@ -1,3 +1,4 @@
+import { voiceAlertsOf, type VoiceAlerts } from './spoken';
 import { SYSTEM_PREFS, toSkill, type MaybeSkill, type SystemPref } from '../directory/github';
 
 type Child = Node | string | number | null | undefined | false | Child[];
@@ -51,6 +52,8 @@ export interface Settings {
   skill: MaybeSkill;
   /** Whether the table chimes when it is your turn. */
   sound: boolean;
+  /** When the explanations of bids are read out. */
+  voiceAlerts: VoiceAlerts;
   repo: string;
   githubLogin: string;
   token: string;
@@ -106,6 +109,7 @@ export function loadSettings(defaultRepo: string): Settings {
   }
   const s: Settings = {
     name: saved.name ?? '', skill: toSkill(saved.skill) ?? '', sound: saved.sound !== false,
+    voiceAlerts: voiceAlertsOf(saved.voiceAlerts),
     repo: saved.repo ?? defaultRepo,
     githubLogin: test ? '' : saved.githubLogin ?? '', token: test ? '' : saved.token ?? '',
     pairCode: saved.pairCode ?? '', playerId: saved.playerId ?? '', partnerNote: saved.partnerNote ?? '',

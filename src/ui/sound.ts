@@ -40,6 +40,15 @@ export function armSound(): void {
     const c = audio();
     if (c && c.state === 'suspended') void c.resume().catch(() => { /* not allowed yet */ });
   };
+  /* An iPhone lets a page speak only once it has spoken in answer to a tap:
+     something silent, on the first one, is enough. */
+  window.addEventListener('click', () => {
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      window.speechSynthesis?.speak(u);
+    } catch { /* no voice here */ }
+  }, { once: true, passive: true });
   for (const ev of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(ev, wake, { passive: true });
   }
@@ -124,6 +133,49 @@ export function say(text: string, afterMs = 0): void {
     if (afterMs > 0) wakeIn(() => voice.speak(u), afterMs);
     else voice.speak(u);
   } catch { /* no voice here */ }
+}
+
+/* ---- announcements: one at a time, and whoever is waiting is told ---- */
+
+let queue: string[] = [];
+let speaking: SpeechSynthesisUtterance | null = null;
+let onVoice: (ms: number) => void = () => {};
+/** The most a sentence should take, for a voice that never says it has finished. */
+const lasts = (text: string): number => 1500 + 90 * text.length;
+const voiceLeft = (): void => onVoice((speaking ? lasts(speaking.text) : 0) + queue.reduce((n, t) => n + lasts(t), 0));
+
+/** Told how much longer the voice may go on, whenever that changes; 0 when it is quiet. */
+export function watchVoice(cb: (ms: number) => void): void { onVoice = cb; }
+
+/** Say these one after another, none cut short by the next. */
+export function announce(text: string): void {
+  if (!enabled || typeof window.speechSynthesis === 'undefined') return;
+  queue.push(text);
+  if (speaking) voiceLeft(); else nextAnnouncement();
+}
+
+/** Forget what is still waiting to be said; a sentence already begun is finished. */
+export function dropAnnouncements(): void {
+  if (queue.length === 0) return;
+  queue = [];
+  voiceLeft();
+}
+
+function nextAnnouncement(): void {
+  const text = enabled ? queue.shift() : undefined;
+  if (text === undefined) { queue = []; speaking = null; voiceLeft(); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  speaking = u;
+  let begun = false;
+  const done = (): void => { if (speaking === u) { off(); nextAnnouncement(); } };
+  const off = wakeIn(() => { if (speaking === u) { try { window.speechSynthesis.cancel(); } catch { /* gone */ } done(); } }, lasts(text));
+  /* A voice that never starts is no voice: nobody should wait for it. */
+  wakeIn(() => { if (!begun && speaking === u && !window.speechSynthesis.speaking) done(); }, 3000);
+  u.onstart = () => { begun = true; };
+  u.onend = done;
+  u.onerror = done;
+  voiceLeft();
+  try { window.speechSynthesis.speak(u); } catch { done(); }
 }
 
 export function startFanfare(name: string): void {
