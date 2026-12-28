@@ -2650,7 +2650,7 @@ function openAbout(): void {
         + 'play that contract card by card, with the tricks each card leads to.'),
       h('li', exampleLink('Tutorials & Quizzes', 'tutorials-quizzes.png', openQuizExample), ' Click ', h('b', 'Learn'), ' for short lessons on bidding conventions, discards, '
         + 'and opening leads. Each has a quiz with new hands every time, and explains every answer.'),
-      h('li', exampleLink('Benchmark Your Bidding', 'benchmark-bidding.png', openBenchmarkExample), ' After a tournament, the hand records compare your bids with the robots\u2019 SAYC or 2/1 bidding, and explain any difference.'),
+      h('li', exampleLink('Benchmark Your Bidding', 'benchmark-bidding.png', openBenchmarkExample), ' Compare your bids to what 2/1 or SAYC robots would have bid.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),
