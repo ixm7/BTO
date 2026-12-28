@@ -1200,6 +1200,34 @@ function askAboutClash(l: Listing, go: () => void): void {
       h('button', { onclick: close }, 'Cancel'),
       h('button.primary', { onclick: () => { close(); go(); } }, 'Enter Anyway'))));
 }
+/**
+ * The little a tournament has to know of a newcomer, asked when they press
+ * Register rather than left to be found: a phone keeps Settings in its menu,
+ * and a button that was only pale told nobody that it wanted a name.
+ */
+function askWho(l: Listing, go: () => void): void {
+  if (settings.name.trim() && welcomes(l.meta, settings.skill)) { go(); return; }
+  const limited = l.meta.levels.length < SKILLS.length;
+  dialog('Before You Play', (close) => h('form.grid', { onsubmit: (e: Event) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    const name = val(f, 'name');
+    if (!name) return;
+    settings.name = name;
+    settings.skill = toSkill(val(f, 'skill')) ?? '';
+    saveSettings(settings);
+    close();
+    render(); // where the level is not one this tournament takes, the page now says so
+    if (welcomes(l.meta, settings.skill)) go();
+  } },
+    limited ? h('p.muted', { style: 'margin:0' }, `This tournament is for ${levelPhrase(l.meta)}.`) : null,
+    field('Your Name', h('input', { name: 'name', required: true, value: settings.name, maxLength: 30, autocomplete: 'name' }), 'Shown to the other players.'),
+    field('Skill Level', h('select', { name: 'skill', required: limited },
+      h('option', { value: '', selected: settings.skill === '' }, limited ? 'Choose your level' : 'Prefer not to say'),
+      SKILLS.map((x) => h('option', { value: x, selected: settings.skill === x }, x)))),
+    h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Continue'))));
+}
+
 /* "3 rounds x 3 boards": the arithmetic of the number beside it, written the
    way a player would say it rather than as a sentence. */
 const boardsText = (meta: { rounds: number; boardsPerRound: number }): string =>
@@ -1853,9 +1881,11 @@ function detailView(l: Listing): HTMLElement {
   /* Why the page is read-only, said once at the top where it is read first,
      and again on the button that is greyed out. */
   const whyNot = !open || welcome ? null : settings.skill === ''
-    ? `This tournament is for ${levelPhrase(l.meta)}. Set your skill level in Settings, and if it matches you are very welcome to register here.`
+    ? `This tournament is for ${levelPhrase(l.meta)}. If that is you, press Register and choose your skill level.`
     : `This tournament is for ${levelPhrase(l.meta)}, and your settings say ${settings.skill}, so registration is closed for this one. Do have a look at the others on the list — or start a private room and play with whoever you invite.`;
-  if (whyNot) {
+  /* With no level given, there is nothing to turn anybody away for yet: ask. */
+  const mayAsk = open && !welcome && settings.skill === '' && d.canAct;
+  if (whyNot && !mayAsk) {
     /* The tooltip hangs on the wrapper: a disabled button receives no mouse
        events of its own, so a title on it is never shown. */
     actions.append(h('span.tip', { title: whyNot }, h('button.primary', { disabled: true }, 'Register')),
@@ -1865,7 +1895,7 @@ function detailView(l: Listing): HTMLElement {
     actions.append(h('span.tip', { title: `End your partnership with ${who(l, myPartnerLogin)}. You both stay in the tournament, and either of you can find somebody else.` },
       h('button', { onclick: () => void endPartnership(l, myPartnerLogin) }, 'Cancel Partnership')));
   }
-  if (open && welcome) {
+  if (open && (welcome || mayAsk)) {
     if (d.canAct) {
       actions.append(amRegistered
         ? waiting('withdraw', h('button.danger', { onclick: act(async () => {
@@ -1875,14 +1905,15 @@ function detailView(l: Listing): HTMLElement {
             if (myPartnerLogin) await d.unpair(l.number, myPartnerLogin);
             iJustLeft(l, myId());
           }, 'You have unregistered.', { key: 'withdraw', label: 'Unregistering…' }) }, 'Unregister'))
-        : waiting('register', h('button.primary', { title: PARTNERING_NOTE, disabled: full || !settings.name.trim(), onclick: (e: Event) => {
+        : waiting('register', h('button.primary', { title: PARTNERING_NOTE, disabled: full, onclick: (e: Event) => {
           const btn = e.currentTarget;
-          askAboutClash(l, () => {
+          askWho(l, () => askAboutClash(l, () => {
             const go = (password: string): void => {
               if (btn instanceof HTMLButtonElement) markBusy(btn, 'Registering…');
               void act(async () => {
                 try {
-                  await d.register(l.number, settings.name, settings.pairCode, settings.skill, settings.systems, password, settings.partnerNote);
+                  /* A fresh one: the name may have been given a moment ago. */
+                  await (directory() ?? d).register(l.number, settings.name, settings.pairCode, settings.skill, settings.systems, password, settings.partnerNote);
                 } catch (x) {
                   /* A password that is not taken is not worth keeping. */
                   if (password) forgetPassword(l.number);
@@ -1895,7 +1926,7 @@ function detailView(l: Listing): HTMLElement {
             /* A token is no way past this: the password is what the relay
                asks for, and the relay is what makes an entry count. */
             if (l.meta.lock) askPassword(l, go); else go('');
-          });
+          }));
         } }, full ? 'Full' : 'Register')));
     } else {
       actions.append(h('a', { href: l.url, target: '_blank', rel: 'noopener', title: PARTNERING_NOTE }, 'Register on the Tournament Page'),
@@ -1911,10 +1942,9 @@ function detailView(l: Listing): HTMLElement {
     if (l.status === 'in progress' && l.pinned) {
       const seated = !!myLogin && pinnedRoster(l).some((r) => r.login.toLowerCase() === myLogin);
       actions.append(h('button.primary', {
-        disabled: !settings.name.trim(),
         title: seated ? 'Go back to your table.'
           : 'Join by taking over a seat where a robot is playing for somebody who dropped out.',
-        onclick: () => { leftAt.delete(l.number); void enterRoom(roomInfoOf(l)); },
+        onclick: () => askWho(l, () => { leftAt.delete(l.number); void enterRoom(roomInfoOf(l)); }),
       }, seated ? 'Return to Your Table' : 'Take Over a Robot\u2019s Seat'));
     }
   }
@@ -1930,7 +1960,6 @@ function detailView(l: Listing): HTMLElement {
         : 'Register first — then you can look for a partner, and be found.',
     }, seeking === undefined ? 'Partners List' : `Partners List [${seeking}]`));
   }
-  if (!settings.name.trim()) actions.append(h('span.muted', 'Set your name in Settings first.'));
   /* Most tournaments are the last one again on another day. Cloning opens the
      same form filled in from this one, so a director who ran a club night on
      Thursday has next Thursday's ready to look over and make. */
@@ -5502,6 +5531,15 @@ const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
 watchOnline(() => render(), settings.transport !== 'local');
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
+/* A phone on a slow connection may miss the first answer, and without the
+   relay nobody can register: ask again until it is there. */
+const probeAgain = (): void => {
+  setTimeout(() => {
+    if (relayUp || !RELAY_URL) return;
+    void probeRelay().then(() => { if (relayUp) void refresh(); else probeAgain(); });
+  }, 10_000);
+};
+probeAgain();
 /* On opening — a tab Chrome restored from its cache is old from the start —
    and every few minutes after, for a tab that stays open across a deploy. */
 void checkBuild();
