@@ -3591,7 +3591,12 @@ function askForCode(): void {
   dialog('Create Tournament', (close) => {
     const said = h('div', { 'aria-live': 'polite' });
     const [email0 = '', digits0 = ''] = settings.creatorCode.split('||');
-    const mail = h('input', { name: 'email', type: 'email', required: true, maxLength: 120, autocomplete: 'email', value: email0 }) as HTMLInputElement;
+    /* The whole code, pasted in one piece, fills in both boxes. */
+    const split = (e: Event): void => {
+      const code = readCode((e.currentTarget as HTMLInputElement).value);
+      if (code) [mail.value, six.value] = code.split('||') as [string, string];
+    };
+    const mail = h('input', { name: 'email', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'email', spellcheck: false, value: email0, oninput: split }) as HTMLInputElement;
     const six = h('input', { name: 'digits', type: 'text', inputMode: 'numeric', required: true, maxLength: 6, pattern: '[0-9]{6}', title: 'Six digits', autocomplete: 'off', value: digits0 }) as HTMLInputElement;
     const keep = (): string => {
       const code = readCode(`${mail.value}||${six.value}`);
@@ -3646,7 +3651,7 @@ function openCreators(): void {
         show(await d.creators(op, code));
         const email = code.split('||')[0] ?? '';
         const tell = `mailto:${email}?subject=${encodeURIComponent('Bridge Break: you can now create tournaments')}&body=${encodeURIComponent(
-          `Hello,\n\nYou can now create tournaments on Bridge Break. Open https://www.bridgebreak.org and press New Tournament. If you are asked for a Creator Code, enter this email address and the six digits you chose.\n\nIdo\n`)}`;
+          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${code}\n\nIt is your email address, two bars (||) and the six digits you chose.\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, copy the whole code above, paste it into the first box and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
         said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. `, h('a', { href: tell }, 'Tell them by email')) : '');
         if (op === 'add') box.value = '';
       } catch (x) {
