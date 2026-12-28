@@ -2238,7 +2238,7 @@ function openPartners(initial: Listing): void {
           rows.push(h('div.note', `You and ${who(current, partner)} are partnered!`,
             registered ? ' You are both registered for the tournament together.'
               : d.canAct ? ' Registering you both automatically…'
-              : ` Comment “/register ${settings.name.trim() || 'Your Name'} pair:${code}” on the issue to register.`,
+              : ' Registration is not answering just now. Please try again in a minute.',
             h('div.row', { style: 'margin-top:8px' },
               h('button.primary', {
                 title: 'Talk to your partner, and agree the system and description your table will see.',
@@ -3161,7 +3161,7 @@ function openSettings(creator = false): void {
       if (/^(github_pat_|gh[a-z]_)/.test(code)) settings.token = code;
       else if (!f.elements.namedItem('creator')) { /* not shown: nothing to read */ }
       else if (!code || readCode(code)) settings.creatorCode = readCode(code);
-      else { err.replaceChildren(h('div.error', 'A Creator Code is your email address, two bars and six digits: name@example.com||482915')); return; }
+      else { err.replaceChildren(h('div.error', 'A Creator Code is your email address, a slash and six digits: name@example.com/482915')); return; }
       /* A different token deserves a fresh hearing, and so does the same one
          after the player has widened it on GitHub. */
       tokenRefused = false;
@@ -3220,8 +3220,8 @@ function openSettings(creator = false): void {
         h('div.grid',
           relayCreates && !settings.token
             ? tipped('Creator Code',
-              h('input', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: settings.creatorCode, placeholder: 'name@example.com||482915' }),
-              'Lets you create tournaments, once Ido has approved it: your email address, two bars and the six digits you chose.')
+              h('input', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: shownCode(settings.creatorCode), placeholder: 'name@example.com/482915' }),
+              'Lets you create tournaments, once Ido has approved it: your email address, a slash and the six digits you chose.')
             : [
           /* The word and its help mark share one line: the label lays out each
              of its children as a row of its own. */
@@ -3573,12 +3573,14 @@ function openSentences(): void {
 
 /** The email a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
 const creatorRequest = (code: string): string => `mailto:${MAIL}?subject=${encodeURIComponent('Bridge Break: Creator Code request')}&body=${encodeURIComponent(
-  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${code}\n`)}`;
+  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${shownCode(code)}\n`)}`;
+
+/** A Creator Code as people see and type it: "ann@example.com/482915". The relay keeps it with two bars. */
+const shownCode = (code: string): string => code.replace('||', '/');
 
 /**
- * A Creator Code as it is kept, or '' where it is not one: an email address,
- * two bars and six digits. Bars are hard to find on a phone, so a space or
- * the like between the two parts will do.
+ * A Creator Code as the relay keeps it, or '' where it is not one: an email
+ * address and six digits. Between them a slash, or a space or bars.
  */
 function readCode(x: string): string {
   const m = /^([^\s@<>"',;:|]+@[^\s@<>"',;:|]+\.[A-Za-z0-9-]{2,})[\s|,;:/]+(\d{6})$/.exec(x.trim());
@@ -3594,11 +3596,11 @@ function readCode(x: string): string {
 function askForCode(): void {
   dialog('Create Tournament', (close) => {
     const said = h('div', { 'aria-live': 'polite' });
-    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com||482915', value: settings.creatorCode }) as HTMLInputElement;
+    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915', value: shownCode(settings.creatorCode) }) as HTMLInputElement;
     const keep = (): string => {
       const code = readCode(box.value);
-      if (!code) said.replaceChildren(h('div.error', 'Enter your email address, two bars and six digits, like name@example.com||482915'));
-      else { box.value = code; settings.creatorCode = code; saveSettings(settings); }
+      if (!code) said.replaceChildren(h('div.error', 'Enter your email address, a slash and six digits, like name@example.com/482915'));
+      else { box.value = shownCode(code); settings.creatorCode = code; saveSettings(settings); }
       return code;
     };
     return h('form.grid', { onsubmit: async (e: Event) => {
@@ -3610,7 +3612,7 @@ function askForCode(): void {
         ? h('div.note', 'This code is not on the list of creators yet. If you have not asked for it, press Request Approval.')
         : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.'));
     } },
-      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, two bars and any six digits you choose.'),
+      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, a slash and any six digits you choose.'),
       field('Creator Code', box),
       said,
       h('div.row', h('span.spacer'),
@@ -3619,7 +3621,7 @@ function askForCode(): void {
           if (!code) return;
           window.location.href = creatorRequest(code);
           said.replaceChildren(h('div.note', 'Your email program should open with the request written: press Send there. If it does not open, write to ',
-            h('a', { href: creatorRequest(code) }, MAIL), ' and give this code: ', h('b', code), '. Once Ido has approved it, New Tournament works here by itself.'));
+            h('a', { href: creatorRequest(code) }, MAIL), ' and give this code: ', h('b', shownCode(code)), '. Once Ido has approved it, New Tournament works here by itself.'));
         } }, 'Request Approval'),
         h('button.primary', { type: 'submit' }, 'Continue')));
   });
@@ -3633,7 +3635,7 @@ function openCreators(): void {
     let busy = false;
     const show = (codes: readonly string[]): void => list.replaceChildren(codes.length === 0
       ? h('p.muted', 'Nobody yet.')
-      : h('table.list', h('tbody', codes.map((code) => ((email) => h('tr', h('td', code),
+      : h('table.list', h('tbody', codes.map((code) => ((email) => h('tr', h('td', shownCode(code)),
         h('td.num', h('button.link.danger', { type: 'button', 'aria-label': `Remove ${email}`, onclick: () => {
           if (confirm(`Remove ${email}? They can no longer create tournaments. Those they have already created stay.`)) void run('remove', code);
         } }, 'Remove'))))(code.split('||')[0] ?? '')))));
@@ -3645,7 +3647,7 @@ function openCreators(): void {
         show(await d.creators(op, code));
         const email = code.split('||')[0] ?? '';
         const tell = `mailto:${email}?subject=${encodeURIComponent('Bridge Break: you can now create tournaments')}&body=${encodeURIComponent(
-          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${code}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
+          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${shownCode(code)}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
         said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. `, h('a', { href: tell }, 'Tell them by email')) : '');
         if (op === 'add') box.value = '';
       } catch (x) {
@@ -3653,14 +3655,14 @@ function openCreators(): void {
         if (op === 'list') list.replaceChildren();
       } finally { busy = false; }
     };
-    const box = h('input', { name: 'code', type: 'text', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com||482915', 'aria-label': 'Creator Code to add' }) as HTMLInputElement;
+    const box = h('input', { name: 'code', type: 'text', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915', 'aria-label': 'Creator Code to add' }) as HTMLInputElement;
     void run('list');
     return h('div',
       h('p.muted', { style: 'margin-top:0' }, 'These people can create tournaments, and delete the ones they created. Only you can see this list.'),
       h('form.row.addcreator', { onsubmit: (e: Event) => {
         e.preventDefault();
         const code = readCode(box.value);
-        if (code) void run('add', code); else said.replaceChildren(h('div.error', 'Enter the email address, two bars and the six digits: name@example.com||482915'));
+        if (code) void run('add', code); else said.replaceChildren(h('div.error', 'Enter the email address, a slash and the six digits: name@example.com/482915'));
       } }, box, h('button.primary', { type: 'submit' }, 'Add')),
       said, list,
       h('div.row', { style: 'margin-top:12px' }, h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Close')));

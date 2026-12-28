@@ -61,7 +61,7 @@ player — but a player is tied to the browser they registered from.
 
 A player can create tournaments without a GitHub account once the owner has
 added their Creator Code: their email address and six digits of their choice,
-written `name@example.com||482915`. The owner keeps the list under Settings →
+written `name@example.com/482915` (sent and kept as `name@example.com||482915`). The owner keeps the list under Settings →
 Tournament Creator → Tournament Creators.
 
 - The list is an issue labelled `bb-creators`, encrypted with a key made from
