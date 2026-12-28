@@ -1414,7 +1414,7 @@ function place(c: Ctx): Rule[] {
       if (c.legal(B(4, s))) out.push({ call: B(4, s), says: `${pdTag === 'choice' ? 'Chooses' : 'Accepts the invitation: enough for'} game in ${NAME[s]}, with a fit`, when: (v) => accept(v) && (pdSuit ? pdSuit === s && v.len[s] >= 3 : strainFor(v) === s) });
     }
     if (c.legal(B(3, 'N')) && last.level <= 3) out.push({ call: B(3, 'N'), says: `Accepts the invitation: enough for game, with ${pdSuit ? `fewer than three ${NAME[pdSuit]}` : 'no eight-card major fit'}, so nine tricks in no-trump`, when: (v) => accept(v) && pdTag !== 'choice' && (!pdSuit || v.len[pdSuit] < 3) });
-    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: `Accepts the invitation: enough for game, ${c.legal(B(3, 'N')) ? `with eleven tricks in ${NAME[s]} rather than nine in no-trump` : `with ${NAME[s]} as trumps`}`, when: (v) => accept(v) && strainFor(v) === s });
+    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: `Accepts the invitation: enough for game, ${c.legal(B(3, 'N')) ? `but eleven tricks required in ${NAME[s]} vs. just nine in no-trump` : `with ${NAME[s]} as trumps`}`, when: (v) => accept(v) && strainFor(v) === s });
     if (pdSuit && c.cheapest(pdSuit) === 3) out.push({ call: B(3, pdSuit), says: `Declines the invitation, with three-card support for ${NAME[pdSuit]}`, len: { [pdSuit]: [3, 13] } });
     out.push({ call: PASS, says: pdTag === 'choice' ? 'No fit: plays in no-trump' : 'Declines the invitation' });
     return out;
