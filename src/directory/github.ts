@@ -413,7 +413,7 @@ export function parseMeta(body: string | null | undefined): TournamentMeta | nul
         ? { idleTimeoutSec: Math.min(MAX_IDLE_SEC, Math.max(MIN_IDLE_SEC, Math.round(Number(j.idleTimeoutSec)))) }
         : {}),
       ...readRepeat(j as Record<string, unknown>),
-      ...(typeof j.by === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(j.by) ? { by: j.by } : {}),
+      ...(typeof j.by === 'string' && /^([A-Za-z0-9-]{1,39}|~[0-9a-f]{20})$/.test(j.by) ? { by: j.by } : {}),
       ...(j.robots === '2/1' ? { robots: '2/1' as const } : {}),
       ...(typeof j.lock === 'string' && /^v1\.[0-9a-f]{16,64}\.[A-Za-z0-9_-]{20,88}$/.test(j.lock) ? { lock: j.lock } : {}),
       ...(Number.isInteger(j.seriesId) && (j.seriesId as number) > 0 ? { seriesId: j.seriesId } : {}),
@@ -639,7 +639,7 @@ export interface ChatMessage {
   pinned: boolean;
 }
 
-export interface Relay { url: string; login: string; key: string; name: string }
+export interface Relay { url: string; login: string; key: string; name: string; /** Their Creator Code, if they have given one: "ann@example.com||482915". */ code?: string }
 
 const TRAILER_RE = /\n?<!--\s*player\s+(\{[^\n]*?\})\s*-->\s*$/;
 
@@ -1881,7 +1881,7 @@ export class Directory {
    */
   async deleteAll(l: Listing, onProgress?: DeleteProgress, now: number = Date.now()):
     Promise<{ deleted: number; closed: number }> {
-    if (!this.token) throw new Error('A token is needed to delete this tournament.');
+    if (!this.token && !this.viaRelay) throw new Error('A token is needed to delete this tournament.');
     /* Which times are this tournament comes from the list, and the list the
        page reads stops at the newest few hundred: a tournament that runs
        every hour has times older than that. So every open one is read here,
@@ -1916,6 +1916,7 @@ export class Directory {
     const repeating = [...latest.values()].filter((o) => o.meta.repeat);
     for (const [i, o] of repeating.entries()) {
       onProgress?.('stop', repeating.length - i);
+      if (this.viaRelay) { await this.ask({ act: 'stop', issue: o.number }); continue; }
       const rest = withoutRepeat(o.meta);
       await this.req(this.api(`/issues/${o.number}`), 'PATCH', { body: issueBody(rest) });
     }
@@ -1932,6 +1933,7 @@ export class Directory {
 
   /** Stop a tournament repeating after this one. Needs a token that may edit it. */
   async stopRepeating(l: Listing): Promise<void> {
+    if (this.viaRelay) { await this.ask({ act: 'stop', issue: l.number }); return; }
     if (!this.token) throw new Error('A token is needed to change this tournament.');
     /* Read afresh: it may have moved on since the list was read, and must not
        be sent back to a time already gone. */
@@ -1951,6 +1953,11 @@ export class Directory {
    * GitHub's own default view as well as ours.
    */
   async remove(l: Listing): Promise<'deleted' | 'closed'> {
+    if (this.viaRelay) {
+      const { deleted } = await this.ask({ act: 'remove', issue: l.number }) as { deleted?: boolean };
+      Directory.fresh.delete(this.freshKey(l.number));
+      return deleted ? 'deleted' : 'closed';
+    }
     if (!this.token) throw new Error('No GitHub token set');
     /* Read before destroying: a listing taken from a long list may never have
        had its comments read, and the result of a tournament somebody played
@@ -2029,7 +2036,12 @@ export class Directory {
 
   /** Create a tournament with the API (needs a token). Returns the new issue number. */
   async create(meta: TournamentMeta): Promise<number> {
-    if (!this.token) throw new Error('A GitHub token is needed to create a tournament from here');
+    if (this.viaRelay) {
+      const { number, issue } = await this.ask({ act: 'create', code: this.relay?.code ?? '', meta }) as { number: number; issue?: RawIssue };
+      if (issue) Directory.fresh.set(this.freshKey(number), { issue, at: Date.now() });
+      return number;
+    }
+    if (!this.token) throw new Error('A Creator Code or a token is needed to create a tournament.');
     const issue = await this.req<RawIssue>(this.api('/issues'), 'POST', { title: `🂡 ${meta.name}`, body: issueBody(meta) });
     return issue.number;
   }
@@ -2179,6 +2191,7 @@ export class Directory {
    * an empty list. Only a token can: it is the director's word that counts.
    */
   async setBoards(number: number, deals: readonly string[]): Promise<unknown> {
+    if (this.viaRelay) return this.ask({ act: 'boards', issue: number, deals });
     if (!this.token) throw new Error('A GitHub token is needed for this');
     return this.comment(number, deals.length ? boardsBody(deals) : '/boards clear');
   }
@@ -2238,9 +2251,25 @@ export class Directory {
       if (!this.token) throw new Error('A token is needed to do this from here.');
       return this.comment(number, line);
     }
+    return this.ask({ issue: number, act, ...fields });
+  }
+
+  /** Whether this Creator Code is one the owner has put on the list. */
+  async isCreator(code: string): Promise<boolean> {
+    return ((await this.ask({ act: 'creator', code })) as { creator?: boolean }).creator === true;
+  }
+
+  /** The creators list, for the owner of the site: read it, or add or remove one, and get it as it then stands. */
+  async creators(op: 'list' | 'add' | 'remove' = 'list', code = ''): Promise<string[]> {
+    return ((await this.ask({ act: 'creators', op, code, token: this.token ?? '' })) as { codes?: string[] }).codes ?? [];
+  }
+
+  /** Ask the relay to do something in this player's name. */
+  private async ask(what: Record<string, unknown>): Promise<unknown> {
+    if (!this.relay) throw new Error('The site\u2019s own service is not answering just now. Try again in a minute.');
     const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify({ issue: number, key: this.relay.key, name: this.relay.name, act, ...fields }),
+      body: JSON.stringify({ key: this.relay.key, name: this.relay.name, ...what }),
     });
     if (!res.ok) {
       let msg = '';

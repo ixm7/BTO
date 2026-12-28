@@ -55,6 +55,8 @@ let myTag = '';
  * relay can be switched on, or fall over, without taking anything else down.
  */
 let relayUp = false;
+/** Whether the relay can create tournaments: one from before it could does not say so. */
+let relayCreates = false;
 
 /**
  * True once this repository has refused the saved token (see `directory()`).
@@ -79,9 +81,40 @@ async function probeRelay(): Promise<void> {
   if (!RELAY_URL) return;
   try {
     const res = await fetch(`${RELAY_URL.replace(/\/+$/, '')}/`, { cache: 'no-store', signal: AbortSignal.timeout(2500) });
-    relayUp = res.ok && ((await res.json()) as { ok?: unknown }).ok === true;
+    const said = (await res.json()) as { ok?: unknown; creators?: unknown };
+    relayUp = res.ok && said.ok === true;
+    relayCreates = relayUp && said.creators === true;
   } catch { relayUp = false; }
+  if (relayCreates) void checkCreator();
 }
+
+/*
+ * Whether this player's Creator Code is on the list.
+ * Remembered, so that the button works at once on the next visit, and asked
+ * again each time the site is opened: somebody who has just been added finds
+ * it working without doing anything, and the relay has the last word anyway.
+ */
+const CREATOR_KEY = 'bridge-p2p:creator';
+let creatorOk = false;
+try { creatorOk = !!settings.creatorCode && localStorage.getItem(CREATOR_KEY) === settings.creatorCode; } catch { /* no storage */ }
+async function checkCreator(): Promise<boolean> {
+  const code = settings.creatorCode;
+  let yes = false;
+  if (code) {
+    const d = directory();
+    try { yes = !!d && await d.isCreator(code); } catch (e) {
+      if (unreachable(e)) return creatorOk;
+    }
+  }
+  if (code !== settings.creatorCode) return creatorOk;
+  const news = yes !== creatorOk;
+  creatorOk = yes;
+  try { if (yes) localStorage.setItem(CREATOR_KEY, code); else localStorage.removeItem(CREATOR_KEY); } catch { /* no storage */ }
+  if (news) render();
+  return yes;
+}
+/** Whether this player may create tournaments: with a token that works, or a Creator Code. */
+const canCreate = (d: Directory | null): boolean => !!d && (d.canWrite || (relayCreates && creatorOk));
 void playerTag(settings.playerKey).then((t) => { myTag = t; render(); }).catch(() => { /* no Web Crypto: no relay */ });
 
 /**
@@ -348,7 +381,7 @@ const directory = (): Directory | null => {
   if (!settings.repo.trim()) return null;
   /* The relay serves this site's own list and nothing else. */
   const relay = relayUp && settings.repo.trim().toLowerCase() === DEFAULT_REPO.toLowerCase()
-    ? { url: RELAY_URL, login: RELAY_LOGIN, key: settings.playerKey, name: settings.name.trim() }
+    ? { url: RELAY_URL, login: RELAY_LOGIN, key: settings.playerKey, name: settings.name.trim(), code: settings.creatorCode }
     : null;
   try {
     const d = new Directory(settings.repo, settings.token || null, undefined, relay);
@@ -1379,8 +1412,8 @@ function directoryView(): HTMLElement {
       /* For everyone: without a token it says how to get one, so that every
          player learns tournaments can be made. On a phone it is in the menu. */
       d ? h('button.primary.not-phone', {
-        onclick: () => (d.canWrite ? openCreate() : howToCreate()),
-        ...(d.canWrite ? {} : { title: tokenRefused ? REFUSED_NOTE : DIRECTOR_NOTE }),
+        onclick: () => (canCreate(d) ? openCreate() : howToCreate()),
+        ...(canCreate(d) ? {} : { title: tokenRefused ? REFUSED_NOTE : relayCreates ? CREATOR_NOTE : DIRECTOR_NOTE }),
       }, 'New Tournament') : null),
     body);
 }
@@ -1442,22 +1475,32 @@ function countdownCue(l: Listing | null | undefined, mine: boolean): void {
   say(note);
 }
 
+/** Whether this player created it, by their GitHub login or by their own key. */
+function directs(l: Listing): boolean {
+  const by = l.initiatorLogin.toLowerCase(), login = settings.githubLogin.trim().toLowerCase();
+  return (!!login && by === login) || (!!myTag && by === `~${myTag}`);
+}
+
 /** Whether this is the owner of the tournament list, by the token in Settings. */
 const isOwner = (): boolean => {
   const me = settings.githubLogin.trim().toLowerCase();
   return !!settings.token && !!me && settings.repo.split('/')[0]?.trim().toLowerCase() === me;
 };
 
+/** Whether this browser created it with a Creator Code: the relay changes it for them. */
+const isMine = (l: Listing): boolean => relayCreates && !directory()?.canWrite && !!myTag && l.initiatorLogin === `~${myTag}`;
+
 /** Whoever can have it stop: its director, or the repository owner. */
 function canStop(l: Listing): boolean {
   const d = directory();
+  if (isMine(l)) return true;
   const me = settings.githubLogin.trim().toLowerCase();
   if (!d?.canWrite || !me) return false;
   return l.initiatorLogin.toLowerCase() === me || settings.repo.split('/')[0]?.toLowerCase() === me;
 }
 
 /** Whoever can delete it: the same, but where its page was made from the owner's account, only the owner. */
-const canDelete = (l: Listing): boolean => canStop(l) && (!l.author || isOwner());
+const canDelete = (l: Listing): boolean => canStop(l) && (!l.author || isOwner() || isMine(l));
 
 /**
  * Boards of the director's own. A tournament deals itself from a seed every
@@ -1687,9 +1730,9 @@ async function askDelete(l: Listing): Promise<void> {
           const r = await d.deleteAll(l, (step, n) => { left.textContent = deleteText(step, n); if (step === 'delete') b.textContent = 'Deleting\u2026'; });
           close();
           const n = r.deleted + r.closed;
-          notice = r.closed === 0
+          notice = r.closed === 0 || r.deleted === 0
             ? (n === 1 ? 'Tournament deleted.' : `${n} tournaments deleted.`)
-            : `${r.deleted} deleted and ${r.closed} closed: GitHub allows only closing them from here, and they are off the list.`;
+            : `${r.deleted} deleted and ${r.closed} closed. They are all off the list.`;
           release();
           toList();
           await refresh();
@@ -1966,7 +2009,7 @@ function detailView(l: Listing): HTMLElement {
   /* Most tournaments are the last one again on another day. Cloning opens the
      same form filled in from this one, so a director who ran a club night on
      Thursday has next Thursday's ready to look over and make. */
-  if (d.canWrite) {
+  if (canCreate(d)) {
     actions.append(h('button', {
       onclick: () => askClone(l),
       title: 'Make another tournament like this one. You can change anything before it is made.',
@@ -1993,7 +2036,7 @@ function detailView(l: Listing): HTMLElement {
       h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
         h('span.startline', when(l, true))),
       h('dl.facts.pairs',
-        h('dt', 'Director'), h('dd', `${l.meta.director} (@${l.initiatorLogin})`),
+        h('dt', 'Director'), h('dd', isRelayed(l.initiatorLogin) ? l.meta.director : `${l.meta.director} (@${l.initiatorLogin})`),
         /* How many are in and how many it holds is one fact, not two. */
         /* When it is not known, say that it is not known. The reason is the
            one the service gave, and it goes below where there is room for it,
@@ -2296,7 +2339,7 @@ function tokenHelpSteps(): HTMLElement {
       h('li', 'Under Repository access, choose “Only select repositories” and pick ', h('a', { href: repoUrl, target: '_blank', rel: 'noopener' }, repoSlug), '.'),
       h('li', 'Under Permissions → Repository permissions, set Issues to “Read and write”. Leave everything else unchanged.'),
       h('li', 'Click “Generate token” and copy the value into the token field above.')),
-    h('p.muted', 'The token is stored only in this browser and sent only to api.github.com.'));
+    h('p.muted', 'The token is stored in this browser and sent to GitHub. The owner\u2019s is also sent to this site\u2019s own service, to open the list of tournament creators.'));
 }
 
 const MAIL = 'ido@MilletSoftware.com';
@@ -2619,7 +2662,7 @@ function phoneMenu(): HTMLElement {
     ...(inLiveTournament() ? [] : [['Lobby', openLobby] as [string, () => void]]),
     /* Offered to everyone, so that every player learns tournaments can be made:
        without a token, it says how to get one. */
-    ['Create Tournament', () => (d?.canWrite ? openCreate() : howToCreate())],
+    ['Create Tournament', () => (canCreate(d) ? openCreate() : howToCreate())],
   ];
   const toggle = h('button.menu-toggle', {
     'aria-haspopup': 'menu', 'aria-expanded': String(menuOpen), 'aria-label': 'Menu',
@@ -3113,6 +3156,12 @@ function openSettings(creator = false): void {
         partnerNote: val(f, 'note').replace(/\s*\n\s*/g, ' '),
         systems: systemsOf(val(f, 'systems')),
         token: val(f, 'token') });
+      /* The owner's own token goes in the same box, on a browser that has none yet. */
+      const code = val(f, 'creator').trim();
+      if (/^(github_pat_|gh[a-z]_)/.test(code)) settings.token = code;
+      else if (!f.elements.namedItem('creator')) { /* not shown: nothing to read */ }
+      else if (!code || readCode(code)) settings.creatorCode = readCode(code);
+      else { err.replaceChildren(h('div.error', 'A Creator Code is your email address, two bars and six digits: name@example.com||482915')); return; }
       /* A different token deserves a fresh hearing, and so does the same one
          after the player has widened it on GitHub. */
       tokenRefused = false;
@@ -3126,6 +3175,7 @@ function openSettings(creator = false): void {
       saveSettings(settings);
       setSound(settings.sound);
       close();
+      if (relayCreates) void checkCreator();
       void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
@@ -3166,8 +3216,13 @@ function openSettings(creator = false): void {
          up, and the section is of no interest to anybody else — unless they
          came here asking how to create a tournament. */
       h('details.director-section', creator ? { open: true } : {},
-        h('summary', { title: 'Click to show options required only for players who wish to add tournaments.' }, 'Tournament Creator'),
+        h('summary', { title: 'Only for players who wish to create tournaments.' }, 'Tournament Creator'),
         h('div.grid',
+          relayCreates && !settings.token
+            ? tipped('Creator Code',
+              h('input', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: settings.creatorCode, placeholder: 'name@example.com||482915' }),
+              'Lets you create tournaments, once Ido has approved it: your email address, two bars and the six digits you chose.')
+            : [
           /* The word and its help mark share one line: the label lays out each
              of its children as a row of its own. */
           h('label', h('span', 'Token ',
@@ -3184,6 +3239,10 @@ function openSettings(creator = false): void {
                 + '"Repository access" and give it Issues: Read and write — or clear the field, '
                 + 'since reading needs no token.')]
               : [])),
+              ],
+          relayCreates && !settings.token ? h('div.row', creatorOk ? h('small', '\u2713 Approved: you can create tournaments.')
+            : h('button', { type: 'button', onclick: () => { close(); askForCode(); } }, 'Request Approval\u2026')) : null,
+          relayCreates && isOwner() ? h('div.row', h('button', { type: 'button', onclick: openCreators, title: 'Who may create tournaments. Only you can see this.' }, 'Tournament Creators\u2026')) : null,
           helpPanel)),
 
       h('div.dlg-foot', err,
@@ -3512,8 +3571,106 @@ function openSentences(): void {
   box.focus();
 }
 
+/** The email a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
+const creatorRequest = (code: string): string => `mailto:${MAIL}?subject=${encodeURIComponent('Bridge Break: Creator Code request')}&body=${encodeURIComponent(
+  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${code}\n`)}`;
+
+/** A Creator Code as it is kept, or '' where it is not one: an email address, two bars and six digits. */
+function readCode(x: string): string {
+  const m = /^([^\s@<>"',;:|]+@[^\s@<>"',;:|]+\.[A-Za-z0-9-]{2,})\s*\|\|\s*(\d{6})$/.exec(x.trim());
+  return m && m[1]!.length <= 120 ? `${m[1]!.toLowerCase()}||${m[2]}` : '';
+}
+
+/**
+ * Asking for a Creator Code. The code is the player's own email address and
+ * six digits they choose, once the owner of the site has put it on the list,
+ * so there is nothing to send back: it is kept here, and the button starts
+ * working by itself.
+ */
+function askForCode(): void {
+  dialog('Create Tournament', (close) => {
+    const said = h('div', { 'aria-live': 'polite' });
+    const [email0 = '', digits0 = ''] = settings.creatorCode.split('||');
+    const mail = h('input', { name: 'email', type: 'email', required: true, maxLength: 120, autocomplete: 'email', value: email0 }) as HTMLInputElement;
+    const six = h('input', { name: 'digits', type: 'text', inputMode: 'numeric', required: true, maxLength: 6, pattern: '[0-9]{6}', title: 'Six digits', autocomplete: 'off', value: digits0 }) as HTMLInputElement;
+    const keep = (): string => {
+      const code = readCode(`${mail.value}||${six.value}`);
+      if (!code) said.replaceChildren(h('div.error', 'Enter your email address and six digits.'));
+      else { settings.creatorCode = code; saveSettings(settings); }
+      return code;
+    };
+    return h('form.grid', { onsubmit: async (e: Event) => {
+      e.preventDefault();
+      if (!keep()) return;
+      said.replaceChildren(h('p.muted', { style: 'margin:0' }, 'Checking\u2026'));
+      if (await checkCreator()) { close(); openCreate(); return; }
+      said.replaceChildren(relayUp
+        ? h('div.note', 'This code is not on the list of creators yet. If you have not asked for it, press Request Approval.')
+        : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.'));
+    } },
+      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code, approved by Ido, who runs this site. You make it yourself: your email address and any six digits you choose.'),
+      h('div.two',
+        field('Your Email Address', mail),
+        field('Six Digits You Choose', six)),
+      h('small.muted', 'Keep the digits to yourself. Only Ido sees your code.'),
+      said,
+      h('div.row', h('span.spacer'),
+        h('button', { type: 'button', onclick: () => {
+          const code = keep();
+          if (!code) return;
+          window.location.href = creatorRequest(code);
+          said.replaceChildren(h('div.note', 'Your email program should open with the request written: press Send there. If it does not open, write to ',
+            h('a', { href: creatorRequest(code) }, MAIL), ' and give this code: ', h('b', code), '. Once Ido has approved it, New Tournament works here by itself.'));
+        } }, 'Request Approval'),
+        h('button.primary', { type: 'submit' }, 'Continue')));
+  });
+}
+
+/** The people who may create tournaments, for the owner of the site to add to and take from. */
+function openCreators(): void {
+  dialog('Tournament Creators', (close) => {
+    const said = h('div', { 'aria-live': 'polite' });
+    const list = h('div.creators', h('p.muted', 'Reading the list\u2026'));
+    let busy = false;
+    const show = (codes: readonly string[]): void => list.replaceChildren(codes.length === 0
+      ? h('p.muted', 'Nobody yet.')
+      : h('table.list', h('tbody', codes.map((code) => ((email) => h('tr', h('td', code),
+        h('td.num', h('button.link.danger', { type: 'button', 'aria-label': `Remove ${email}`, onclick: () => {
+          if (confirm(`Remove ${email}? They can no longer create tournaments. Those they have already created stay.`)) void run('remove', code);
+        } }, 'Remove'))))(code.split('||')[0] ?? '')))));
+    const run = async (op: 'list' | 'add' | 'remove', code = ''): Promise<void> => {
+      const d = directory();
+      if (busy || !d) return;
+      busy = true;
+      try {
+        show(await d.creators(op, code));
+        const email = code.split('||')[0] ?? '';
+        const tell = `mailto:${email}?subject=${encodeURIComponent('Bridge Break: you can now create tournaments')}&body=${encodeURIComponent(
+          `Hello,\n\nYou can now create tournaments on Bridge Break. Open https://www.bridgebreak.org and press New Tournament. If you are asked for a Creator Code, enter this email address and the six digits you chose.\n\nIdo\n`)}`;
+        said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. `, h('a', { href: tell }, 'Tell them by email')) : '');
+        if (op === 'add') box.value = '';
+      } catch (x) {
+        said.replaceChildren(h('div.error', (x as Error).message));
+        if (op === 'list') list.replaceChildren();
+      } finally { busy = false; }
+    };
+    const box = h('input', { name: 'code', type: 'text', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com||482915', 'aria-label': 'Creator Code to add' }) as HTMLInputElement;
+    void run('list');
+    return h('div',
+      h('p.muted', { style: 'margin-top:0' }, 'These people can create tournaments, and delete the ones they created. Only you can see this list.'),
+      h('form.row.addcreator', { onsubmit: (e: Event) => {
+        e.preventDefault();
+        const code = readCode(box.value);
+        if (code) void run('add', code); else said.replaceChildren(h('div.error', 'Enter the email address, two bars and the six digits: name@example.com||482915'));
+      } }, box, h('button.primary', { type: 'submit' }, 'Add')),
+      said, list,
+      h('div.row', { style: 'margin-top:12px' }, h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Close')));
+  });
+}
+
 /** For someone who cannot create a tournament yet: what to do about it, and a way straight there. */
 function howToCreate(): void {
+  if (relayCreates && !settings.token) { askForCode(); return; }
   const refused = !!directory() && tokenRefused;
   dialog('Create Tournament', (close) => h('div',
     refused
@@ -3527,6 +3684,8 @@ function howToCreate(): void {
       h('button', { onclick: close }, 'Close'),
       h('button.primary', { onclick: () => { close(); openSettings(true); } }, 'Open Settings'))));
 }
+
+const CREATOR_NOTE = 'To create tournaments you need a Creator Code. Press to ask for one.';
 
 const DIRECTOR_NOTE = 'To create tournaments, expand the Tournament Creator section in Settings '
   + 'and follow the instructions to generate a token.';
@@ -3596,7 +3755,7 @@ function repeatChanged(f: HTMLFormElement, chosen = false, moved = false): void 
 
 function openCreate(from?: Listing, replace = false): void {
   const d = directory();
-  if (!d?.canWrite) return;
+  if (!d || !canCreate(d)) return;
   const m = from?.meta;
   const old = replace && from ? from : null;
   const these = old ? d.upcomingOf(old) : [];
@@ -4122,7 +4281,7 @@ async function openSession(l: Listing): Promise<void> {
     playerId: myId() || settings.playerId,
     name: settings.name.trim() || 'Guest',
     deviceScore: deviceScore(),
-    isDirector: !!settings.githubLogin && l.initiatorLogin.toLowerCase() === settings.githubLogin.trim().toLowerCase(),
+    isDirector: directs(l),
     pairCode: settings.pairCode || undefined,
     note: settings.partnerNote || undefined,
     skill: settings.skill || undefined,
@@ -4316,8 +4475,7 @@ async function enterRoom(info: RoomInfo): Promise<void> {
     let transport: Transport;
     if (settings.transport === 'local') transport = localTransport(info.id);
     else transport = (await import('../net/trystero')).trysteroTransport(info.id);
-    const login = settings.githubLogin.trim().toLowerCase();
-    const isDirector = !!info.listing && !!login && info.listing.initiatorLogin.toLowerCase() === login;
+    const isDirector = !!info.listing && directs(info.listing);
     room = info;
     node = attach(transport, info, isDirector, ROBOT_DELAY_MS);
     render();

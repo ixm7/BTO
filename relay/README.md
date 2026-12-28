@@ -30,12 +30,13 @@ Cloudflare dashboard → **Workers & Pages** → Create → Create Worker.
 
 1. Name it `bridge-break-relay` and Deploy the starter.
 2. **Edit code**, replace everything with the contents of `worker.js`, Deploy.
-3. **Settings → Variables and Secrets**, add three, then Deploy:
+3. **Settings → Variables and Secrets**, add four, then Deploy:
 
    | Name | Type | Value |
    |---|---|---|
    | `GITHUB_TOKEN` | Secret | the token from step 1 |
    | `REPO` | Text | `ixm7/BTO` — same capitals as the site uses |
+   | `LOCK_SECRET` | Secret | any long random text, 32 characters or more. Never change it: tournament passwords and the creators list depend on it |
    | `ALLOWED_ORIGINS` | Text | `https://www.bridgebreak.org,https://bridgebreak.org` |
 
 4. **Settings → Domains & Routes** → Add → Custom domain → `api.bridgebreak.org`.
@@ -55,6 +56,23 @@ player's public tag from it (`sha256("bridgebreak:" + key)`, first 20 hex
 digits) and signs every comment with that tag. The app believes a tag only on
 a comment posted by the relay's own account, so nobody can speak for another
 player — but a player is tied to the browser they registered from.
+
+## Tournament creators
+
+A player can create tournaments without a GitHub account once the owner has
+added their Creator Code: their email address and six digits of their choice,
+written `name@example.com||482915`. The owner keeps the list under Settings →
+Tournament Creator → Tournament Creators.
+
+- The list is an issue labelled `bb-creators`, encrypted with a key made from
+  `LOCK_SECRET`. Do not close it or remove its label. If `LOCK_SECRET` is
+  changed, close that issue and add the codes again.
+- To open the list the owner's browser sends the owner's own GitHub token
+  here; the relay asks GitHub whose it is, and does not keep it.
+- Tournaments are posted from the relay's account and say in `by` which
+  player's key created them. Only that key can stop, change or delete them.
+- Each creator may have 20 waiting to be played. Eight wrong codes for one
+  address in an hour and the relay stops listening for that address.
 
 ## Repeating tournaments
 

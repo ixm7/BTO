@@ -48,7 +48,7 @@ export default {
       if (request.method === 'GET' && url.pathname.startsWith('/repos/')) res = await read(url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/act') res = await act(request, url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/lock') res = await makeLock(request, env);
-      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, repo: env.REPO });
+      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, repo: env.REPO, creators: true });
       else res = json({ error: 'Not found' }, 404);
       return withHeaders(res, cors);
     } catch (e) {
@@ -188,8 +188,13 @@ async function act(request, url, env, ctx) {
   let input;
   try { input = await request.json(); } catch { throw new Refusal('That request could not be read.'); }
 
+  if (input.act === 'creators') return creatorsList(input, env);
+  if (input.act === 'creator') return json({ ok: true, creator: await isCreator(input.code, env) });
+  if (input.act === 'create') return create(input, url, env, ctx);
+
   const issue = Number(input.issue);
   if (!Number.isInteger(issue) || issue < 1 || issue > 1e8) throw new Refusal('No such tournament.');
+  if (input.act === 'stop' || input.act === 'remove') return manage(issue, input, url, env, ctx);
   if (input.act === 'repeat') return repeat(issue, url, env, ctx);
   const key = String(input.key || '');
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(key)) throw new Refusal('This browser has no player key.');
@@ -210,6 +215,9 @@ async function act(request, url, env, ctx) {
   const found = await issueRes.json();
   if (found.pull_request || !new RegExp(`<!--\\s*${wants}`).test(found.body || '')) throw new Refusal('No such page.', 404);
   if (found.state !== 'open') throw new Refusal('That page is closed.', 409);
+
+  /* The boards are the director's to bring, and nobody else's. */
+  if (input.act === 'boards' && !isTheirs(found, tag, owner)) throw new Refusal('Only whoever created this tournament can set its boards.', 403);
 
   /*
    * A tournament shut with a password takes one. Only registering is gated:
@@ -288,6 +296,294 @@ async function alreadyThere(owner, repo, issue, env, mark) {
     if (batch.length < 100) return false;
   }
   return false;
+}
+
+/* ------------------------------------------------------------- creators */
+
+/*
+ * Who may create tournaments without a GitHub account: the people whose
+ * Creator Codes the owner of this list has put on it. A code is the person's
+ * email address and six digits they chose, "ann@example.com||482915": an
+ * address alone could be guessed.
+ *
+ * The codes are nobody else's business, and the repository is public, so
+ * the page they are kept on holds them encrypted, with a key made from
+ * LOCK_SECRET. Only this relay can read it, and it shows the list to the
+ * owner alone. Should LOCK_SECRET ever be changed, the list has to be made
+ * again.
+ */
+const CREATORS_LABEL = 'bb-creators';
+const CREATORS_RE = /<!--\s*bridge-creators\s+v1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\s*-->/;
+const MAX_CREATORS = 500;
+/** The most one creator may have waiting to be played, so that a mistake does not fill the list. */
+const MAX_WAITING = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function emailOf(x) {
+  const e = String(x ?? '').trim().toLowerCase();
+  if (e.length > 120 || !/^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[a-z0-9-]{2,}$/.test(e)) throw new Refusal('That is not an email address.');
+  return e;
+}
+
+/** A Creator Code, as it is kept: the address in small letters, two bars, six digits. */
+function codeOf(x) {
+  const parts = String(x ?? '').split('||');
+  const digits = String(parts[1] ?? '').trim();
+  if (parts.length !== 2 || !/^\d{6}$/.test(digits)) throw new Refusal('A Creator Code is an email address, two bars and six digits: name@example.com||482915');
+  return `${emailOf(parts[0])}||${digits}`;
+}
+
+/* Six digits are a million guesses, so an address is not guessed at for long. Best effort, per instance, like the other limit. */
+const wrong = new Map();
+const WRONG_ALLOWED = 8;
+const WRONG_WINDOW_MS = 60 * 60 * 1000;
+
+async function isCreator(given, env) {
+  const code = codeOf(given), email = code.split('||')[0], now = Date.now();
+  const misses = (wrong.get(email) || []).filter((t) => now - t < WRONG_WINDOW_MS);
+  if (misses.length >= WRONG_ALLOWED) throw new Refusal('Too many wrong codes for that address. Try again in an hour.', 429);
+  if ((await readCreators(env)).codes.includes(code)) return true;
+  wrong.set(email, [...misses, now]);
+  if (wrong.size > 5000) wrong.delete(wrong.keys().next().value);
+  return false;
+}
+
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function listKey(env) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`bridgebreak creators:${lockSecret(env)}`));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** The list and the page it is on. No page yet is an empty list; one that cannot be read is never taken for one. */
+async function readCreators(env) {
+  const { owner, repo } = repoPath(env);
+  const key = await listKey(env);
+  const res = await github(`/repos/${owner}/${repo}/issues?labels=${CREATORS_LABEL}&state=open&sort=created&direction=asc&per_page=10`, env);
+  if (!res.ok) throw new Refusal('The creators list could not be read. Try again in a minute.', 502);
+  const page = (await res.json()).find((x) => x.user && x.user.login.toLowerCase() === owner.toLowerCase() && CREATORS_RE.test(x.body || ''));
+  if (!page) return { number: null, codes: [] };
+  const m = CREATORS_RE.exec(page.body);
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m[1]) }, key, unb64(m[2]));
+    const codes = JSON.parse(new TextDecoder().decode(plain));
+    return { number: page.number, codes: codes.filter((x) => typeof x === 'string') };
+  } catch { throw new Refusal('The creators list was written with a different LOCK_SECRET and cannot be read.', 500); }
+}
+
+async function writeCreators(number, codes, env) {
+  const { owner, repo } = repoPath(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  /* Padded, so that the length of the page does not give away how many there are. */
+  const text = JSON.stringify(codes).padEnd(Math.ceil((JSON.stringify(codes).length + 1) / 2048) * 2048);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await listKey(env), new TextEncoder().encode(text)));
+  const body = `Settings of the site. Please leave this page as it is.\n\n<!-- bridge-creators v1.${b64(iv)}.${b64(sealed)} -->`;
+  const res = number === null
+    ? await github(`/repos/${owner}/${repo}/issues`, env, { method: 'POST', body: JSON.stringify({ title: 'Site settings', labels: [CREATORS_LABEL], body }) })
+    : await github(`/repos/${owner}/${repo}/issues/${number}`, env, { method: 'PATCH', body: JSON.stringify({ body }) });
+  if (!res.ok) throw new Refusal(`The creators list could not be saved (error ${res.status}).`, 502);
+  if (number !== null) return;
+  /* Found again by its label, so one that did not take it would be lost. */
+  const made = await res.json();
+  if (!(made.labels || []).some((x) => x.name === CREATORS_LABEL)) throw new Refusal('The creators list was saved without its label. Add the label bb-creators to the newest page in the repository.', 502);
+}
+
+/** Show the owner the list, or change it. The owner proves who they are with their own GitHub token, which is asked about and not kept. */
+async function creatorsList(input, env) {
+  const { owner } = repoPath(env);
+  const token = String(input.token || '');
+  if (!/^[A-Za-z0-9_]{20,255}$/.test(token)) throw new Refusal('Only the owner of this site can do that.', 403);
+  const who = await fetch(`${API}/user`, { headers: {
+    Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'bridge-break-relay' } });
+  const login = who.ok ? String((await who.json()).login || '') : '';
+  if (login.toLowerCase() !== owner.toLowerCase()) throw new Refusal('Only the owner of this site can do that.', 403);
+  const { number, codes } = await readCreators(env);
+  if (input.op !== 'add' && input.op !== 'remove') return json({ ok: true, codes });
+  /* One code for each address: adding it again with other digits replaces the old ones. */
+  const code = codeOf(input.code), email = code.split('||')[0];
+  const next = codes.filter((x) => x.split('||')[0] !== email);
+  if (input.op === 'add') { next.push(code); wrong.delete(email); }
+  if (next.length > MAX_CREATORS) throw new Refusal('The creators list is full.');
+  next.sort();
+  if (next.join() !== codes.join()) await writeCreators(number, next, env);
+  return json({ ok: true, codes: next });
+}
+
+/** What a creator asks for, read back as a tournament and nothing else. */
+function newMeta(input, director, tag, now) {
+  if (!input || typeof input !== 'object') throw new Refusal('That tournament could not be read.');
+  const whole = (x, lo, hi, what) => {
+    if (!Number.isInteger(x) || x < lo || x > hi) throw new Refusal(`${what} must be between ${lo} and ${hi}.`);
+    return x;
+  };
+  const name = clean(input.name, 45);
+  if (!name) throw new Refusal('A tournament needs a name.');
+  const levels = SKILLS.filter((x) => Array.isArray(input.levels) && input.levels.includes(x));
+  if (levels.length === 0) throw new Refusal('Choose at least one level of player.');
+  const start = String(input.start || '').slice(0, 16), timeZone = String(input.timeZone || '');
+  let at;
+  try {
+    if (!/^[A-Za-z0-9_+/-]{1,60}$/.test(timeZone)) throw new Error('zone');
+    at = zonedToUtc(start, timeZone);
+    if (Number.isNaN(at.getTime())) throw new Error('time');
+  } catch { throw new Refusal('That start time could not be read.'); }
+  if (at.getTime() <= now) throw new Refusal('That start time has already passed.');
+  if (at.getTime() > now + 366 * DAY_MS) throw new Refusal('That is more than a year away.');
+  const rule = {};
+  if (input.repeat !== undefined) {
+    if (input.repeat !== 'weekly' && input.repeat !== 'daily') throw new Refusal('Only the owner of this site can repeat a tournament that often.', 403);
+    rule.repeat = input.repeat;
+    const days = input.repeat === 'daily' && Array.isArray(input.days)
+      ? [...new Set(input.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort() : [];
+    if (days.length > 0 && days.length < 7) rule.days = days;
+  }
+  if (input.lock !== undefined && !LOCK_RE.test(String(input.lock))) throw new Refusal('That password could not be used.');
+  return {
+    v: 1, name, director, scoring: input.scoring === 'imps' ? 'imps' : 'matchpoints',
+    start, timeZone, startUtc: at.toISOString(), levels,
+    capacity: whole(input.capacity, 4, 200, 'Capacity'),
+    boardsPerRound: whole(input.boardsPerRound, 1, 8, 'Boards per round'),
+    rounds: whole(input.rounds, 1, 20, 'Rounds'),
+    idleTimeoutSec: whole(input.idleTimeoutSec, 20, 900, 'The inactivity limit'),
+    ...rule, by: `~${tag}`,
+    ...(input.robots === '2/1' ? { robots: '2/1' } : {}),
+    ...(input.lock !== undefined ? { lock: String(input.lock) } : {}),
+    ...(/^[a-z0-9]{6,32}$/.test(String(input.batch || '')) ? { batch: input.batch } : {}),
+  };
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function repeatWords(m) {
+  if (m.repeat === 'weekly') return `Every ${DAY_NAMES[new Date(`${m.start.slice(0, 10)}T12:00:00Z`).getUTCDay()]} at the same time`;
+  if (!m.days) return 'Every day at the same time';
+  const key = m.days.join('');
+  if (key === '12345') return 'On weekdays at the same time';
+  if (key === '06') return 'On weekends at the same time';
+  const names = [1, 2, 3, 4, 5, 6, 0].filter((d) => m.days.includes(d)).map((d) => `${DAY_NAMES[d]}s`);
+  return `On ${names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} at the same time`;
+}
+
+/** A tournament's page, word for word as the app writes one (issueBody in src/directory/github.ts). */
+function issueBody(m) {
+  return [
+    '### \u2660 \u2665 Bridge tournament \u2666 \u2663',
+    '',
+    '| | |',
+    '|---|---|',
+    `| **Director** | ${m.director} |`,
+    `| **Scoring** | ${m.scoring === 'imps' ? 'IMP Pairs' : 'Matchpoints'} |`,
+    `| **Start** | ${m.start.replace('T', ' ')} (${m.timeZone}) \u2014 ${m.startUtc.slice(0, 16).replace('T', ' ')} UTC |`,
+    `| **Open to** | ${m.levels.length >= SKILLS.length ? 'All levels' : m.levels.join(', ')} |`,
+    `| **Capacity** | ${m.capacity} players |`,
+    `| **Format** | ${m.rounds} round(s) \u00d7 ${m.boardsPerRound} board(s) |`,
+    `| **Inactivity limit** | ${m.idleTimeoutSec} seconds, then a robot takes the seat |`,
+    `| **Robots** | ${m.robots === '2/1' ? '2/1' : 'SAYC'} |`,
+    ...(m.lock ? ['| **Entry** | Password needed \u2014 ask the director |'] : []),
+    ...(m.repeat ? [`| **Repeats** | ${repeatWords(m)} |`] : []),
+    '',
+    ...(m.lock ? ['**This tournament takes a password.** Registering here on GitHub will not get you a seat: enter it through the site, which asks for the password.', ''] : []),
+    'To register, add a comment containing `/register Your Name` (optionally followed by `pair:CODE` \u2014 two players using the same code are partnered \u2014 and `level:Your Level`).',
+    'To withdraw, comment `/withdraw`.',
+    '',
+    'Looking for a partner? Comment `/seek-partner` (an optional note after it is fine), or `/seek-partner cancel` to leave that list.',
+    'To invite someone from that list: `/invite @their-username`. They accept with `/accept @your-username` or decline with `/decline @your-username`.',
+    'Accepting registers you both automatically. Either of you can comment `/unpair @their-username` to split up again.',
+    '',
+    `<!-- bridge-tournament\n${JSON.stringify(m, null, 1)}\n-->`,
+  ].join('\n');
+}
+
+function metaIn(issue) {
+  const m = META_RE.exec((issue && issue.body) || '');
+  try { return m && !issue.pull_request ? JSON.parse(m[1]) : null; } catch { return null; }
+}
+
+/** Whether this player created that tournament: said by the page, and believed only on the owner's own. */
+function isTheirs(issue, tag, owner) {
+  const meta = metaIn(issue);
+  return !!meta && meta.by === `~${tag}` && !!issue.user && issue.user.login.toLowerCase() === owner.toLowerCase();
+}
+
+/** Who is asking: the tag their key makes, and the name they give. */
+async function asker(input) {
+  const key = String(input.key || '');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(key)) throw new Refusal('This browser has no player key.');
+  const name = clean(input.name, 40);
+  if (!name) throw new Refusal('Set your name in Settings first.');
+  return { tag: await playerTag(key), name };
+}
+
+async function create(input, url, env, ctx) {
+  const { owner, repo } = repoPath(env);
+  const { tag, name } = await asker(input);
+  if (!await isCreator(input.code, env)) {
+    throw new Refusal('That Creator Code is not on the list of tournament creators.', 403);
+  }
+  const now = Date.now();
+  const meta = newMeta(input.meta, name, tag, now);
+  const listed = await github(`/repos/${owner}/${repo}/issues${LIST_QUERY}`, env);
+  if (!listed.ok) throw new Refusal('The tournament list could not be read. Try again in a minute.', 502);
+  const waiting = (await listed.json()).filter((x) => x.state === 'open' && isTheirs(x, tag, owner) && Date.parse(metaIn(x).startUtc) > now).length;
+  if (waiting >= MAX_WAITING) throw new Refusal(`You already have ${waiting} tournaments waiting to be played. Delete one first.`, 409);
+  const res = await github(`/repos/${owner}/${repo}/issues`, env, {
+    method: 'POST', body: JSON.stringify({ title: `\u{1F0A1} ${meta.name}`, body: issueBody(meta) }),
+  });
+  if (!res.ok) throw new Refusal(`The tournament could not be created (error ${res.status}).`, 502);
+  const x = await res.json();
+  ctx.waitUntil(forget(url.origin, owner, repo, x.number));
+  return json({ ok: true, number: x.number, issue: {
+    number: x.number, title: x.title, body: x.body, html_url: x.html_url, state: 'open', comments: 0,
+    user: { login: owner }, created_at: x.created_at, node_id: x.node_id } });
+}
+
+/** Stop a tournament repeating, or take it off the list: only whoever created it, and never one that has been played. */
+async function manage(issue, input, url, env, ctx) {
+  const { owner, repo } = repoPath(env);
+  const { tag } = await asker(input);
+  const at = `/repos/${owner}/${repo}/issues/${issue}`;
+  const res = await github(at, env);
+  if (!res.ok) throw new Refusal('No such tournament.', 404);
+  const found = await res.json();
+  if (!isTheirs(found, tag, owner)) throw new Refusal('Only whoever created this tournament can do that.', 403);
+  if (input.act === 'stop') {
+    const { repeat: _r, every: _e, from: _f, to: _t, days: _d, ...rest } = metaIn(found);
+    const body = found.body.replace(/^\| \*\*Repeats\*\* \|.*\r?\n/m, '')
+      .replace(META_RE, () => `<!-- bridge-tournament\n${JSON.stringify(rest, null, 1)}\n-->`);
+    const done = await github(at, env, { method: 'PATCH', body: JSON.stringify({ body }) });
+    if (!done.ok) throw new Refusal(`The tournament could not be changed (error ${done.status}).`, 502);
+    ctx.waitUntil(forget(url.origin, owner, repo, issue));
+    return json({ ok: true });
+  }
+  if (found.state !== 'open') throw new Refusal('That tournament is already over.', 409);
+  if (found.comments > 0 && await alreadyThere(owner, repo, issue, env, /<!--\s*bridge-(results|records)/)) {
+    throw new Refusal('That tournament has been played, and stays.', 409);
+  }
+  /* For good where this relay's token may; otherwise closed, and no longer
+     marked as a tournament, which takes it off the list at once. */
+  let deleted = false;
+  try {
+    const gone = await github('/graphql', env, { method: 'POST', body: JSON.stringify({
+      query: 'mutation($id:ID!){deleteIssue(input:{issueId:$id}){clientMutationId}}', variables: { id: found.node_id } }) });
+    const said = gone.ok ? await gone.json() : null;
+    deleted = !!said && !(said.errors && said.errors.length);
+  } catch { /* closed instead */ }
+  if (!deleted) {
+    const shut = await github(at, env, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'not_planned',
+      body: found.body.replace(/<!--\s*bridge-tournament/, '<!-- deleted-tournament') }) });
+    if (!shut.ok) throw new Refusal(`The tournament could not be deleted (error ${shut.status}).`, 502);
+  }
+  ctx.waitUntil(forget(url.origin, owner, repo, issue));
+  return json({ ok: true, deleted });
+}
+
+/** A director's own boards, one deal to a line, or the word that takes them off again. */
+function boardsBody(input) {
+  const deals = Array.isArray(input) ? input : null;
+  if (!deals || deals.length > 160 || !deals.every((d) => typeof d === 'string' && DEAL_RE.test(d))) throw new Refusal('Those boards could not be read.');
+  if (deals.length === 0) return '/boards clear';
+  return [`/boards ${deals.length}`, '', `The ${deals.length} boards of this tournament, from the director's own file.`, '',
+    `<!-- bridge-boards\n${deals.join('\n')}\n-->`].join('\n');
 }
 
 /* ---------------------------------------------------- repeating series */
@@ -499,6 +795,7 @@ function command(action, input, name, tag) {
       return said;
     }
     case 'abandoned': return ABANDONED_BODY;
+    case 'boards': return boardsBody(input.deals);
     case 'results': return resultsBody(input.results);
     case 'records': return recordsBody(input.records);
     default: throw new Refusal('That is not something the relay does.');
@@ -708,4 +1005,4 @@ function json(body, status = 200) {
 }
 
 /* Exposed for the app's own tests; the Worker runtime ignores named exports. */
-export const _test = { clean, command, Refusal };
+export const _test = { clean, command, Refusal, newMeta, issueBody };

@@ -57,6 +57,8 @@ export interface Settings {
   repo: string;
   githubLogin: string;
   token: string;
+  /** Their Creator Code: their email address and six digits of their choice, "ann@example.com||482915". */
+  creatorCode: string;
   pairCode: string;
   playerId: string;
   /**
@@ -112,6 +114,7 @@ export function loadSettings(defaultRepo: string): Settings {
     voiceAlerts: voiceAlertsOf(saved.voiceAlerts),
     repo: saved.repo ?? defaultRepo,
     githubLogin: test ? '' : saved.githubLogin ?? '', token: test ? '' : saved.token ?? '',
+    creatorCode: test ? '' : saved.creatorCode ?? '',
     pairCode: saved.pairCode ?? '', playerId: saved.playerId ?? '', partnerNote: saved.partnerNote ?? '',
     systems: SYSTEM_PREFS.includes(saved.systems as SystemPref) ? (saved.systems as SystemPref) : '',
     playerKey: /^[A-Za-z0-9_-]{32,128}$/.test(saved.playerKey ?? '') ? (saved.playerKey as string) : '',
