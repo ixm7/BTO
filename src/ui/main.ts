@@ -248,15 +248,13 @@ function openPastRecords(l: Listing): void {
   render();
 }
 
-/* The check of one's own bidding: closed until asked for, and against the
-   system the player says they play, or else the one the robots bid. */
-let checking = false;
+/* One's own bidding is checked against the system the player says they play,
+   or else the one the robots bid. */
 let checkSystem: 'sayc' | '2/1' | null = null;
-const checkView = (robots?: string): { system: 'sayc' | '2/1'; checking: boolean } => ({
-  checking,
+const checkView = (robots?: string): { system: 'sayc' | '2/1' } => ({
   system: checkSystem ?? (settings.systems.startsWith('2/1') ? '2/1' : settings.systems.startsWith('SAYC') ? 'sayc' : robots === '2/1' ? '2/1' : 'sayc'),
 });
-function setCheck(open: boolean, system: 'sayc' | '2/1'): void { checking = open; checkSystem = system; render(); }
+function setCheck(system: 'sayc' | '2/1'): void { checkSystem = system; render(); }
 
 /** The records panel for a tournament nobody is playing any more. */
 function pastRecordsPanel(l: Listing): HTMLElement | null {
@@ -2612,7 +2610,7 @@ const openQuizExample = (): void => openExample('Tutorials & Quizzes', 'tutorial
   'A quiz hand on Losing Trick Count. Partner opened one spade, and the answer, three spades, is explained by counting the losers in each suit.');
 
 const openBenchmarkExample = (): void => openExample('Benchmark Your Bidding', 'benchmark-bidding.png', 683, 830,
-  'Check My Bidding in the hand records. In the table of boards a sign beside each number says whether the bidding was the same as the robots\u2019, close, or different. '
+  'The Bidding Benchmark in the hand records. In the table of boards a sign beside each number says whether the bidding was the same as the robots\u2019, close, or different. '
   + 'On board 2 the player answered one heart with two no trumps, where SAYC would choose two diamonds. The panel says what each call means and links to the lesson on '
   + 'Jacoby 2NT, and the call is outlined in the auction below.');
 
@@ -2652,8 +2650,7 @@ function openAbout(): void {
         + 'play that contract card by card, with the tricks each card leads to.'),
       h('li', exampleLink('Tutorials & Quizzes', 'tutorials-quizzes.png', openQuizExample), ' Click ', h('b', 'Learn'), ' for short lessons on bidding conventions, discards, '
         + 'and opening leads. Each has a quiz with new hands every time, and explains every answer.'),
-      h('li', exampleLink('Benchmark Your Bidding', 'benchmark-bidding.png', openBenchmarkExample), ' After a tournament, click ', h('b', 'Check My Bidding'), ' in the hand records '
-        + 'to compare your bids with the robots\u2019 SAYC or 2/1 bidding.'),
+      h('li', exampleLink('Benchmark Your Bidding', 'benchmark-bidding.png', openBenchmarkExample), ' After a tournament, the hand records compare your bids with the robots\u2019 SAYC or 2/1 bidding, and explain any difference.'),
       h('li', h('b', 'Private rooms.'), ' Enter or share a private room code with the players you wish to invite.')),
 
     h('h3', 'First Steps'),

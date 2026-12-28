@@ -34,7 +34,6 @@ export interface RecordsView {
   me?: 0 | 1 | null;
   /** What to check it against, and whether that is open. */
   system?: System;
-  checking?: boolean;
 }
 
 export interface RecordsHandlers {
@@ -42,7 +41,7 @@ export interface RecordsHandlers {
   pickTable(table: number): void;
   setMode(mode: RecordsMode): void;
   /** Open or close the check of one's own bidding, or change the system. */
-  check?(open: boolean, system: System): void;
+  check?(system: System): void;
   /** Go to a lesson; absent where the page cannot be left. */
   openLesson?(id: string): void;
   /** The picture of a line of play, for a reader who has not tried one. */
@@ -232,6 +231,8 @@ const callWords = (c: Call): HTMLElement => {
 };
 const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) && !/^(Jacoby|Michaels|Blackwood|Stayman|Ingberman)/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
+const CHECKED = new WeakMap<object, Map<string, BiddingCheck>>();
+
 /* Same, close or different: signs that compare, where a tick and a warning
    triangle would sound like right and wrong. */
 const MARKS = {
@@ -254,20 +255,16 @@ function checkMark(c: BiddingCheck | null): HTMLElement | null {
  * were a close thing. Only the first difference on a board is shown, because
  * after it the auction is no longer the system's.
  */
-function biddingPanel(open: boolean, system: System, board: number, now: BiddingCheck | null,
+function biddingPanel(system: System, board: number, now: BiddingCheck | null,
   on: RecordsHandlers): HTMLElement {
-  if (!open) {
-    return h('div.bidcheck', h('button.open.inline', { onclick: () => on.check?.(true, system), title: 'Compare your own calls with the system\u2019s. Only you see this.' }, 'Check My Bidding'));
-  }
   const name = SYSTEM_NAME[system];
   const d = now?.differs ?? null;
   const lesson = d && on.openLesson ? lessonFor(d.says) ?? lessonFor(d.shows) : null;
   const meaning = (c: Call, says: string): string => (c.type === 'pass' && (!says || says === 'Pass') ? 'you have nothing more to show.' : says ? `${lower(says)}.` : `${name} has no meaning for this here.`);
   return h('div.bidcheck.open',
-    h('div.row', h('h4', 'Check My Bidding'),
+    h('div.row', h('h4', 'Bidding Benchmark'),
       h('div.sysrow', { role: 'group', 'aria-label': 'System to compare with' }, (['sayc', '2/1'] as const).map((s) =>
-        h('button', { 'aria-pressed': String(s === system), onclick: () => on.check?.(true, s) }, SYSTEM_NAME[s]))),
-      h('span.spacer'), h('button', { onclick: () => on.check?.(false, system) }, 'Close')),
+        h('button', { 'aria-pressed': String(s === system), onclick: () => on.check?.(s) }, SYSTEM_NAME[s])))),
     !now ? h('p', `The bidding on board ${board} was not saved.`)
       : d ? [
           h('p', h('b', d.close ? 'A close decision. ' : ''), `On your ${ORDER_WORDS[d.turn] ?? 'next'} call you chose `, callWords(d.call), `. ${name} would choose `, callWords(d.system), '.'),
@@ -338,9 +335,15 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
   const canCheck = played && !others && on.check && (view.me === 0 || view.me === 1) && card.some((r) => r.result.auction?.length);
   const checkOf = (b: number, r: BoardResult): BiddingCheck | null => {
     if (!r.auction?.length) return null;
-    return checkBidding(boardFor(state.config, b), dealerForBoard(b), r.auction, seatIn(r), system);
+    /* The page is redrawn often, and a played board does not change. */
+    const seat = seatIn(r), key = `${b} ${seat} ${system}`;
+    const known = CHECKED.get(r.auction) ?? new Map<string, BiddingCheck>();
+    CHECKED.set(r.auction, known);
+    let c = known.get(key);
+    if (!c) known.set(key, c = checkBidding(boardFor(state.config, b), dealerForBoard(b), r.auction, seat, system));
+    return c;
   };
-  const checks = canCheck && view.checking ? card.map((r) => ({ board: r.board, check: checkOf(r.board, r.result) })) : [];
+  const checks = canCheck ? card.map((r) => ({ board: r.board, check: checkOf(r.board, r.result) })) : [];
 
   const rows = others
     ? traveller.map((t: TravellerRow) => {
@@ -373,7 +376,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
 
   const checked = checks.find((x) => x.board === board)?.check ?? null;
   const checkPanel = !canCheck ? null
-    : biddingPanel(!!view.checking, system, board, checked,
+    : biddingPanel(system, board, checked,
         on);
 
   const line = lineOn(review.hands);
@@ -454,7 +457,7 @@ export function renderRecords(state: TState, myPair: number | null, view: Record
         ? h('div.bidblock', h('h4', !played || (others && view.table !== null)
               ? `Table ${shown.result.table + 1} Auction`
               : 'My Table Auction'),
-            auctionTable(shown.result.auction, review.vul, view.checking && shown === review.own ? checked?.differs?.index ?? null : null))
+            auctionTable(shown.result.auction, review.vul, shown === review.own ? checked?.differs?.index ?? null : null))
         : null,
       diagram,
       /* What goes with the play stands apart from the box, which says what
