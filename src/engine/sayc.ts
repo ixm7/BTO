@@ -1007,8 +1007,8 @@ function openerRebid(c: Ctx, x: Suit, r: Call & { type: 'bid' }): Rule[] {
       }
       out.push({ call: PASS, says: 'A minimum: not enough for game', hcp: R(0, 15), read: R(12, 15) });
     } else if (r.level === 3) {
-      if (isMajor(x)) out.push({ call: B(4, x), says: `Accepts the invitation: game in ${NAME[x]}`, hcp: R(13, 21), when: (v) => v.lp >= 14 || v.hcp >= 13 });
-      else out.push({ call: B(3, 'N'), says: 'Accepts the invitation: game in no-trump', hcp: R(14, 21), when: (v) => v.semi || v.hcp >= 16 });
+      if (isMajor(x)) out.push({ call: B(4, x), says: `Accepts the invitation: enough for game in ${NAME[x]}`, hcp: R(13, 21), when: (v) => v.lp >= 14 || v.hcp >= 13 });
+      else out.push({ call: B(3, 'N'), says: `Accepts the invitation: enough for game, with nine tricks in no-trump rather than eleven in ${NAME[x]}`, hcp: R(14, 21), when: (v) => v.semi || v.hcp >= 16 });
       out.push({ call: PASS, says: 'Declines the invitation: a minimum', hcp: R(0, 13), read: R(12, 13) });
     } else out.push({ call: PASS, says: 'Pass' });
     return out;
@@ -1411,10 +1411,10 @@ function place(c: Ctx): Rule[] {
     const accept = (v: View): boolean => pdTag === 'choice' || total(v) >= 25 || (worth(v) > mid(me) && worth(v) + mid(pd) >= 24.5);
     const pdSuit = pdTag.endsWith('choice') ? (MAJORS.find((m) => c.know[c.pd].len[m][0] >= 5) ?? null) : null;
     for (const s of ['S', 'H'] as Suit[]) {
-      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: `${pdTag === 'choice' ? 'Chooses' : 'Accepts the invitation:'} game in ${NAME[s]}, with a fit`, when: (v) => accept(v) && (pdSuit ? pdSuit === s && v.len[s] >= 3 : strainFor(v) === s) });
+      if (c.legal(B(4, s))) out.push({ call: B(4, s), says: `${pdTag === 'choice' ? 'Chooses' : 'Accepts the invitation: enough for'} game in ${NAME[s]}, with a fit`, when: (v) => accept(v) && (pdSuit ? pdSuit === s && v.len[s] >= 3 : strainFor(v) === s) });
     }
-    if (c.legal(B(3, 'N')) && last.level <= 3) out.push({ call: B(3, 'N'), says: 'Accepts the invitation: game in no-trump', when: (v) => accept(v) && pdTag !== 'choice' && (!pdSuit || v.len[pdSuit] < 3) });
-    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: `Accepts the invitation: game in ${NAME[s]}`, when: (v) => accept(v) && strainFor(v) === s });
+    if (c.legal(B(3, 'N')) && last.level <= 3) out.push({ call: B(3, 'N'), says: `Accepts the invitation: enough for game, with ${pdSuit ? `fewer than three ${NAME[pdSuit]}` : 'no eight-card major fit'}, so nine tricks in no-trump`, when: (v) => accept(v) && pdTag !== 'choice' && (!pdSuit || v.len[pdSuit] < 3) });
+    for (const s of ['D', 'C'] as Suit[]) if (c.legal(B(5, s))) out.push({ call: B(5, s), says: `Accepts the invitation: enough for game, ${c.legal(B(3, 'N')) ? `with eleven tricks in ${NAME[s]} rather than nine in no-trump` : `with ${NAME[s]} as trumps`}`, when: (v) => accept(v) && strainFor(v) === s });
     if (pdSuit && c.cheapest(pdSuit) === 3) out.push({ call: B(3, pdSuit), says: `Declines the invitation, with three-card support for ${NAME[pdSuit]}`, len: { [pdSuit]: [3, 13] } });
     out.push({ call: PASS, says: pdTag === 'choice' ? 'No fit: plays in no-trump' : 'Declines the invitation' });
     return out;
