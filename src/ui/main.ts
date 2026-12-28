@@ -1931,8 +1931,9 @@ function detailView(l: Listing): HTMLElement {
           }));
         } }, full ? 'Full' : 'Register')));
     } else {
-      actions.append(h('a', { href: l.url, target: '_blank', rel: 'noopener', title: PARTNERING_NOTE }, 'Register on the Tournament Page'),
-        h('span.muted', `(comment “/register ${settings.name.trim() || 'Your Name'}”, or add a token in Settings to register from here)`));
+      /* It is asked for again every few seconds, and this gives way to the button. */
+      actions.append(h('button.primary', { disabled: true }, 'Register'),
+        h('span.muted', 'Registration is not answering just now. Trying again\u2026'));
     }
     /*
      * Only while there is a table to go to. Before the start this said
@@ -2165,9 +2166,7 @@ function openPartners(initial: Listing): void {
         h('p.muted', { style: 'margin-top:0' }, 'Players here are looking for a partner for this tournament. Add yourself, then invite someone — or wait to be invited.'),
         err ? h('div.error', err) : null,
         !d.canAct
-          ? h('div.note', 'Add a token in Settings to do this from here. Until then, comment directly on ',
-              h('a', { href: current.url, target: '_blank', rel: 'noopener' }, 'the tournament page'), ': ',
-              h('code', '/seek-partner'), ', ', h('code', '/invite @username'), ', ', h('code', '/accept @username'), ' or ', h('code', '/decline @username'), '.')
+          ? h('div.note', 'Finding a partner is not available just now. Please try again in a minute.')
           : !myLogin ? h('div.note', 'Set your username in Settings so invitations addressed to you can be recognized.') : null,
       ];
 
@@ -5109,14 +5108,14 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       : h('div.panel', h('h3', 'Tournament Finished'), resultsTable(toResults(state), state, myPair)));
     const d = directory();
     if (info.listing && d) {
-      const l = info.listing;
-      main.append(h('div.row', { style: 'margin-top:10px' }, published
-        ? h('span', 'Results published to ', h('a', { href: l.url, target: '_blank', rel: 'noopener' }, 'the tournament page'), '.')
-        : publishFailed
-          ? h('span.muted', `These results are not on the tournament page: ${publishFailed}`)
+      /* Said only while it matters: that it went well needs no words. */
+      if (!published) {
+        main.append(h('div.row', { style: 'margin-top:10px' }, publishFailed
+          ? h('span.muted', `These results could not be saved: ${publishFailed}`)
           : d.canAct
-            ? h('span.muted', 'Publishing the results to the tournament page\u2026')
-            : h('span.muted', 'These results stay on this device: there is no way from here to put them on the tournament page.')));
+            ? h('span.muted', 'Saving the results\u2026')
+            : h('span.muted', 'These results could not be saved, and stay on this device only.')));
+      }
     }
     /* The player's own card is part of the records, and has the width of the page there. */
     if (state.results.length > 0) return h('div', head, main, h('div', { style: 'margin-top:14px' }, records(state)));
