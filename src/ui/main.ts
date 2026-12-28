@@ -216,8 +216,13 @@ function startReveal(board: number, hasPlay: boolean): boolean {
  * largest thing a tournament carries and most of the time nobody looks.
  */
 const pastRecords = new Map<number, { data?: HandRecords; error?: string }>();
-/** The tournament whose hands are open on its page, if any. */
-let pastOpen: number | null = null;
+/** The tournament the board, table and side being read were picked in. */
+let recFor = '';
+/** Hands are read from the start at each tournament, not from where the last one was left. */
+function readingOf(at: string): void {
+  if (recFor === at) return;
+  recFor = at; recBoard = null; recTable = null; recMode = 'mine';
+}
 
 /** Read a finished tournament's hands, once: the results are measured against them too. */
 function fetchPastRecords(l: Listing): void {
@@ -241,16 +246,6 @@ function fetchPastRecords(l: Listing): void {
 function myNameIn(l: Listing): string {
   const me = myId();
   return (me && l.registrations?.find((r) => r.login.toLowerCase() === me)?.name) || settings.name;
-}
-
-/** Open the hands of a finished tournament, fetching them the first time. */
-function openPastRecords(l: Listing): void {
-  if (pastOpen === l.number) { pastOpen = null; render(); return; }
-  pastOpen = l.number; recBoard = null; recTable = null; recMode = 'mine';
-  /* One that could not be read before is tried again when it is asked for. */
-  if (pastRecords.get(l.number)?.error) pastRecords.delete(l.number);
-  fetchPastRecords(l);
-  render();
 }
 
 /* One's own bidding is compared with what the pair were playing, as near as
@@ -283,9 +278,14 @@ function livePartner(n: TournamentNode, state: TState): Bidder | null {
 
 /** The records panel for a tournament nobody is playing any more. */
 function pastRecordsPanel(l: Listing): HTMLElement | null {
-  if (pastOpen !== l.number) return null;
+  if (!l.records) return null;
+  fetchPastRecords(l);
+  readingOf(String(l.number));
   const { data, error } = pastRecords.get(l.number) ?? {};
-  if (error) return h('div.panel', h('div.error', error));
+  if (error) {
+    return h('div.panel', h('div.error', error), h('div.row', { style: 'margin-top:10px' },
+      h('button', { onclick: () => { pastRecords.delete(l.number); render(); } }, 'Try Again')));
+  }
   if (!data) return h('div.panel', h('p.muted', 'Reading the hands\u2026'));
   const state = stateOfRecords(data, l.meta.name);
   const pair = pairOfName(data, myNameIn(l));
@@ -2018,18 +2018,12 @@ function detailView(l: Listing): HTMLElement {
         `The entry list could not be read, so this page cannot tell who has registered. ${l.readError}`) : null),
     l.results
       ? h('div.panel', { style: 'margin-top:14px' }, h('div.final-results',
-          h('div.row', h('h3', 'Final Results'), h('span.spacer'),
-            /* The hands outlive the session that played them, so a player can
-               go back over a board a week later, from any browser. */
-            l.records
-              ? h('button.open.inline', {
-                  onclick: () => openPastRecords(l),
-                  title: 'The deal, the bidding at every table and what it scored, board by board',
-                }, pastOpen === l.number ? 'Hide Hands & Solver' : 'Show Hands & Solver')
-              : null),
+          h('h3', 'Final Results'),
           pastResultsTable(l, l.results)))
       : null,
-    l.results ? pastRecordsPanel(l) : null,
+    /* The hands outlive the session that played them, so a player can go back
+       over a board a week later, from any browser. */
+    l.results && l.records ? h('div', { style: 'margin-top:14px' }, pastRecordsPanel(l)) : null,
     /* The entry list is for a tournament that has not happened yet: who is in,
        how strong they are, who still needs a partner. Once it has been played
        the results say who was there and what they did, and the same names
@@ -5019,18 +5013,17 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
      them. Being on turn closes them rather than leaving somebody reading a
      traveller while their own clock runs out. */
   if (myTurn && reviewing) { reviewing = false; recBoard = null; recTable = null; }
-  /* The way in waits for the final scores: until then the table is for playing.
-     A board on the player's card still opens, and then this is the way back. */
-  const scoresOut = !!state?.finished;
+  /* Once it is over the hands are there under the results, with nothing to go
+     back to. Until then a board on the player's card opens over the table,
+     and the button is the way back. */
+  if (state) readingOf(state.config.id);
+  if (state?.finished) reviewing = false;
   const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
     h('button.open.inline', { onclick: askLeave }, '← Leave'),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'),
-    state && state.results.length > 0 && (scoresOut || reviewing)
-      ? h('button.open.inline', {
-          onclick: () => { reviewing = !reviewing; recBoard = null; recTable = null; recMode = 'mine'; render(); },
-          title: 'Look back over the boards: all four hands, the bidding, and what every other table did' },
-        reviewing ? 'Back to the Table' : 'Hands & Solver')
+    state && reviewing
+      ? h('button.open.inline', { onclick: () => { reviewing = false; recBoard = null; recTable = null; recMode = 'mine'; render(); } }, 'Back to the Table')
       : null,
     state ? seatControls(n, state) : null,
     info.demo || !n.elsewhereToo ? null
@@ -5055,16 +5048,16 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
       }
     } else if (!revealPrimed) revealPrimed = true;
   }
-  if (state && reviewing) {
-    return h('div', head, renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId),
-      ...checkView(state.config.id, { id: n.me.playerId, systems: settings.systems }, livePartner(n, state), state.config.robots) }, {
-      ...(state.finished ? { check: setCheck(state.config.id), openLesson: openLearn } : {}),
-      pickBoard: (b) => { recBoard = b; recTable = null; render(); },
-      pickTable: (t) => { recTable = t; render(); },
-      showLineExample: openLineExample,
-      setMode: (m) => { recMode = m; recTable = null; render(); },
-    }));
-  }
+  const records = (state: TState): HTMLElement =>
+    renderRecords(state, myPair, { board: recBoard, table: recTable, mode: recMode, me: placeOf(state, n.me.playerId),
+        ...checkView(state.config.id, { id: n.me.playerId, systems: settings.systems }, livePartner(n, state), state.config.robots) }, {
+        ...(state.finished ? { check: setCheck(state.config.id), openLesson: openLearn } : {}),
+        pickBoard: (b) => { recBoard = b; recTable = null; render(); },
+        pickTable: (t) => { recTable = t; render(); },
+        showLineExample: openLineExample,
+        setMode: (m) => { recMode = m; recTable = null; render(); },
+    });
+  if (state && reviewing) return h('div', head, records(state));
 
   if (!state) {
     const lobby = n.lobby();
@@ -5125,6 +5118,8 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
             ? h('span.muted', 'Publishing the results to the tournament page\u2026')
             : h('span.muted', 'These results stay on this device: there is no way from here to put them on the tournament page.')));
     }
+    /* The player's own card is part of the records, and has the width of the page there. */
+    if (state.results.length > 0) return h('div', head, main, h('div', { style: 'margin-top:14px' }, records(state)));
   } else {
     /* A latecomer looking for a seat watches the one table whose room they
        are in, which is the only one their state really knows about. */
@@ -5172,7 +5167,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
   if (boardPanel.childElementCount) side.append(boardPanel);
   /* On turn the records are shut and the way in is closed with them: the
      table is waiting, and the clock does not stop for a traveller. */
-  side.append(myCardPanel(state, n.me.playerId, myTurn ? undefined : (board) => {
+  side.append(myCardPanel(state, n.me.playerId, myTurn || state.finished ? undefined : (board) => {
     reviewing = true; recBoard = board; recTable = null; recMode = 'mine';
     render();
   }));

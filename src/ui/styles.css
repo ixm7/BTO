@@ -732,7 +732,7 @@ table.list.gridded.scorecard { margin: 10px 0 0; }
 /* As wide as the table and no wider, so that the button over it ends where
    the table does. */
 .final-results { width: fit-content; max-width: 100%; }
-.final-results > .row { margin-bottom: 12px; }
+.final-results > h3 { margin-bottom: 8px; }
 table.list.gridded.ranking tr.me > td { background: #f3e3ae; font-weight: 700; }
 table.list.gridded.ranking tr.me > td:first-child { box-shadow: inset 4px 0 0 var(--gold); }
 .ranking .dd { text-align: center; }
