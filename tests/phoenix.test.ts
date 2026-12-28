@@ -51,11 +51,11 @@ function world(owner = 'ixm7') {
   const relay = (issue: number): Promise<Response> => worker.fetch(new Request('https://api.bridgebreak.org/act', {
     method: 'POST', headers: { Origin: 'https://www.bridgebreak.org', 'Content-Type': 'application/json', 'CF-Connecting-IP': String(Math.random()) }, body: JSON.stringify({ act: 'repeat', issue }),
   }), { GITHUB_TOKEN: 'relay', REPO: 'ixm7/BTO', ALLOWED_ORIGINS: 'https://www.bridgebreak.org' }, { waitUntil: () => {} });
-  const page = (token: string | null, viaRelay: boolean): Directory => new Directory('ixm7/BTO', token,
-    (async (url: string, init: RequestInit) => (url.endsWith('/act') ? relay(JSON.parse(String(init.body)).issue) : github(url.replace('https://api.bridgebreak.org', 'https://api.github.com'), init))) as unknown as FetchLike,
+  const fetcher = async (url: string, init: RequestInit = {}): Promise<Response> => (url.endsWith('/act') ? relay(JSON.parse(String(init.body)).issue) : github(url.replace('https://api.bridgebreak.org', 'https://api.github.com'), init));
+  const page = (token: string | null, viaRelay: boolean): Directory => new Directory('ixm7/BTO', token, fetcher as unknown as FetchLike,
     viaRelay ? { url: 'https://api.bridgebreak.org', login: 'ixm7', key: 'k'.repeat(40), name: 'P' } : null);
   const enter = (n: number): void => { said.set(n, [{ id: 1, user: { login: 'ann' }, body: '/register Ann', created_at: new Date(T - 5 * MIN).toISOString() }]); issues[n - 1]!.comments = 1; };
-  return { issues, log, make, relay, page, enter };
+  return { issues, log, make, relay, page, enter, fetcher };
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const clock = (t: number): void => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(t); };
@@ -137,6 +137,26 @@ describe('a tournament that repeats by the minute', () => {
     w.enter(1); clock(T + 61 * MIN); await owner.list();
     expect(await owner.continueSeries()).toBe(1);
     expect(w.issues.map((x) => parseMeta(x.body)!.startUtc)).toEqual([at(60), at(90)]);
+  });
+
+  it('is on the list at once, though the list GitHub gives is still the old one', async () => {
+    for (const entered of [false, true]) {
+      const w = world(); w.make('ixm7', '🂡 Phoenix', issueBody(meta));
+      if (entered) w.enter(1);
+      clock(T + (entered ? 10 * 24 * 60 : 0) * MIN + 1000);
+      const old = JSON.stringify(w.issues);
+      let stale = true;
+      const d = new Directory('ixm7/BTO', null, (async (url: string, init?: RequestInit) => (stale && /\/issues\?/.test(url)
+        ? Response.json(JSON.parse(old)) : w.fetcher(url, init))) as unknown as FetchLike, { url: 'https://api.bridgebreak.org', login: 'v', key: 'k'.repeat(40), name: 'V' });
+      const soon = async (): Promise<string[]> => (await d.list()).filter((l) => Date.parse(l.meta.startUtc) > Date.now()).map((l) => `${l.number} ${l.meta.startUtc}`);
+      expect(await soon()).toEqual([]);
+      expect(await d.continueSeries()).toBe(1);
+      const now = await soon();
+      expect(now).toHaveLength(1);
+      expect(now[0]!.split(' ')[0]).toBe(entered ? '2' : '1');
+      stale = false;
+      expect(await soon()).toEqual(now); // just as GitHub has it, and once
+    }
   });
 
   it('is never swept away before its next one is up', async () => {

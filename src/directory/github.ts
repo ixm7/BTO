@@ -1285,6 +1285,9 @@ interface RawIssue {
   node_id?: string;
 }
 
+/** How long a tournament just put up is shown on its maker's word, before the list has it. */
+const FRESH_MS = 90_000;
+
 export class GitHubError extends Error {
   constructor(message: string, readonly status: number, readonly resetAt: Date | null = null) { super(message); }
   /** Nothing is wrong except that we have asked too often. */
@@ -1600,6 +1603,7 @@ export class Directory {
       if (batch.length < 100) { older = false; break; }
     }
     if (older) issues.push(...await this.olderOpen(issues));
+    this.addFresh(issues, now);
     const found: { issue: RawIssue; meta: TournamentMeta }[] = [];
     for (const issue of issues) {
       if (issue.pull_request) continue;
@@ -1614,7 +1618,11 @@ export class Directory {
       seen.add(k);
       return true;
     });
-    this.due = seriesDue(unique, now);
+    /* Kept here as well: the page may see to these while the entries are still
+       being read, and none of them may be swept away meanwhile. */
+    const due = seriesDue(unique, now);
+    this.due = due;
+    this.dueFrom = new Map(unique.filter((u) => due.includes(u.issue.number)).map((u) => [u.issue.number, u.issue]));
     this.series = unique.map(({ issue, meta }) => ({ number: issue.number, meta, by: creatorOf(issue.user?.login ?? '', meta, this.repo.owner) }));
     /*
      * The list first, then the numbers on it. Everything here can be read
@@ -1681,7 +1689,7 @@ export class Directory {
        sitting in comments nobody read, and these are deleted for good. */
     /* Nor the latest of a series that is still to have its next one made: that
        one is made from it, and without it the series would end. */
-    const awaited = new Set(this.due);
+    const awaited = new Set(due);
     this.abandoned = out.filter((l) => !l.skimmed && !awaited.has(l.number) && (l.status === 'abandoned' || l.status === 'cancelled') && !visibleInList(l, now));
     return out.filter((l) => visibleInList(l, now)).sort(byStart);
   }
@@ -1697,14 +1705,55 @@ export class Directory {
     return `${number}@${this.series.find((o) => o.number === number)?.meta.startUtc ?? ''}`;
   }
 
+  /** The pages those are on, as last read. */
+  private dueFrom = new Map<number, RawIssue>();
+
+  /**
+   * The next of a series, just put up. GitHub's list, and the relay's copy of
+   * it, can go on for up to a minute as if it were not there; the page that
+   * asked for it knows better, and shows it at once. Dropped as soon as the
+   * list has caught up.
+   */
+  private static fresh = new Map<string, { issue: RawIssue; at: number }>();
+  private freshKey(number: number): string { return `${this.repo.owner}/${this.repo.repo}#${number}`.toLowerCase(); }
+
+  private keepFresh(from: RawIssue, number: number, now: number): void {
+    const meta = parseMeta(from.body);
+    if (!meta) return;
+    const next = nextInSeries(meta, from.number, now);
+    const director = creatorOf(from.user?.login ?? '', meta, this.repo.owner);
+    const { by: _by, ...rest } = next;
+    const own = director.toLowerCase() === this.repo.owner.toLowerCase();
+    const issue: RawIssue = number === from.number ? { ...from, body: issueBody(next) } : {
+      number, title: from.title, body: issueBody(own ? rest as TournamentMeta : { ...next, by: director }), state: 'open', comments: 0,
+      html_url: from.html_url.replace(/\d+$/, String(number)), user: { login: this.repo.owner }, created_at: new Date(now).toISOString(),
+    };
+    Directory.fresh.set(this.freshKey(number), { issue, at: now });
+  }
+
+  private addFresh(issues: RawIssue[], now: number): void {
+    for (const [key, { issue, at }] of Directory.fresh) {
+      if (key !== this.freshKey(issue.number)) continue;
+      const k = issues.findIndex((x) => x.number === issue.number);
+      const has = k < 0 ? '' : parseMeta(issues[k]!.body)?.startUtc ?? '';
+      const start = parseMeta(issue.body)?.startUtc ?? '';
+      if (now < at || now - at > FRESH_MS || has >= start) { Directory.fresh.delete(key); continue; }
+      if (k < 0) issues.unshift(issue); else issues[k] = { ...issues[k]!, body: issue.body };
+    }
+  }
+
   /** Ask the relay to put up the next of a series. */
-  private async relayRepeat(number: number): Promise<boolean> {
+  private async relayRepeat(number: number, now: number): Promise<boolean> {
     if (!this.relay) return false;
     const res = await this.fetcher(`${this.relay.url.replace(/\/+$/, '')}/act`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ act: 'repeat', issue: number }),
     });
-    return res.ok;
+    if (!res.ok) return false;
+    const said = await res.json().catch(() => ({})) as { number?: number; existed?: boolean; stopped?: boolean };
+    const from = this.dueFrom.get(number);
+    if (from && said.number && !said.stopped) this.keepFresh(from, said.number, now);
+    return true;
   }
 
   /**
@@ -1730,7 +1779,8 @@ export class Directory {
     const next = nextInSeries(meta, issue.number, now);
     if (issue.state === 'open' && issue.comments === 0 && (await this.comments(issue.number)).length === 0) {
       await this.req(this.api(`/issues/${issue.number}`), 'PATCH', { body: issueBody(next) });
-    } else await this.create(director.toLowerCase() === me ? next : { ...next, by: director });
+      this.keepFresh(issue, issue.number, now);
+    } else this.keepFresh(issue, await this.create(director.toLowerCase() === me ? next : { ...next, by: director }), now);
     return true;
   }
 
@@ -1744,17 +1794,17 @@ export class Directory {
     const due = this.due;
     this.due = [];
     let asked = 0;
-    for (const number of due) {
+    await Promise.all(due.map(async (number) => {
       try {
-        if (!await this.relayRepeat(number).catch(() => false)) {
-          if (!this.token) continue;
+        if (!await this.relayRepeat(number, now).catch(() => false)) {
+          if (!this.token) return;
           const issue = await this.req<RawIssue>(this.api(`/issues/${number}`));
           const meta = parseMeta(issue.body);
-          if (!meta?.repeat || !await this.raise(issue, meta, now)) continue;
+          if (!meta?.repeat || !await this.raise(issue, meta, now)) return;
         }
         asked++;
       } catch { /* somebody else's visit will try again */ }
-    }
+    }));
     return asked;
   }
 

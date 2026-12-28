@@ -855,11 +855,21 @@ async function refresh(expect?: number): Promise<void> {
   try {
     /* Drawn as soon as the tournaments themselves are known, then again as
        the entry lists come in behind them. */
-    listings = await d.list(Date.now(), (partial) => {
-      listings = partial;
-      loading = false;
-      render();
-    });
+    /* Repeating tournaments: once one has begun, the next goes up. Asked for
+       as soon as the list shows it is due, without waiting for the entries:
+       after a quiet night these are what the visitor came to see. */
+    let next: Promise<number> | null = null;
+    const goOn = (): Promise<number> => {
+      d.due = d.due.filter((n) => Date.now() - (continued.get(d.timeOf(n)) ?? 0) > ASK_AGAIN_MS);
+      for (const n of d.due) continued.set(d.timeOf(n), Date.now());
+      return d.continueSeries();
+    };
+    const drawn = (partial: Listing[]): void => { listings = partial; loading = false; render(); };
+    listings = await d.list(Date.now(), (partial) => { drawn(partial); next ??= goOn(); });
+    if (await (next ?? goOn())) {
+      listings = await d.list(Date.now(), drawn);
+      d.due = [];
+    }
     /* Before anything in this refresh asks who I am: a refusal found by that
        read changes the answer, and auto-registering is right below. */
     noteRefusal(d);
@@ -881,14 +891,6 @@ async function refresh(expect?: number): Promise<void> {
     }
     await sweepAbandoned(d);
     void saturdayTidyUp(d);
-    /* Repeating tournaments: once this one has begun, put the next one up. */
-    d.due = d.due.filter((n) => Date.now() - (continued.get(d.timeOf(n)) ?? 0) > ASK_AGAIN_MS);
-    for (const n of d.due) continued.set(d.timeOf(n), Date.now());
-    if (await d.continueSeries()) {
-      await sleep(1500);
-      listings = await d.list();
-      d.due = [];
-    }
   } catch (e) {
     if (unreachable(e)) {
       if (!unreachableSince) unreachableSince = Date.now();
