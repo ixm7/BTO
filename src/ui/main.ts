@@ -55,8 +55,8 @@ let myTag = '';
  * relay can be switched on, or fall over, without taking anything else down.
  */
 let relayUp = false;
-/** Whether the relay can create tournaments: one from before it could does not say so. */
-let relayCreates = false;
+/** Whether the relay can create tournaments. Taken to until it has answered, since Settings opens at once on a first visit; one from before it could does not say so. */
+let relayCreates = !!RELAY_URL;
 
 /**
  * True once this repository has refused the saved token (see `directory()`).
