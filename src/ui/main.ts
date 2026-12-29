@@ -3257,7 +3257,7 @@ function openSettings(creator = false): void {
         h('div.grid',
           relayCreates && !settings.token
             ? tipped(CODE_LABEL,
-              h('input', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: shownCode(settings.creatorCode), placeholder: 'name@example.com/482915' }),
+              h('input.code-box', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: shownCode(settings.creatorCode), placeholder: 'name@example.com/482915' }),
               'Lets you create tournaments, once approved. You choose the six digits.')
             : [
           /* The word and its help mark share one line: the label lays out each
@@ -3677,7 +3677,7 @@ function readCode(x: string): string {
 function askForCode(): void {
   dialog('Create Tournament', (close) => {
     const said = h('div', { 'aria-live': 'polite' });
-    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915' }) as HTMLInputElement;
+    const box = h('input.code-box', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915' }) as HTMLInputElement;
     return h('form.grid', { onsubmit: async (e: Event) => {
       e.preventDefault();
       const code = readCode(box.value);
@@ -3749,7 +3749,7 @@ function openCreators(): void {
         if (op === 'list') list.replaceChildren();
       } finally { busy = false; }
     };
-    const box = h('input', { name: 'code', type: 'text', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915', 'aria-label': 'Creator Code to add' }) as HTMLInputElement;
+    const box = h('input.code-box', { name: 'code', type: 'text', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915', 'aria-label': 'Creator Code to add' }) as HTMLInputElement;
     void run('list');
     return h('div',
       h('p.muted', { style: 'margin-top:0' }, 'These people can create tournaments, and delete the ones they created. Only you can see this list.'),

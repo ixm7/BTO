@@ -1458,3 +1458,6 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .mailwith { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 
 .creatormark { margin-left: 4px; cursor: help; }
+
+/* The example in a Creator Code box goes as soon as the box is entered: the label above says the same and stays. */
+.code-box:focus::placeholder { color: transparent; }
