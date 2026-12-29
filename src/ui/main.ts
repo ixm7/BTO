@@ -2762,7 +2762,7 @@ function openAbout(): void {
         h('b', 'You can select the tournament and click an option to be reseated to '
           + 'rejoin your partner.'))),
 
-    h('p', 'Developer: Ido Millet, ', h('a', { href: `mailto:${MAIL}` }, MAIL)),
+    h('p', 'Developer: Ido Millet, ', h('a', { href: `mailto:${MAIL}`, target: '_blank', rel: 'noopener' }, MAIL)),
     ), undefined, 'Close');
 }
 
@@ -3365,17 +3365,7 @@ function deviceSection(): HTMLElement {
   const webmail = (where: 'gmail' | 'outlook') => (): void => {
     if (!codeText) return;
     const { subject, body } = letter(codeText);
-    const url = where === 'gmail'
-      ? `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-      : `https://outlook.live.com/mail/0/deeplink/compose?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    /* Never taller or wider than the screen it opens on. */
-    const w = Math.max(360, Math.min(760, screen.availWidth - 40));
-    const ht = Math.max(400, Math.min(680, screen.availHeight - 80));
-    const left = Math.round(((screen as Screen & { availLeft?: number }).availLeft ?? 0) + (screen.availWidth - w) / 2);
-    const top = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) + (screen.availHeight - ht) / 2);
-    const win = window.open(url, 'bridgebreak-mail', `popup,width=${w},height=${ht},left=${left},top=${top}`)
-      ?? window.open(url, '_blank');
-    if (win) { try { win.opener = null; } catch { /* already cut */ } }
+    const win = openWebmail(where, '', subject, body);
     said.replaceChildren(win
       ? `A new email to yourself is open in ${where === 'gmail' ? 'Gmail' : 'Outlook.com'}, with the code in it. ${SAFE}`
       : 'The browser would not open the email window. Use Copy instead.');
@@ -3571,9 +3561,35 @@ function openSentences(): void {
   box.focus();
 }
 
-/** The email a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
-const creatorRequest = (code: string): string => `mailto:${MAIL}?subject=${encodeURIComponent('Bridge Break: Creator Code request')}&body=${encodeURIComponent(
-  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${shownCode(code)}\n`)}`;
+/**
+ * A new email, written and addressed, in a window of its own: never in place
+ * of this page, and never taller or wider than the screen it opens on.
+ */
+function openWebmail(where: 'gmail' | 'outlook', to: string, subject: string, body: string): Window | null {
+  const q = `to=${encodeURIComponent(to)}&${where === 'gmail' ? 'su' : 'subject'}=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const url = where === 'gmail' ? `https://mail.google.com/mail/?view=cm&fs=1&${q}` : `https://outlook.live.com/mail/0/deeplink/compose?${q}`;
+  const w = Math.max(360, Math.min(760, screen.availWidth - 40));
+  const ht = Math.max(400, Math.min(680, screen.availHeight - 80));
+  const left = Math.round(((screen as Screen & { availLeft?: number }).availLeft ?? 0) + (screen.availWidth - w) / 2);
+  const top = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) + (screen.availHeight - ht) / 2);
+  const win = window.open(url, 'bridgebreak-mail', `popup,width=${w},height=${ht},left=${left},top=${top}`)
+    ?? window.open(url, '_blank');
+  if (win) { try { win.opener = null; } catch { /* already cut */ } }
+  return win;
+}
+
+/** The ways to send an email this page has written. A mail link alone opens as the browser likes: in Chrome, over this page. */
+function mailWith(to: string, subject: string, body: string): HTMLElement {
+  return h('div.row.mailwith',
+    h('button', { type: 'button', onclick: () => void openWebmail('gmail', to, subject, body) }, 'Gmail'),
+    h('button', { type: 'button', onclick: () => void openWebmail('outlook', to, subject, body) }, 'Outlook.com'),
+    h('a.actionbtn', { role: 'button', target: '_blank', rel: 'noopener',
+      href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` }, 'Mail Program'));
+}
+
+/** What a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
+const creatorRequest = (code: string): HTMLElement => mailWith(MAIL, 'Bridge Break: Creator Code request',
+  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${shownCode(code)}\n`);
 
 /** A Creator Code as people see and type it: "ann@example.com/482915". The relay keeps it with two bars. */
 const shownCode = (code: string): string => code.replace('||', '/');
@@ -3619,9 +3635,8 @@ function askForCode(): void {
         h('button', { type: 'button', onclick: () => {
           const code = keep();
           if (!code) return;
-          window.location.href = creatorRequest(code);
-          said.replaceChildren(h('div.note', 'Your email program should open with the request written: press Send there. If it does not open, write to ',
-            h('a', { href: creatorRequest(code) }, MAIL), ' and give this code: ', h('b', shownCode(code)), '. Once Ido has approved it, New Tournament works here by itself.'));
+          said.replaceChildren(h('div.note', 'Send the request to Ido. It is already written:', creatorRequest(code),
+            'Or write to ', h('b', MAIL), ' and give this code: ', h('b', shownCode(code)), '. Once Ido has approved it, New Tournament works here by itself.'));
         } }, 'Request Approval'),
         h('button.primary', { type: 'submit' }, 'Continue')));
   });
@@ -3646,9 +3661,9 @@ function openCreators(): void {
       try {
         show(await d.creators(op, code));
         const email = code.split('||')[0] ?? '';
-        const tell = `mailto:${email}?subject=${encodeURIComponent('Bridge Break: you can now create tournaments')}&body=${encodeURIComponent(
-          `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${shownCode(code)}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`)}`;
-        said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. `, h('a', { href: tell }, 'Tell them by email')) : '');
+        const letter = `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${shownCode(code)}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`;
+        said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. Tell them by email:`,
+          mailWith(email, 'Bridge Break: you can now create tournaments', letter)) : '');
         if (op === 'add') box.value = '';
       } catch (x) {
         said.replaceChildren(h('div.error', (x as Error).message));

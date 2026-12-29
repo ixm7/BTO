@@ -1454,3 +1454,5 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .addcreator { margin-bottom: 10px; }
 .addcreator input { flex: 1 1 auto; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 .creators td:first-child { overflow-wrap: anywhere; }
+
+.mailwith { flex-wrap: wrap; gap: 8px; margin: 8px 0; }

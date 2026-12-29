@@ -211,7 +211,7 @@ export class LearnPage {
     const last = q.at === q.questions.length - 1;
     const label = !last ? 'Next Hand' : q.missed.length ? (q.missed.length === 1 ? 'Try the Missed Hand Again' : 'Try the Missed Hands Again') : 'Finish';
     return h('div.row', h('button.primary.next', { type: 'button', onclick: () => this.next(q) }, label),
-      h('a.disagree', { href: `mailto:${EMAIL}?subject=${encodeURIComponent(`Bridge Break quiz: ${t.name}`)}&body=${encodeURIComponent(body)}` }, 'Disagree? Email us'));
+      h('a.disagree', { target: '_blank', rel: 'noopener', href: `mailto:${EMAIL}?subject=${encodeURIComponent(`Bridge Break quiz: ${t.name}`)}&body=${encodeURIComponent(body)}` }, 'Disagree? Email us'));
   }
 
   /* A lead or a discard: the answer is a card, clicked in the hand. */
