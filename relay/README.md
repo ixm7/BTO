@@ -71,7 +71,7 @@ Tournament Creator → Tournament Creators.
   here; the relay asks GitHub whose it is, and does not keep it.
 - Tournaments are posted from the relay's account and say in `by` which
   player's key created them. Only that key can stop, change or delete them.
-- Each creator may have 20 waiting to be played. Eight wrong codes for one
+- Each creator may have 20 waiting to be played. Eight different wrong codes for one
   address in an hour and the relay stops listening for that address.
 
 ## Repeating tournaments

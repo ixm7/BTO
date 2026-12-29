@@ -333,17 +333,23 @@ function codeOf(x) {
   return `${emailOf(parts[0])}||${digits}`;
 }
 
-/* Six digits are a million guesses, so an address is not guessed at for long. Best effort, per instance, like the other limit. */
+/*
+ * Six digits are a million guesses, so an address is not guessed at for long.
+ * Only different codes count: somebody waiting for approval sends the same one
+ * each time they open the site, and must find it working once it is approved.
+ * Best effort, per instance, like the other limit.
+ */
 const wrong = new Map();
 const WRONG_ALLOWED = 8;
 const WRONG_WINDOW_MS = 60 * 60 * 1000;
 
 async function isCreator(given, env) {
   const code = codeOf(given), email = code.split('||')[0], now = Date.now();
-  const misses = (wrong.get(email) || []).filter((t) => now - t < WRONG_WINDOW_MS);
-  if (misses.length >= WRONG_ALLOWED) throw new Refusal('Too many wrong codes for that address. Try again in an hour.', 429);
+  const misses = new Map([...(wrong.get(email) || [])].filter(([, t]) => now - t < WRONG_WINDOW_MS));
+  if (misses.size >= WRONG_ALLOWED && !misses.has(code)) throw new Refusal('Too many wrong codes for that address. Try again in an hour.', 429);
   if ((await readCreators(env)).codes.includes(code)) return true;
-  wrong.set(email, [...misses, now]);
+  misses.set(code, now);
+  wrong.set(email, misses);
   if (wrong.size > 5000) wrong.delete(wrong.keys().next().value);
   return false;
 }

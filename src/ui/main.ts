@@ -3156,6 +3156,7 @@ function openSettings(creator = false): void {
         partnerNote: val(f, 'note').replace(/\s*\n\s*/g, ' '),
         systems: systemsOf(val(f, 'systems')),
         token: val(f, 'token') });
+      const codeBefore = settings.creatorCode;
       /* The owner's own token goes in the same box, on a browser that has none yet. */
       const code = val(f, 'creator').trim();
       if (/^(github_pat_|gh[a-z]_)/.test(code)) settings.token = code;
@@ -3175,7 +3176,9 @@ function openSettings(creator = false): void {
       saveSettings(settings);
       setSound(settings.sound);
       close();
-      if (relayCreates) void checkCreator();
+      /* A code just given that is not approved: the next thing is to ask for it. */
+      const given = settings.creatorCode !== codeBefore && !!settings.creatorCode && !settings.token;
+      if (relayCreates) void checkCreator().then((yes) => { if (given && !yes) askApproval(); });
       void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
@@ -3241,7 +3244,7 @@ function openSettings(creator = false): void {
               : [])),
               ],
           relayCreates && !settings.token ? h('div.row', creatorOk ? h('small', '\u2713 Approved: you can create tournaments.')
-            : h('button', { type: 'button', onclick: () => { close(); askForCode(); } }, 'Request Approval\u2026')) : null,
+            : settings.creatorCode ? [h('small', 'Not approved yet.'), h('button', { type: 'button', onclick: askApproval }, 'Email to Request Approval\u2026')] : null) : null,
           relayCreates && isOwner() ? h('div.row', h('button', { type: 'button', onclick: openCreators, title: 'Who may create tournaments. Only you can see this.' }, 'Tournament Creators\u2026')) : null,
           helpPanel)),
 
@@ -3612,34 +3615,42 @@ function readCode(x: string): string {
 function askForCode(): void {
   dialog('Create Tournament', (close) => {
     const said = h('div', { 'aria-live': 'polite' });
-    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915', value: shownCode(settings.creatorCode) }) as HTMLInputElement;
-    const keep = (): string => {
-      const code = readCode(box.value);
-      if (!code) said.replaceChildren(h('div.error', 'Enter your email address, a slash and six digits, like name@example.com/482915'));
-      else { box.value = shownCode(code); settings.creatorCode = code; saveSettings(settings); }
-      return code;
-    };
+    const box = h('input', { name: 'code', type: 'text', inputMode: 'email', required: true, maxLength: 140, autocomplete: 'off', spellcheck: false, placeholder: 'name@example.com/482915' }) as HTMLInputElement;
     return h('form.grid', { onsubmit: async (e: Event) => {
       e.preventDefault();
-      if (!keep()) return;
+      const code = readCode(box.value);
+      if (!code) { said.replaceChildren(h('div.error', 'Enter your email address, a slash and six digits, like name@example.com/482915')); return; }
+      settings.creatorCode = code;
+      saveSettings(settings);
       said.replaceChildren(h('p.muted', { style: 'margin:0' }, 'Checking\u2026'));
-      if (await checkCreator()) { close(); openCreate(); return; }
-      said.replaceChildren(relayUp
-        ? h('div.note', 'This code is not on the list of creators yet. If you have not asked for it, press Request Approval.')
-        : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.'));
+      const yes = await checkCreator();
+      close();
+      if (yes) openCreate(); else askApproval();
     } },
       h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, a slash and any six digits you choose.'),
       field('Creator Code', box),
       said,
-      h('div.row', h('span.spacer'),
-        h('button', { type: 'button', onclick: () => {
-          const code = keep();
-          if (!code) return;
-          said.replaceChildren(h('div.note', 'Send the request to Ido. It is already written:', creatorRequest(code),
-            'Or write to ', h('b', MAIL), ' and give this code: ', h('b', shownCode(code)), '. Once Ido has approved it, New Tournament works here by itself.'));
-        } }, 'Request Approval'),
-        h('button.primary', { type: 'submit' }, 'Continue')));
+      h('div.row', h('span.spacer'), h('button.primary', { type: 'submit' }, 'Continue')));
   });
+}
+
+/** The code is given and not approved: the one thing left to do is to ask, with the request written and the code in it. */
+function askApproval(): void {
+  const code = settings.creatorCode;
+  dialog('Create Tournament', () => (relayUp
+    ? h('div',
+      h('p', 'Your Creator Code ', h('b', shownCode(code)), ' is not approved yet.'),
+      h('p', { style: 'margin-bottom:0' }, h('b', 'Email to Request Approval')),
+      creatorRequest(code),
+      h('p.muted', { style: 'margin-bottom:0' }, 'Once Ido approves it, New Tournament will work here. If the code is mistyped, correct it in Settings, under Tournament Creator.'))
+    : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.')));
+}
+
+/** New Tournament, for somebody without a token: straight to the form, to asking for approval, or to giving a code. */
+async function createWithCode(): Promise<void> {
+  if (!settings.creatorCode) askForCode();
+  else if (await checkCreator()) openCreate();
+  else askApproval();
 }
 
 /** The people who may create tournaments, for the owner of the site to add to and take from. */
@@ -3686,7 +3697,7 @@ function openCreators(): void {
 
 /** For someone who cannot create a tournament yet: what to do about it, and a way straight there. */
 function howToCreate(): void {
-  if (relayCreates && !settings.token) { askForCode(); return; }
+  if (relayCreates && !settings.token) { void createWithCode(); return; }
   const refused = !!directory() && tokenRefused;
   dialog('Create Tournament', (close) => h('div',
     refused

@@ -83,6 +83,15 @@ describe('the creators list', () => {
     await expect(other.owner.creators('add', 'bob@example.com||111222')).rejects.toThrow('LOCK_SECRET');
     expect(other.issues[0]!.body).toBe(body);
   });
+  it('does not tire of somebody waiting for approval, who then gets in', async () => {
+    const w = world(), dan = w.page('d');
+    for (let k = 0; k < 12; k++) expect(await dan.isCreator('dan@example.com||123123')).toBe(false);
+    for (let k = 0; k < 7; k++) await dan.isCreator(`dan@example.com||00000${k}`);
+    await expect(dan.isCreator('dan@example.com||000009')).rejects.toThrow('Too many');
+    expect(await dan.isCreator('dan@example.com||123123')).toBe(false); // still heard
+    await w.owner.creators('add', 'dan@example.com||123123');
+    expect(await dan.isCreator('dan@example.com||123123')).toBe(true);
+  });
   it('wants the whole code, and tires of wrong ones', async () => {
     const w = world(); await w.owner.creators('add', 'cat@example.com||482915');
     expect(await w.page('c').isCreator('cat@example.com||482915')).toBe(true);
