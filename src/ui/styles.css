@@ -1461,3 +1461,8 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 
 /* The example in a Creator Code box goes as soon as the box is entered: the label above says the same and stays. */
 .code-box:focus::placeholder { color: transparent; }
+
+/* An email to copy, part by part: its name and Copy on one line, the text under them. */
+.mailpart { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
+.mailtext { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 8px 10px; border: 1px solid #c9d3cc; border-radius: 6px; background: #fff; color: #1d2b24; }
+.mailcopy .mailwith { align-items: center; }

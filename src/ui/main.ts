@@ -3643,17 +3643,32 @@ function mailWith(to: string, subject: string, body: string): HTMLElement {
 /** What a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
 const requestLetter = (code: string): [to: string, subject: string, body: string] => [MAIL, 'Bridge Break: please approve my Creator Code',
   `Hello Ido,\n\nPlease approve my Creator Code, so that I can create tournaments on Bridge Break:\n\n${shownCode(code)}\n\n`
-  + `${settings.name.trim() ? `My name: ${settings.name.trim()}\n\n` : ''}`
-  + 'Once it is approved, a \u2705 appears beside Tournament Creator in my Bridge Break Settings, and New Tournament works.\n'];
+  + `${settings.name.trim() ? `My name: ${settings.name.trim()}\n` : ''}`];
 
-/** Open the request at once: at Gmail or Outlook.com for an address of theirs, and otherwise in whatever sends mail here. */
-function sendRequest(code: string): boolean {
-  const letter = requestLetter(code), at = code.split('||')[0]!.split('@')[1] ?? '';
-  if (!onMobile()) {
-    if (/^(gmail|googlemail)\.com$/.test(at)) return !!openWebmail('gmail', ...letter);
-    if (/^(outlook|hotmail|live|msn)\./.test(at)) return !!openWebmail('outlook', ...letter);
-  }
-  return openMailProgram(...letter);
+/**
+ * An email for somebody to send, laid out to be copied into whatever they
+ * send mail with. Nothing opens by itself: a browser with no mail program,
+ * or signed out of its webmail, opens an advertisement instead of an email.
+ * A button for those whose mail program does work comes last.
+ */
+function mailToCopy(to: string, subject: string, body: string): HTMLElement {
+  const part = (label: string, text: string): HTMLElement => {
+    const shown = h('div.mailtext', text);
+    const copy = h('button', { type: 'button', 'aria-label': `Copy: ${label}`, onclick: () => void (async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.replaceChildren('\u2713 Copied');
+      } catch { // not allowed to: leave it selected, for them to copy
+        getSelection()?.selectAllChildren(shown);
+        copy.replaceChildren('Selected');
+      }
+      setTimeout(() => copy.replaceChildren('Copy'), 1800);
+    })() }, 'Copy');
+    return h('div.mailpart', h('div.muted', label), copy, shown);
+  };
+  return h('div.mailcopy', part('To', to), part('Subject', subject), part('Message', body.trim()),
+    h('div.row.mailwith', h('span.muted', 'If this device has an email app:'),
+      h('button', { type: 'button', onclick: () => void openMailProgram(to, subject, body) }, 'Open Email App')));
 }
 
 /** A Creator Code as people see and type it: "ann@example.com/482915". The relay keeps it with two bars. */
@@ -3696,21 +3711,15 @@ function askForCode(): void {
   });
 }
 
-/**
- * The code is given and not approved. The first time, the request opens by
- * itself, already written; this says so, and is where to turn if a browser
- * would not open it. After that it says what is being waited for.
- */
+/** The code is given and not approved: the email that asks for it, to copy and send, and what happens then. */
 function askApproval(first = false): void {
   const code = settings.creatorCode;
-  const opened = first && relayUp && sendRequest(code);
-  dialog(relayUp ? 'Awaiting Approval' : 'Create Tournament', () => (relayUp
+  dialog(!relayUp ? 'Create Tournament' : first ? 'Ask for Approval' : 'Awaiting Approval', () => (relayUp
     ? h('div',
-      h('p', 'Your Creator Code ', h('b', shownCode(code)), ' is awaiting approval by Ido.'),
-      h('p', opened ? 'An email asking for it has opened: press Send there. If it did not open, use one of these:'
-        : first ? 'Send the email asking for it, already written, with:' : 'If you have not sent the email asking for it, send it with:'),
-      mailWith(...requestLetter(code)),
-      h('p.muted', { style: 'margin-bottom:0' }, 'Once it is approved, New Tournament will work here. If the code is mistyped, correct it in Settings, under Tournament Creator.'))
+      h('p', { style: 'margin-top:0' }, first ? 'One step left: send this email to Ido, who approves Creator Codes. Copy each part into a new email.'
+        : ['Your Creator Code ', h('b', shownCode(code)), ' is awaiting approval by Ido. If you have not sent him this email yet, copy each part into a new email.']),
+      mailToCopy(...requestLetter(code)),
+      h('p.muted', { style: 'margin-bottom:0' }, 'Once it is approved, a \u2705 appears beside Tournament Creator in Settings, and you can create tournaments. If the code is mistyped, correct it in Settings, under Tournament Creator.'))
     : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.')));
 }
 
