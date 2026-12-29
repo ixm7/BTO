@@ -3211,9 +3211,12 @@ function openSettings(creator = false): void {
       setSound(settings.sound);
       close();
       /* A code that is not approved, new or not: the next thing is to ask for
-         it, every time, since whether the email was ever sent is not known. */
+         it, every time, since whether the email was ever sent is not known.
+         Only with its section open, though: somebody who came to change
+         something else is not asked about it. */
       const fresh = settings.creatorCode !== codeBefore;
-      if (relayCreates) void checkCreator().then((yes) => { if (!yes && settings.creatorCode && !settings.token) askApproval(fresh); });
+      const atCreator = !!f.querySelector<HTMLDetailsElement>('.director-section')?.open;
+      if (relayCreates) void checkCreator().then((yes) => { if (!yes && atCreator && settings.creatorCode && !settings.token) askApproval(fresh); });
       void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
