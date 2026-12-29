@@ -3,7 +3,7 @@ import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
 import { EVERY, allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../directory/repeat';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
-import { ago, allTimeZones, countdown, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
+import { ago, allTimeZones, countdown, countdownWords, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
 import { planConfig, unmannedTables } from '../tournament/plan';
@@ -19,7 +19,7 @@ import { pairOfName, recordsOf, stateOfRecords, type HandRecords } from '../tour
 import { BOARD_REVIEW_MS, REVIEW_TRICK_MS, ROBOT_DELAY_MS, TURN_TIME_FACTORS, TournamentNode, deviceScore, idleMoments, turnFactor, turnKey, turnLimitMs } from '../tournament/node';
 import { NOTE_MAX, ROBOT_NAME, boardFor, firstBoardOfRound, originalSeatId, ownerOf, pairName, standings, tricksLeft, claimParties, turnAt, type TableState, type TEvent, type TournamentConfig, type TState } from '../tournament/state';
 import { SEATS } from '../engine/cards';
-import { installHoverTips } from './hoverTip';
+import { installHoverTips, retip } from './hoverTip';
 import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
@@ -1013,7 +1013,7 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   const t = countdown(startUtc);
   if (!t) return null;
-  const el = h(`span.until${startsSoon(startUtc) ? '.near' : ''}`, { 'data-tip': 'Time until this tournament starts', 'aria-label': `starts in ${t}` }, t);
+  const el = h(`span.until${startsSoon(startUtc) ? '.near' : ''}`, { 'data-tip': countdownWords(t), 'aria-label': countdownWords(t) }, t);
   /*
    * It keeps its own time, so the last minute can count in seconds. Only its
    * own text changes: nothing is asked of the tournament list and the page is
@@ -1025,8 +1025,15 @@ const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
     if (!el.isConnected) { if (shown || ++waited > 3) tick(); return; }
     shown = true;
     const now = countdown(startUtc);
-    if (now === null) { tick(); el.hidden = true; if (l) sayTimeouts(l); return; }
-    if (el.textContent !== now) { el.textContent = now; el.setAttribute('aria-label', `starts in ${now}`); }
+    const said = el.dataset.tip ?? '';
+    if (now === null) { tick(); el.hidden = true; retip(said, null); if (l) sayTimeouts(l); return; }
+    if (el.textContent !== now) {
+      const words = countdownWords(now);
+      el.textContent = now;
+      el.dataset.tip = words;
+      el.setAttribute('aria-label', words);
+      retip(said, words);
+    }
     el.classList.toggle('near', startsSoon(startUtc));
   }, 1000);
   return el;

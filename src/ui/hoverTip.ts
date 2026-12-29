@@ -42,6 +42,14 @@ function hide(): void {
   if (tip) tip.hidden = true;
 }
 
+/** A tip whose words have changed while it is showing, with the mouse still: the new words, or none. */
+export function retip(from: string, to: string | null): void {
+  if (!tip || tip.hidden || tip.textContent !== from) return;
+  if (to === null) { hide(); return; }
+  tip.replaceChildren(to);
+  tip.dataset.key = `${to}\u0000\u0000`;
+}
+
 export function installHoverTips(): void {
   if (tip || typeof document === 'undefined') return;
   tip = document.createElement('div');

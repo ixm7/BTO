@@ -85,6 +85,16 @@ export function countdown(startUtc: string, now: number = Date.now()): string | 
   return `[${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}]`;
 }
 
+/** The countdown in words, for its tooltip: "[09:17]" is "Starting in 9 hours and 17 minutes". */
+export function countdownWords(shown: string): string {
+  const some = (n: number, unit: string): string => (n ? `${n} ${unit}${n === 1 ? '' : 's'}` : '');
+  const clock = /^\[(\d+):(\d+)\]$/.exec(shown);
+  const short = /^\[(\d+)([ms])\]$/.exec(shown);
+  const words = clock ? [some(+clock[1]!, 'hour'), some(+clock[2]!, 'minute')].filter(Boolean).join(' and ')
+    : short ? some(+short[1]!, short[2] === 'm' ? 'minute' : 'second') : shown;
+  return `Starting in ${words}`;
+}
+
 /** From the moment the countdown reads [10m], when it is time to get ready. */
 export function startsSoon(startUtc: string, now: number = Date.now()): boolean {
   const left = Date.parse(startUtc) - now;

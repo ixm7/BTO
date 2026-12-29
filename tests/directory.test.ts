@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EntrantsError, nextInSeries, resetStreams, byLevelThenSystem, DEFAULT_IDLE_SEC, KEEP_CANCELLED_MS, Directory, GitHubError, type FetchLike, SKILLS, levelPhrase, levelText, toSkill, welcomes, KEEP_FINISHED_MS, parseStart, pinnedRoster, randomSeed, MAX_IDLE_SEC, MAX_NAME, MIN_IDLE_SEC, deriveStatus, idleSecOf, inviteCode, issueBody, makeMeta, parseMeta, parsePartners, parseRegistrations, parseRepo, playingWindowMs, visibleInList, type TournamentResults, byStart, type Listing, type Status, expectedLength, overlap, staleTournaments } from '../src/directory/github';
-import { countdown, startsSoon, formatInZone, zonedToUtc } from '../src/directory/time';
+import { countdown, countdownWords, startsSoon, formatInZone, zonedToUtc } from '../src/directory/time';
 
 /* The page keeps one comment stream per repository; each test starts without one. */
 beforeEach(() => resetStreams());
@@ -814,6 +814,12 @@ describe('the countdown to a start', () => {
     expect([countdown(at(11 * 60_000 - 1), now), startsSoon(at(11 * 60_000 - 1), now)]).toEqual(['[10m]', true]);
     expect([startsSoon(at(400), now), startsSoon(at(-1), now)]).toEqual([true, false]);
     expect(countdown(at(23 * 3600_000 + 59 * 60_000), now)).toBe('[23:59]');
+  });
+
+  it('is said in words in its tooltip', () => {
+    expect(['[6m]', '[09:17]', '[1m]', '[01:00]', '[01:01]', '[02:05]', '[45s]', '[1s]'].map(countdownWords)).toEqual([
+      'Starting in 6 minutes', 'Starting in 9 hours and 17 minutes', 'Starting in 1 minute', 'Starting in 1 hour',
+      'Starting in 1 hour and 1 minute', 'Starting in 2 hours and 5 minutes', 'Starting in 45 seconds', 'Starting in 1 second']);
   });
 
   it('says nothing for a start that is further off, or past', () => {
