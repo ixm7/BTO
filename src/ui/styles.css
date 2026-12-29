@@ -1456,3 +1456,5 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .creators td:first-child { overflow-wrap: anywhere; }
 
 .mailwith { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+
+.creatormark { margin-left: 4px; cursor: help; }

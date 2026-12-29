@@ -3133,6 +3133,21 @@ async function sendDescription(note: string): Promise<void> {
   if (mine.length) await refresh();
 }
 
+/** How a player's Creator Code stands, beside its heading in Settings: looked up as Settings opens, and put right when the answer comes. */
+function creatorMark(): HTMLElement | null {
+  if (!relayCreates || settings.token || !settings.creatorCode) return null;
+  const mark = h('span.creatormark', { role: 'img', 'data-tip-tap': '' });
+  const show = (): void => {
+    const tip = creatorOk ? 'Approved. You can create tournaments' : 'Awaiting approval. You can\u2019t create tournaments yet';
+    mark.textContent = creatorOk ? '\u2705' : '\u2753';
+    mark.dataset.tip = tip;
+    mark.setAttribute('aria-label', tip);
+  };
+  show();
+  void checkCreator().then(show);
+  return mark;
+}
+
 function openSettings(creator = false): void {
   dialog('Settings', (close) => {
     const err = h('div');
@@ -3178,7 +3193,7 @@ function openSettings(creator = false): void {
       close();
       /* A code just given that is not approved: the next thing is to ask for it. */
       const given = settings.creatorCode !== codeBefore && !!settings.creatorCode && !settings.token;
-      if (relayCreates) void checkCreator().then((yes) => { if (given && !yes) askApproval(); });
+      if (relayCreates) void checkCreator().then((yes) => { if (given && !yes) askApproval(true); });
       void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
@@ -3219,7 +3234,7 @@ function openSettings(creator = false): void {
          up, and the section is of no interest to anybody else — unless they
          came here asking how to create a tournament. */
       h('details.director-section', creator ? { open: true } : {},
-        h('summary', { title: 'Only for players who wish to create tournaments.' }, 'Tournament Creator'),
+        h('summary', { 'data-tip': 'Only for players who wish to create tournaments.' }, 'Tournament Creator ', creatorMark()),
         h('div.grid',
           relayCreates && !settings.token
             ? tipped('Creator Code',
@@ -3243,8 +3258,6 @@ function openSettings(creator = false): void {
                 + 'since reading needs no token.')]
               : [])),
               ],
-          relayCreates && !settings.token ? h('div.row', creatorOk ? h('small', '\u2713 Approved: you can create tournaments.')
-            : settings.creatorCode ? [h('small', 'Not approved yet.'), h('button', { type: 'button', onclick: askApproval }, 'Email to Request Approval\u2026')] : null) : null,
           relayCreates && isOwner() ? h('div.row', h('button', { type: 'button', onclick: openCreators, title: 'Who may create tournaments. Only you can see this.' }, 'Tournament Creators\u2026')) : null,
           helpPanel)),
 
@@ -3564,6 +3577,30 @@ function openSentences(): void {
   box.focus();
 }
 
+/** Where a mail window goes: in the middle, and never taller or wider than the screen it opens on. */
+function mailFrame(): string {
+  const w = Math.max(360, Math.min(760, screen.availWidth - 40));
+  const ht = Math.max(400, Math.min(680, screen.availHeight - 80));
+  const left = Math.round(((screen as Screen & { availLeft?: number }).availLeft ?? 0) + (screen.availWidth - w) / 2);
+  const top = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) + (screen.availHeight - ht) / 2);
+  return `popup,width=${w},height=${ht},left=${left},top=${top}`;
+}
+
+/**
+ * A new email in whatever this device sends mail with. Where that is a
+ * website, Chrome opens it in the window given here; where it is a program,
+ * the window stays empty and is closed again. A phone hands it to its mail
+ * app and stays on the page. False where the browser would not open one.
+ */
+function openMailProgram(to: string, subject: string, body: string): boolean {
+  const url = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (onMobile()) { window.location.href = url; return true; }
+  const win = window.open(url, 'bridgebreak-mail', mailFrame());
+  if (!win) return false;
+  setTimeout(() => { try { if (win.location.href === 'about:blank') win.close(); } catch { /* a mail page is in it */ } }, 6000);
+  return true;
+}
+
 /**
  * A new email, written and addressed, in a window of its own: never in place
  * of this page, and never taller or wider than the screen it opens on.
@@ -3571,12 +3608,7 @@ function openSentences(): void {
 function openWebmail(where: 'gmail' | 'outlook', to: string, subject: string, body: string): Window | null {
   const q = `to=${encodeURIComponent(to)}&${where === 'gmail' ? 'su' : 'subject'}=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   const url = where === 'gmail' ? `https://mail.google.com/mail/?view=cm&fs=1&${q}` : `https://outlook.live.com/mail/0/deeplink/compose?${q}`;
-  const w = Math.max(360, Math.min(760, screen.availWidth - 40));
-  const ht = Math.max(400, Math.min(680, screen.availHeight - 80));
-  const left = Math.round(((screen as Screen & { availLeft?: number }).availLeft ?? 0) + (screen.availWidth - w) / 2);
-  const top = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) + (screen.availHeight - ht) / 2);
-  const win = window.open(url, 'bridgebreak-mail', `popup,width=${w},height=${ht},left=${left},top=${top}`)
-    ?? window.open(url, '_blank');
+  const win = window.open(url, 'bridgebreak-mail', mailFrame()) ?? window.open(url, '_blank');
   if (win) { try { win.opener = null; } catch { /* already cut */ } }
   return win;
 }
@@ -3586,13 +3618,24 @@ function mailWith(to: string, subject: string, body: string): HTMLElement {
   return h('div.row.mailwith',
     h('button', { type: 'button', onclick: () => void openWebmail('gmail', to, subject, body) }, 'Gmail'),
     h('button', { type: 'button', onclick: () => void openWebmail('outlook', to, subject, body) }, 'Outlook.com'),
-    h('a.actionbtn', { role: 'button', target: '_blank', rel: 'noopener',
-      href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` }, 'Mail Program'));
+    h('button', { type: 'button', onclick: () => void openMailProgram(to, subject, body) }, 'Mail Program'));
 }
 
 /** What a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
-const creatorRequest = (code: string): HTMLElement => mailWith(MAIL, 'Bridge Break: Creator Code request',
-  `Hello Ido,\n\nI would like to create tournaments on Bridge Break.\n\nMy name: ${settings.name.trim()}\nMy Creator Code:\n${shownCode(code)}\n`);
+const requestLetter = (code: string): [to: string, subject: string, body: string] => [MAIL, 'Bridge Break: please approve my Creator Code',
+  `Hello Ido,\n\nPlease approve my Creator Code, so that I can create tournaments on Bridge Break:\n\n${shownCode(code)}\n\n`
+  + `${settings.name.trim() ? `My name: ${settings.name.trim()}\n\n` : ''}`
+  + 'Once it is approved, a \u2705 appears beside Tournament Creator in my Bridge Break Settings, and New Tournament works.\n'];
+
+/** Open the request at once: at Gmail or Outlook.com for an address of theirs, and otherwise in whatever sends mail here. */
+function sendRequest(code: string): boolean {
+  const letter = requestLetter(code), at = code.split('||')[0]!.split('@')[1] ?? '';
+  if (!onMobile()) {
+    if (/^(gmail|googlemail)\.com$/.test(at)) return !!openWebmail('gmail', ...letter);
+    if (/^(outlook|hotmail|live|msn)\./.test(at)) return !!openWebmail('outlook', ...letter);
+  }
+  return openMailProgram(...letter);
+}
 
 /** A Creator Code as people see and type it: "ann@example.com/482915". The relay keeps it with two bars. */
 const shownCode = (code: string): string => code.replace('||', '/');
@@ -3625,7 +3668,7 @@ function askForCode(): void {
       said.replaceChildren(h('p.muted', { style: 'margin:0' }, 'Checking\u2026'));
       const yes = await checkCreator();
       close();
-      if (yes) openCreate(); else askApproval();
+      if (yes) openCreate(); else askApproval(true);
     } },
       h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, a slash and any six digits you choose.'),
       field('Creator Code', box),
@@ -3634,15 +3677,21 @@ function askForCode(): void {
   });
 }
 
-/** The code is given and not approved: the one thing left to do is to ask, with the request written and the code in it. */
-function askApproval(): void {
+/**
+ * The code is given and not approved. The first time, the request opens by
+ * itself, already written; this says so, and is where to turn if a browser
+ * would not open it. After that it says what is being waited for.
+ */
+function askApproval(first = false): void {
   const code = settings.creatorCode;
-  dialog('Create Tournament', () => (relayUp
+  const opened = first && relayUp && sendRequest(code);
+  dialog(relayUp ? 'Awaiting Approval' : 'Create Tournament', () => (relayUp
     ? h('div',
-      h('p', 'Your Creator Code ', h('b', shownCode(code)), ' is not approved yet.'),
-      h('p', { style: 'margin-bottom:0' }, h('b', 'Email to Request Approval')),
-      creatorRequest(code),
-      h('p.muted', { style: 'margin-bottom:0' }, 'Once Ido approves it, New Tournament will work here. If the code is mistyped, correct it in Settings, under Tournament Creator.'))
+      h('p', 'Your Creator Code ', h('b', shownCode(code)), ' is awaiting approval by Ido.'),
+      h('p', opened ? 'An email asking for it has opened: press Send there. If it did not open, use one of these:'
+        : first ? 'Send the email asking for it, already written, with:' : 'If you have not sent the email asking for it, send it with:'),
+      mailWith(...requestLetter(code)),
+      h('p.muted', { style: 'margin-bottom:0' }, 'Once it is approved, New Tournament will work here. If the code is mistyped, correct it in Settings, under Tournament Creator.'))
     : h('div.error', 'The list of creators cannot be reached just now. Try again in a minute.')));
 }
 
