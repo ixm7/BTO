@@ -1237,31 +1237,39 @@ function askAboutClash(l: Listing, go: () => void): void {
 }
 /**
  * The little a tournament has to know of a newcomer, asked when they press
- * Register rather than left to be found: a phone keeps Settings in its menu,
- * and a button that was only pale told nobody that it wanted a name.
+ * Register rather than up front: the name to put on the list, and nothing
+ * else unless the tournament is for certain levels only. Everything else in
+ * Settings can wait, and this says where it is.
  */
-function askWho(l: Listing, go: () => void): void {
-  if (settings.name.trim() && welcomes(l.meta, settings.skill)) { go(); return; }
-  const limited = l.meta.levels.length < SKILLS.length;
-  dialog('Before You Play', (close) => h('form.grid', { onsubmit: (e: Event) => {
+function askWho(l: Listing | null, go: () => void, label = 'Continue'): void {
+  const fits = (): boolean => !l || welcomes(l.meta, settings.skill);
+  if (settings.name.trim() && fits()) { go(); return; }
+  const limited = !!l && l.meta.levels.length < SKILLS.length;
+  const box = h('input', { name: 'name', required: true, value: settings.name, maxLength: 30, autocomplete: 'name' }) as HTMLInputElement;
+  dialog(settings.name.trim() ? 'Your Skill Level' : 'What Is Your Name?', (close) => h('form.grid', { onsubmit: (e: Event) => {
     e.preventDefault();
     const f = e.target as HTMLFormElement;
     const name = val(f, 'name');
     if (!name) return;
+    justNamed = !settings.name.trim();
     settings.name = name;
-    settings.skill = toSkill(val(f, 'skill')) ?? '';
+    if (limited) settings.skill = toSkill(val(f, 'skill')) ?? '';
     saveSettings(settings);
     close();
     render(); // where the level is not one this tournament takes, the page now says so
-    if (welcomes(l.meta, settings.skill)) go();
+    if (fits()) go();
   } },
-    limited ? h('p.muted', { style: 'margin:0' }, `This tournament is for ${levelPhrase(l.meta)}.`) : null,
-    field('Your Name', h('input', { name: 'name', required: true, value: settings.name, maxLength: 30, autocomplete: 'name' }), 'Shown to the other players.'),
-    field('Skill Level', h('select', { name: 'skill', required: limited },
-      h('option', { value: '', selected: settings.skill === '' }, limited ? 'Choose your level' : 'Prefer not to say'),
-      SKILLS.map((x) => h('option', { value: x, selected: settings.skill === x }, x)))),
-    h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Continue'))));
+    field('Your Name', box, 'Other players see it at the table.'),
+    limited ? field('Skill Level', h('select', { name: 'skill', required: true },
+      h('option', { value: '', selected: settings.skill === '' }, 'Choose your level'),
+      SKILLS.map((x) => h('option', { value: x, selected: settings.skill === x }, x))), `This tournament is for ${levelPhrase(l!.meta)}.`) : null,
+    h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, label))));
+  if (!settings.name.trim()) box.focus();
 }
+/** Set when a name has just been given in passing: the one time to say that there is more to tell, if they like. */
+let justNamed = false;
+const REGISTERED_MORE = 'You are registered. If you like, add your ';
+const registeredNote = (): string => `${REGISTERED_MORE}${settings.skill ? 'bidding system' : 'skill level and bidding system'}, so that partners know what to expect.`;
 
 /* "3 rounds x 3 boards": the arithmetic of the number beside it, written the
    way a player would say it rather than as a sentence. */
@@ -1966,12 +1974,13 @@ function detailView(l: Listing): HTMLElement {
                 }
                 if (password) rememberPassword(password, l.number);
                 iJustJoined(l, myId());
-              }, 'You are registered.', { key: 'register', label: 'Registering…' })();
+              }, justNamed && !settings.systems ? registeredNote() : 'You are registered.', { key: 'register', label: 'Registering…' })();
+              justNamed = false;
             };
             /* A token is no way past this: the password is what the relay
                asks for, and the relay is what makes an entry count. */
             if (l.meta.lock) askPassword(l, go); else go('');
-          }));
+          }), 'Register');
         } }, full ? 'Full' : 'Register')));
     } else {
       /* It is asked for again every few seconds, and this gives way to the button. */
@@ -3077,7 +3086,7 @@ function openLobby(): void {
     draw = (): void => {
       body.replaceChildren(...[
         err ? h('div.error', err) : null,
-        !d.canAct ? h('div.note', 'Set your name in Settings to post here.') : null,
+        !d.canAct ? h('div.note', 'The lobby is not answering just now. Try again in a minute.') : null,
         !loaded ? h('p.muted', 'Reading the lobby…')
           : msgs.length ? h('div.chat', msgs.map(line))
           : h('p.muted', d.canWrite || msgs.length ? 'Nothing has been said yet.'
@@ -3095,8 +3104,7 @@ function openLobby(): void {
       e.preventDefault();
       const text = box.value.replace(/\s+/g, ' ').trim();
       if (!text) return;
-      box.value = '';
-      void act(() => d.say(text))();
+      askWho(null, () => { box.value = ''; void act(() => (directory() ?? d).say(text))(); }, 'Send');
     } },
       body,
       h('div', { style: 'margin-top:10px' }, box),
@@ -3119,14 +3127,25 @@ async function sendDescription(note: string): Promise<void> {
   const d = directory();
   const me = myId();
   if (!d?.canAct || !me) return;
+  const entry = (l: Listing): Registration | undefined => l.registrations?.find((r) => r.login.toLowerCase() === me);
+  /* The name, level and system go with the entry itself, so an entry made
+     before they were given is made again: it keeps its place and its partner. */
+  const stale = (l: Listing): boolean => {
+    const r = entry(l);
+    return !!r && !l.pinned && !!settings.name.trim() && welcomes(l.meta, settings.skill)
+      && (r.name !== settings.name.trim() || (r.skill ?? '') !== settings.skill || (r.systems ?? '') !== settings.systems);
+  };
   const mine = (listings ?? [])
-    .filter((l) => (l.status === 'upcoming' || l.status === 'starting') && l.registrations?.some((r) => r.login.toLowerCase() === me)
-      && (l.partners?.notes[me] ?? '') !== note)
+    .filter((l) => (l.status === 'upcoming' || l.status === 'starting') && !!entry(l)
+      && (stale(l) || (l.partners?.notes[me] ?? '') !== note))
     .sort((a, b) => Date.parse(a.meta.startUtc) - Date.parse(b.meta.startUtc))
     .slice(0, DESCRIBE_MAX);
   for (const l of mine) {
-    try { await d.describeSelf(l.number, note); } catch (e) {
-      console.info(`Bridge Break: the new description did not reach ${l.meta.name}: ${(e as Error).message}`);
+    try {
+      if (stale(l)) await d.register(l.number, settings.name, entry(l)?.pairCode ?? '', settings.skill, settings.systems, rememberedPassword(l.number), note);
+      if ((l.partners?.notes[me] ?? '') !== note && !(stale(l) && note)) await d.describeSelf(l.number, note);
+    } catch (e) {
+      console.info(`Bridge Break: the new settings did not reach ${l.meta.name}: ${(e as Error).message}`);
       return;
     }
   }
@@ -3832,6 +3851,7 @@ function repeatChanged(f: HTMLFormElement, chosen = false, moved = false): void 
 function openCreate(from?: Listing, replace = false): void {
   const d = directory();
   if (!d || !canCreate(d)) return;
+  if (!settings.name.trim()) { askWho(null, () => openCreate(from, replace)); return; }
   const m = from?.meta;
   const old = replace && from ? from : null;
   const these = old ? d.upcomingOf(old) : [];
@@ -5417,7 +5437,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
  */
 function noticeTag(): HTMLElement | null {
   return notice
-    ? h('div.note', notice, ' ', h('button.link', { onclick: () => { notice = null; render(); } }, 'Dismiss'))
+    ? h('div.note', notice, ' ', notice.startsWith(REGISTERED_MORE) ? [h('button.link', { onclick: () => { notice = null; render(); openSettings(); } }, 'Open Settings'), ' '] : null, h('button.link', { onclick: () => { notice = null; render(); } }, 'Dismiss'))
     : null;
 }
 
@@ -5778,4 +5798,3 @@ probeAgain();
    and every few minutes after, for a tab that stays open across a deploy. */
 void checkBuild();
 setInterval(() => { void checkBuild(); }, 5 * 60_000);
-if (!settings.name) openSettings();
