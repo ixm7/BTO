@@ -3256,9 +3256,9 @@ function openSettings(creator = false): void {
         h('summary', { 'data-tip': 'Only for players who wish to create tournaments.' }, 'Tournament Creator ', creatorMark()),
         h('div.grid',
           relayCreates && !settings.token
-            ? tipped('Creator Code',
+            ? tipped(CODE_LABEL,
               h('input', { name: 'creator', type: 'text', inputMode: 'email', maxLength: 300, autocomplete: 'email', spellcheck: false, value: shownCode(settings.creatorCode), placeholder: 'name@example.com/482915' }),
-              'Lets you create tournaments, once Ido has approved it: your email address, a slash and the six digits you chose.')
+              'Lets you create tournaments, once approved. You choose the six digits.')
             : [
           /* The word and its help mark share one line: the label lays out each
              of its children as a row of its own. */
@@ -3689,8 +3689,8 @@ function askForCode(): void {
       close();
       if (yes) openCreate(); else askApproval(true);
     } },
-      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site: your email address, a slash and any six digits you choose.'),
-      field('Creator Code', box),
+      h('p', { style: 'margin:0' }, 'To create tournaments you need a Creator Code approved by Ido, who runs this site. Choose any six digits you like.'),
+      field(CODE_LABEL, box),
       said,
       h('div.row', h('span.spacer'), h('button.primary', { type: 'submit' }, 'Continue')));
   });
@@ -3753,6 +3753,7 @@ function openCreators(): void {
     void run('list');
     return h('div',
       h('p.muted', { style: 'margin-top:0' }, 'These people can create tournaments, and delete the ones they created. Only you can see this list.'),
+      h('div.muted', { style: 'margin-bottom:4px' }, CODE_LABEL),
       h('form.row.addcreator', { onsubmit: (e: Event) => {
         e.preventDefault();
         const code = readCode(box.value);
@@ -3762,6 +3763,9 @@ function openCreators(): void {
       h('div.row', { style: 'margin-top:12px' }, h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Close')));
   });
 }
+
+/** What goes in the box, in its label: an example inside the box is gone as soon as somebody types. */
+const CODE_LABEL = 'Creator Code: your email, a slash (/) and 6 digits, like name@example.com/482915';
 
 /** For someone who cannot create a tournament yet: what to do about it, and a way straight there. */
 function howToCreate(): void {
