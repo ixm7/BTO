@@ -3210,9 +3210,10 @@ function openSettings(creator = false): void {
       saveSettings(settings);
       setSound(settings.sound);
       close();
-      /* A code just given that is not approved: the next thing is to ask for it. */
-      const given = settings.creatorCode !== codeBefore && !!settings.creatorCode && !settings.token;
-      if (relayCreates) void checkCreator().then((yes) => { if (given && !yes) askApproval(true); });
+      /* A code that is not approved, new or not: the next thing is to ask for
+         it, every time, since whether the email was ever sent is not known. */
+      const fresh = settings.creatorCode !== codeBefore;
+      if (relayCreates) void checkCreator().then((yes) => { if (!yes && settings.creatorCode && !settings.token) askApproval(fresh); });
       void refresh().then(() => sendDescription(settings.partnerNote));
     } },
       /* Name and level side by side: both are a word long, and the room they
