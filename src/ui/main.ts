@@ -3376,10 +3376,8 @@ function deviceSection(): HTMLElement {
 
   /*
    * Emailing it to yourself, the usual way it gets from one machine to the
-   * other. Most people's mail is a website, and for the two most used the
-   * new email is opened there, in a window this page sizes to fit the screen
-   * — so its Send button is always in view. For anything else, a mail link,
-   * and the window is whatever the mail program makes it.
+   * other: copied into a new email, as everywhere on this site. The button
+   * is for a device whose email app does open from a page.
    */
   let codeText = '';
   const letter = (text: string): { subject: string; body: string } => ({
@@ -3392,36 +3390,15 @@ function deviceSection(): HTMLElement {
       'At the other device, in Bridge Break, Settings \u2192 "Playing on more than one device" '
         + '\u2192 paste into "Settings from another device".'].join('\n'),
   });
-  const addressed = (text: string): string => {
-    const { subject, body } = letter(text);
-    return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  };
   const SAFE = 'Delete the message once you have used it: it is a password, and mail keeps copies.';
-  const webmail = (where: 'gmail' | 'outlook') => (): void => {
-    if (!codeText) return;
-    const { subject, body } = letter(codeText);
-    const win = openWebmail(where, '', subject, body);
-    said.replaceChildren(win
-      ? `A new email to yourself is open in ${where === 'gmail' ? 'Gmail' : 'Outlook.com'}, with the code in it. ${SAFE}`
-      : 'The browser would not open the email window. Use Copy instead.');
-  };
-  const gmail = h('button', { type: 'button', disabled: true, onclick: webmail('gmail'),
-    title: `Open a new email in Gmail, with the code in it, to send to yourself. ${SAFE}` }, 'Gmail');
-  const outlook = h('button', { type: 'button', disabled: true, onclick: webmail('outlook'),
-    title: `Open a new email in Outlook.com, with the code in it, to send to yourself. ${SAFE}` }, 'Outlook.com');
-  const mail = h('a.actionbtn', {
-    role: 'button',
-    /* A tab of its own where mail is a website, rather than this page being
-       navigated away from the tournament it is showing. */
-    target: '_blank',
-    rel: 'noopener',
-    title: `Open a new email in this computer's own mail program, with the code in it. ${SAFE}`,
+  const mail = h('button', { type: 'button', disabled: true,
+    title: `Open a new email in this device's own email app, with the code in it. ${SAFE}`,
     onclick: () => {
-      said.replaceChildren('The email window belongs to your mail program, not to Bridge Break. If it opens too '
-        + 'tall to reach Send, double-click its title bar to fit it to the screen. If no email opened at all, '
-        + 'this device has no mail program set up \u2014 use Copy instead.');
+      const { subject, body } = letter(codeText);
+      openMailProgram('', subject, body);
+      said.replaceChildren(`If no email opened, press Copy and paste the code into a new email to yourself. ${SAFE}`);
     },
-  }, 'Mail Program') as HTMLAnchorElement;
+  }, 'Open Email App') as HTMLButtonElement;
 
   /* Pressing once says what is in the code and what will go; pressing again
      does it. Replacing who you are on a device is not a thing to do by a
@@ -3500,10 +3477,8 @@ function deviceSection(): HTMLElement {
       code.value = text;
       /* Tall enough for the whole of it, so what you are copying is in view. */
       code.rows = Math.min(12, Math.max(3, Math.ceil(text.length / 46)));
-      mail.href = addressed(text);
       codeText = text;
-      (gmail as HTMLButtonElement).disabled = false;
-      (outlook as HTMLButtonElement).disabled = false;
+      mail.disabled = false;
       /* A link, not a blob: a camera turns a URL into something to tap, and
          a phone that taps it lands here with the settings in hand. The
          fragment is never sent to any server, so the key goes no further
@@ -3537,7 +3512,8 @@ function deviceSection(): HTMLElement {
             'The QR code and the text code both carry your player key, your settings, any tournament passwords you '
             + 'have been given and your tournament-creator token if you have one.'))),
       h('div.row', copy, reveal),
-      h('div.row', h('span.muted', 'Email it to yourself with:'), gmail, outlook, mail),
+      h('p.muted', { style: 'margin:0' }, 'To email it to yourself, press Copy and paste it into a new email.'),
+      h('div.row.mailwith', h('span.muted', 'If this device has an email app:'), mail),
       codeBox,
       h('h3.device-in', 'Copy settings from another device to this one'),
       h('label', h('span', 'Paste the code, or scan the QR code shown in Settings on the other device'), paste,
@@ -3618,26 +3594,6 @@ function openMailProgram(to: string, subject: string, body: string): boolean {
   if (!win) return false;
   setTimeout(() => { try { if (win.location.href === 'about:blank') win.close(); } catch { /* a mail page is in it */ } }, 6000);
   return true;
-}
-
-/**
- * A new email, written and addressed, in a window of its own: never in place
- * of this page, and never taller or wider than the screen it opens on.
- */
-function openWebmail(where: 'gmail' | 'outlook', to: string, subject: string, body: string): Window | null {
-  const q = `to=${encodeURIComponent(to)}&${where === 'gmail' ? 'su' : 'subject'}=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const url = where === 'gmail' ? `https://mail.google.com/mail/?view=cm&fs=1&${q}` : `https://outlook.live.com/mail/0/deeplink/compose?${q}`;
-  const win = window.open(url, 'bridgebreak-mail', mailFrame()) ?? window.open(url, '_blank');
-  if (win) { try { win.opener = null; } catch { /* already cut */ } }
-  return win;
-}
-
-/** The ways to send an email this page has written. A mail link alone opens as the browser likes: in Chrome, over this page. */
-function mailWith(to: string, subject: string, body: string): HTMLElement {
-  return h('div.row.mailwith',
-    h('button', { type: 'button', onclick: () => void openWebmail('gmail', to, subject, body) }, 'Gmail'),
-    h('button', { type: 'button', onclick: () => void openWebmail('outlook', to, subject, body) }, 'Outlook.com'),
-    h('button', { type: 'button', onclick: () => void openMailProgram(to, subject, body) }, 'Mail Program'));
 }
 
 /** What a would-be creator sends, with the code on a line of its own, ready for the owner to copy. */
@@ -3750,8 +3706,8 @@ function openCreators(): void {
         show(await d.creators(op, code));
         const email = code.split('||')[0] ?? '';
         const letter = `Hello,\n\nYou can now create tournaments on Bridge Break. Your Creator Code is:\n\n${shownCode(code)}\n\nTo start, open https://www.bridgebreak.org and press New Tournament. If you are asked for your Creator Code, paste it in and press Continue.\n\nPlease keep the code to yourself.\n\nIdo\n`;
-        said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. Tell them by email:`,
-          mailWith(email, 'Bridge Break: you can now create tournaments', letter)) : '');
+        said.replaceChildren(op === 'add' ? h('div.note', `${email} can now create tournaments. Tell them by email. Copy each part into a new email:`,
+          mailToCopy(email, 'Bridge Break: you can now create tournaments', letter)) : '');
         if (op === 'add') box.value = '';
       } catch (x) {
         said.replaceChildren(h('div.error', (x as Error).message));
