@@ -2744,7 +2744,7 @@ function openAbout(): void {
         h('a.more', { href: '#', 'data-tip': 'How Robots Play', 'aria-label': 'How Robots Play',
           onclick: (e: Event) => { e.preventDefault(); openRobotPlay(); } }, 'Play'), '.'),
       h('li', h('b', 'Rejoin after Timeouts.'), ' A button click allows you to replace the robot that replaced you.'),
-      h('li', h('b', 'Start tournaments.'), ' Save a token under Settings and create public or password-protected '
+      h('li', h('b', 'Start tournaments.'), ' Get your tournament creation code approved under Settings and create public or password-protected '
         + 'tournaments. Optionally, upload boards using PBN or LIN formats.'),
       h('li', h('b', 'Skill Levels.'), ' Tournaments may limit the range of allowed skill levels.'),
       h('li', exampleLink('Results Analysis', 'results-analysis.png', openResultsExample), ' A Double Dummy Solver shows how often each pair exceeded, met, or fell '
