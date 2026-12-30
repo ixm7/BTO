@@ -1275,6 +1275,7 @@ function askWho(l: Listing | null, go: () => void, label = 'Continue'): void {
 }
 /** Set when a name has just been given in passing: the one time to say that there is more to tell, if they like. */
 let justNamed = false;
+const REGISTERED = 'You are registered.';
 const REGISTERED_MORE = 'You are registered. If you like, add your ';
 const registeredNote = (): string => `${REGISTERED_MORE}${settings.skill ? 'bidding system' : 'skill level and bidding system'}, so that partners know what to expect.`;
 
@@ -1995,7 +1996,7 @@ function detailView(l: Listing): HTMLElement {
                 }
                 if (password) rememberPassword(password, l.number);
                 iJustJoined(l, myId());
-              }, justNamed && !settings.systems ? registeredNote() : 'You are registered.', { key: 'register', label: 'Registering…' })();
+              }, justNamed && !settings.systems ? registeredNote() : REGISTERED, { key: 'register', label: 'Registering…' })();
               justNamed = false;
             };
             /* A token is no way past this: the password is what the relay
@@ -2026,7 +2027,8 @@ function detailView(l: Listing): HTMLElement {
   }
   if (open && welcome) {
     const seeking = l.partners?.seekers.length;
-    const partnersButton = (): HTMLElement => h('button', {
+    /* Blue, as a way to another page is, once it leads anywhere. */
+    const partnersButton = (): HTMLElement => h(amRegistered ? 'button.open.inline' : 'button', {
       /* Finding a partner is something a player in the tournament does:
          inviting anybody from here needs an entry of your own first. */
       disabled: !amRegistered,
@@ -5440,7 +5442,18 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
  * back button is already using: that page is read for the list of players at
  * the foot of it, and a banner across the top pushed them further down.
  */
+/** Running while "You are registered." is on the page, which goes by itself: the button beside it says the same. */
+let registeredTimer: ReturnType<typeof setTimeout> | null = null;
+const REGISTERED_MS = 3000;
+
 function noticeTag(): HTMLElement | null {
+  if (notice !== REGISTERED) {
+    if (registeredTimer) clearTimeout(registeredTimer);
+    registeredTimer = null;
+  } else registeredTimer ??= setTimeout(() => {
+    registeredTimer = null;
+    if (notice === REGISTERED) { notice = null; render(); }
+  }, REGISTERED_MS);
   return notice
     ? h('div.note', notice, ' ', notice.startsWith(REGISTERED_MORE) ? [h('button.link', { onclick: () => { notice = null; render(); openSettings(); } }, 'Open Settings'), ' '] : null, h('button.link', { onclick: () => { notice = null; render(); } }, 'Dismiss'))
     : null;

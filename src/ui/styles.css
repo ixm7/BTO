@@ -1463,8 +1463,9 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 /* A tournament's page on a phone: Register across from the way back, at the far
    edge so neither is touched for the other, with any note on a line below. */
 .listhead { justify-content: space-between; align-items: center; }
+.row.listhead > .phone-only { display: none; }
 @media (max-width: 640px) {
-  .backrow > .phone-only, .listhead > .phone-only { display: inline-block; margin-left: auto; }
+  .backrow > .phone-only, .row.listhead > .phone-only { display: inline-block; margin-left: auto; }
   .backrow .note { flex-basis: 100%; }
   .listhead { margin-bottom: 8px; }
 }
