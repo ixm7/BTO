@@ -2309,7 +2309,7 @@ function openPartners(initial: Listing): void {
 
         rows.push(h('div.row', { style: 'margin-top:10px' },
           amSeeking
-            ? h('button', { disabled: busy, onclick: act(() => d.cancelSeekingPartner(current.number)) }, 'Remove Me from the List')
+            ? h('button.danger.solid', { disabled: busy, onclick: act(() => d.cancelSeekingPartner(current.number)) }, 'Remove Me from the List')
             : h('button.primary', { disabled: busy || !myLogin, onclick: act(() => d.seekPartner(current.number, settings.partnerNote)) }, 'Add Me to the List')));
       }
 
@@ -4231,6 +4231,16 @@ async function sayAbandoned(number: number): Promise<void> {
 }
 
 /**
+ * The way out of a room. Red while a tournament is being played, when it gives
+ * up a seat with partner and opponents at the table; before the start, once it
+ * is over, and on a second device it only goes back to the list, so it is the
+ * blue of "← Tournaments".
+ */
+function leaveButton(playing: boolean): HTMLElement {
+  return h(playing ? 'button.danger.solid' : 'button.open.inline', { onclick: askLeave }, '\u2190 Leave');
+}
+
+/**
  * Leaving, with a word first where leaving ends the tournament. The button is
  * next to the table and easily pressed; what it does here cannot be undone.
  */
@@ -4244,7 +4254,7 @@ function askLeave(): void {
     h('p.muted', 'The boards played so far will not be scored or published, and the tournament cannot be resumed.'),
     h('div.row', h('span.spacer'),
       h('button', { onclick: close }, 'Stay'),
-      h('button.danger', { onclick: () => { close(); leaveRoom(true); } }, 'Leave and End It'))));
+      h('button.danger.solid', { onclick: () => { close(); leaveRoom(true); } }, 'Leave and End It'))));
 }
 
 /**
@@ -4720,7 +4730,7 @@ function waitingRoom(info: RoomInfo): HTMLElement {
   const l = info.listing;
   const d = directory();
   const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
-    h('button.open.inline', { onclick: askLeave }, '← Leave'),
+    leaveButton(!!session && !session.notPlaying && l?.status === 'in progress'),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'));
 
@@ -5239,7 +5249,7 @@ function asideView(n: TournamentNode, info: RoomInfo): HTMLElement {
   const there = n.inUseElsewhere;
   return h('div',
     h('div.row.room-head', { style: 'margin-bottom:10px' },
-      h('button.open.inline', { onclick: askLeave }, '\u2190 Leave'), h('h2', info.name)),
+      leaveButton(false), h('h2', info.name)),
     h('div.panel.aside-panel', { role: 'status' },
       h('h3', there ? 'You Are Playing on Another Device' : 'Your Other Device Is Not Connected'),
       h('p', there
@@ -5274,7 +5284,7 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
   if (state) readingOf(state.config.id);
   if (state?.finished) reviewing = false;
   const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
-    h('button.open.inline', { onclick: askLeave }, '← Leave'),
+    leaveButton(!!state && !state.finished && !state.aborted),
     h('h2', info.name, info.listing ? [' ', untilTag(info.listing.meta.startUtc, info.listing) ?? ''] : null),
     h('span.spacer'),
     state && reviewing
@@ -5467,7 +5477,7 @@ function frozenRoom(info: RoomInfo): HTMLElement {
   const ctx = revealCtx as NonNullable<typeof revealCtx>;
   const at = reveal as NonNullable<typeof reveal>;
   const head = h('div.row.room-head', { style: 'margin-bottom:10px' },
-    h('button.open.inline', { onclick: askLeave }, '\u2190 Leave'),
+    leaveButton(!ctx.state.finished && !ctx.state.aborted),
     h('h2', info.name),
     h('span.spacer'));
   const side = h('div.side');
