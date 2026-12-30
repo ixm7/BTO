@@ -719,7 +719,7 @@ table.list.gridded tfoot td {
 }
 /* The entry list carries names, and two of its columns hold a button: it
    wants more width than a card of numbers, and a little more air. */
-table.list.gridded.entries { max-width: 900px; }
+table.list.gridded.entries { max-width: 900px; margin-left: 0; }
 table.list.gridded.entries td { padding: 4px 10px; }
 table.list.gridded.entries td button { margin: 0; }
 
@@ -1464,11 +1464,11 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
    edge, with any note on a line below. */
 /* Register is far enough from the way back not to be pressed for it. */
 .backrow > .entry { margin-left: 40px; }
-.listhead { justify-content: space-between; align-items: center; }
-.row.listhead > .phone-only { display: none; }
+.listhead { align-items: center; gap: 20px; margin-bottom: 8px; }
+.listhead h3 { margin: 0; }
 @media (max-width: 640px) {
   .backrow > .entry { margin-left: auto; }
-  .row.listhead > .phone-only { display: inline-block; margin-left: auto; }
+  .listhead { gap: 8px; }
+  .listhead > button { margin-left: auto; }
   .backrow .note { flex-basis: 100%; }
-  .listhead { margin-bottom: 8px; }
 }

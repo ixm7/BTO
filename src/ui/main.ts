@@ -1939,14 +1939,11 @@ function detailView(l: Listing): HTMLElement {
   const actions = h('div.row');
   /*
    * The button that puts you in or takes you out stands beside the way back,
-   * at the top of the page: it is what most people came for. On a phone the
-   * partners list goes beside the heading of the players it is about; on a
-   * wider screen it is with the other buttons. That one is drawn in both
-   * places and the style sheet shows one, so turning the phone needs no redraw.
+   * at the top of the page: it is what most people came for. The partners list
+   * goes beside the heading of the players it is about.
    */
   const upTop: HTMLElement[] = [];
   let besideList: HTMLElement | null = null;
-  const only = (cls: 'phone-only' | 'not-phone', el: HTMLElement): HTMLElement => { el.classList.add(cls); return el; };
   const entryButton = (el: HTMLElement): void => { el.classList.add('entry'); upTop.push(el); };
   /* A tournament set aside for particular levels of player. Saying so plainly
      is kinder than letting somebody register and be turned away later. */
@@ -2026,7 +2023,7 @@ function detailView(l: Listing): HTMLElement {
   if (open && welcome) {
     const seeking = l.partners?.seekers.length;
     /* Blue, as a way to another page is, once it leads anywhere. */
-    const partnersButton = (): HTMLElement => h(amRegistered ? 'button.open.inline' : 'button', {
+    besideList = h(amRegistered ? 'button.open.inline' : 'button', {
       /* Finding a partner is something a player in the tournament does:
          inviting anybody from here needs an entry of your own first. */
       disabled: !amRegistered,
@@ -2035,8 +2032,6 @@ function detailView(l: Listing): HTMLElement {
         ? 'Players looking for a partner for this tournament'
         : 'Register first — then you can look for a partner, and be found.',
     }, seeking === undefined ? 'Partners List' : `Partners List [${seeking}]`);
-    actions.append(only('not-phone', partnersButton()));
-    besideList = only('phone-only', partnersButton());
   }
   /* Most tournaments are the last one again on another day. Cloning opens the
      same form filled in from this one, so a director who ran a club night on
