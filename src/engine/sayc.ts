@@ -902,6 +902,8 @@ function rebid(c: Ctx): Rule[] {
 
   /* ---- responder's second call: the fourth suit ---- */
   { const f = fourthSuit(c); if (f) return [f, ...place(c)]; }
+  /* A second suit of responder's own: forcing, so the same bid is no longer a place to stop. */
+  { const f = secondSuit(c); if (f.length) return [...f, ...place(c).filter((r) => !f.some((o) => same(o.call, r.call)))]; }
 
   /* ---- opener's second call after a natural response ---- */
   if (c.opener === c.me && mine.length === 1 && pds.length === 1 && myLast.e.call.type === 'bid' && myLast.e.call.level === 1
@@ -1299,6 +1301,44 @@ function fourthSuit(c: Ctx): Rule | null {
       && !(v.stop(w) && v.semi) && v.len[y] < 6,
   };
 }
+
+/**
+ * Responder's second suit, nobody else bidding: natural, and forcing for one
+ * round, since a responder who has bid only a suit has not limited the hand.
+ * That holds after a 1NT rebid too, where many pairs would let opener pass a
+ * suit lower than the first: the owner of this site prefers the force there.
+ * A hand that passed at first is limited, and one that has raised, or bid
+ * no-trump, has said its strength. The fourth suit has its own rule above.
+ */
+function secondSuit(c: Ctx): Rule[] {
+  if (c.opener !== c.pd || c.passedHand || c.acts(c.lho).length || c.acts(c.rho).length) return [];
+  const mine = c.acts(c.me); const pds = c.acts(c.pd);
+  if (mine.length !== 1 || pds.length !== 2) return [];
+  const [p1, p2, m1] = [pds[0]!, pds[1]!, mine[0]!].map((a) => ({ call: a.e.call, tag: c.tagOf(a.i) }));
+  if (p1!.call.type !== 'bid' || p2!.call.type !== 'bid' || m1!.call.type !== 'bid') return [];
+  const x = p1!.call.strain; const y = m1!.call.strain; const z = p2!.call.strain;
+  if (p1!.call.level !== 1 || !isSuit(x) || !isSuit(y) || x === y || z === y) return [];
+  if (p1!.tag || !(m1!.tag === '' || m1!.tag === 'gf') || !(p2!.tag === '' || p2!.tag === 'invite')) return [];
+  if (jumpedFirst(m1!.call.level, y, x) || (z !== x && z !== 'N')) return [];
+  const out: Rule[] = [];
+  for (const w of SUITS) {
+    if (w === x || w === y) continue;
+    const l = c.cheapest(w);
+    if (!l || l > 3 || (z === 'N' && p2!.call.level === 1 && l > 2)) continue;
+    const min = l === 2 ? 11 : 13;
+    out.push({
+      call: B(l, w), says: `Forcing: four or more ${NAME[w]}, ${min} or more points`,
+      hcp: R(min, 37), len: { [w]: [4, 13], [y]: [isMajor(y) ? 5 : 4, 13] }, forcing: true,
+      /* A robot bids it with a major still to be found, and at the two level
+         only: at the three level it is understood, but over many deals the
+         room it takes cost more than it found. */
+      when: (v) => l === 2 && v.len[y] >= 5 && v.len[w] <= v.len[y] && (isMajor(w) || isMajor(y)) && !findFit(c, v),
+    });
+  }
+  return out;
+}
+/** Whether a response of `level` in `y` over one of `x` was a jump. */
+const jumpedFirst = (level: number, y: Suit, x: Suit): boolean => level > (SUITS.indexOf(y) > SUITS.indexOf(x) ? 1 : 2);
 
 /** Opener's answer to fourth suit forcing. */
 function answerFsf(c: Ctx, x: Suit, y: Suit, z: Suit, w: Suit): Rule[] {

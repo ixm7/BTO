@@ -2535,6 +2535,8 @@ function openRobotBidding(): void {
         + '17 or more, the first suit longer, forcing. Responder’s 2NT is the weak relay (Ingberman): up to 6 points, '
         + 'asks opener to bid 3♣, after which responder passes or picks the part-score. Every other answer is natural '
         + 'and forces to game. Opener with 19 or more bids 3NT over the relay instead.'),
+      item('Responder\u2019s second suit', 'with no opposing bids, a new suit after opener rebids the first suit or no-trump (1♦–1♠–2♦–2♥, 1♦–1♠–1NT–2♥) '
+        + 'is natural and forcing for one round. Not if responder passed at first or bid 1NT.'),
       item('Jump shift', 'a jump in a new suit: 19 or more, forcing (to game in 2/1).'),
       item('Raises of responder’s major', 'single raise a minimum with four (or three) cards, jump raise 16–18, '
         + 'game 19+.'),

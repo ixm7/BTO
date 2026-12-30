@@ -666,3 +666,34 @@ describe('cue bids of their suit', () => {
     expect(said('1N P 2C 3C')).not.toMatch(/stopper|Michaels/);
   });
 });
+
+describe("SAYC: responder's second suit is forcing, nobody else bidding", () => {
+  const FORCED = ['1D P 1S P 2D P 2H P', '1D P 1H P 2D P 2S P', '1C P 1H P 2C P 2D P', '1H P 2C P 2H P 2S P', '1D P 2C P 2D P 2H P',
+    '1D P 1S P 1N P 2H P', '1D P 1S P 1N P 2C P', '1D P 1H P 1N P 2C P', '1D P 1H P 1N P 2S P', '1H P 1S P 2H P 3C P', '1S P 2H P 2S P 3C P'];
+
+  it.each(FORCED)('%s: read as forcing, and opener bids on, in either system', (calls) => {
+    for (const sys of ['sayc', '2/1'] as const) {
+      const a = auction(calls);
+      const read = readAuction(a, sys);
+      expect(read.told.at(-2)?.forcing).toBe(true);
+      for (let k = 0; k < 150; k++) {
+        const h = dealBoard('second-suit', k).N;
+        expect(callToString(chooseSayc(h, a, 'N', sys).call)).not.toBe('Pass');
+      }
+    }
+  });
+
+  it('leaves alone a responder who has limited the hand, a contested auction, and a raise', () => {
+    const forcing = (calls: string): boolean | undefined => readAuction(auction(calls)).told.at(-1)?.forcing;
+    expect(forcing('1H P 1N P 2H P 2S')).toBe(false);            // one no-trump: 6 to 9
+    expect(forcing('P P 1D P 1S P 1N P 2H')).toBe(false);        // passed at first
+    expect(forcing('1D 1H 1S P 2D P 2H')).not.toBe(undefined);   // their suit: a cue, read elsewhere
+  });
+
+  it('is how a robot looks for a major, and the weak hand no longer bids it', () => {
+    expect(bid('AK965.KQ74.63.Q2', '1D P 1S P 2D P')).toBe('2H');
+    expect(bid('AK965.KQ74.63.Q2', '1D P 1S P 1N P')).toBe('2H');
+    expect(bid('K9654.Q8742.6.92', '1D P 1S P 1N P')).not.toBe('2H');
+    expect(bid('Q4.A965.AQ9763.J', '1D P 1S P 2D P 2H P')).toMatch(/^[34]H$/); // four hearts too
+  });
+});
