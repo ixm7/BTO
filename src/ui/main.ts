@@ -1276,6 +1276,7 @@ function askWho(l: Listing | null, go: () => void, label = 'Continue'): void {
 /** Set when a name has just been given in passing: the one time to say that there is more to tell, if they like. */
 let justNamed = false;
 const REGISTERED = 'You are registered.';
+const UNREGISTERED = 'You have unregistered.';
 const REGISTERED_MORE = 'You are registered. If you like, add your ';
 const registeredNote = (): string => `${REGISTERED_MORE}${settings.skill ? 'bidding system' : 'skill level and bidding system'}, so that partners know what to expect.`;
 
@@ -1979,7 +1980,7 @@ function detailView(l: Listing): HTMLElement {
             // stops treating us as accepted-and-should-auto-register, and sees we split up.
             if (myPartnerLogin) await d.unpair(l.number, myPartnerLogin);
             iJustLeft(l, myId());
-          }, 'You have unregistered.', { key: 'withdraw', label: 'Unregistering…' })()) }, 'Unregister'))
+          }, UNREGISTERED, { key: 'withdraw', label: 'Unregistering…' })()) }, 'Unregister'))
         : waiting('register', h('button.primary', { title: PARTNERING_NOTE, disabled: full, onclick: (e: Event) => {
           const btn = e.currentTarget;
           askWho(l, () => askAboutClash(l, () => {
@@ -5442,18 +5443,21 @@ function roomView(n: TournamentNode, info: RoomInfo): HTMLElement {
  * back button is already using: that page is read for the list of players at
  * the foot of it, and a banner across the top pushed them further down.
  */
-/** Running while "You are registered." is on the page, which goes by itself: the button beside it says the same. */
-let registeredTimer: ReturnType<typeof setTimeout> | null = null;
-const REGISTERED_MS = 3000;
+/** The notes that go by themselves, since the button that was pressed now says the same. */
+const PASSING = [REGISTERED, UNREGISTERED];
+const PASSING_MS = 3000;
+/** The one of them on the page now, and when it goes. */
+let passing: { text: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
 function noticeTag(): HTMLElement | null {
-  if (notice !== REGISTERED) {
-    if (registeredTimer) clearTimeout(registeredTimer);
-    registeredTimer = null;
-  } else registeredTimer ??= setTimeout(() => {
-    registeredTimer = null;
-    if (notice === REGISTERED) { notice = null; render(); }
-  }, REGISTERED_MS);
+  if (passing && passing.text !== notice) { clearTimeout(passing.timer); passing = null; }
+  if (notice && !passing && PASSING.includes(notice)) {
+    const text = notice;
+    passing = { text, timer: setTimeout(() => {
+      passing = null;
+      if (notice === text) { notice = null; render(); }
+    }, PASSING_MS) };
+  }
   return notice
     ? h('div.note', notice, ' ', notice.startsWith(REGISTERED_MORE) ? [h('button.link', { onclick: () => { notice = null; render(); openSettings(); } }, 'Open Settings'), ' '] : null, h('button.link', { onclick: () => { notice = null; render(); } }, 'Dismiss'))
     : null;
