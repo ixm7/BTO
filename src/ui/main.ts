@@ -1039,13 +1039,13 @@ const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   return el;
 };
 
-function when(l: Listing, detailed = false): HTMLElement {
+function when(l: Listing): HTMLElement {
   const d = new Date(l.meta.startUtc);
   const mine = localTimeZone();
   const soon = untilTag(l.meta.startUtc, l);
   /* Always this device's own time, so nobody has to work out what "6 PM EST"
-     is where they are. The director's own clock is a hover away, and on the
-     tournament's page it is written out when it reads differently. */
+     is where they are. The director's own clock is a hover away, where it
+     reads differently. */
   const theirs = formatInZone(d, l.meta.timeZone);
   const differs = mine !== l.meta.timeZone && formatInZone(d, mine) !== theirs;
   /* The hour's AM/PM goes in a span of its own, which a phone sets smaller. */
@@ -1053,8 +1053,7 @@ function when(l: Listing, detailed = false): HTMLElement {
     const m = /^(.*\d)(\s+(?:AM|PM)\b.*)$/.exec(text);
     return m ? [document.createTextNode(m[1] as string), h('span.ampm', m[2] as string)] : [document.createTextNode(text)];
   };
-  return h('div', differs ? { title: `Director's time: ${theirs}` } : {}, split(formatLocal(d)), soon ? [' ', soon] : null,
-    detailed && differs ? h('div.muted', `Director's time: ${theirs}`) : null);
+  return h('div', differs ? { title: `Director's time: ${theirs}` } : {}, split(formatLocal(d)), soon ? [' ', soon] : null);
 }
 
 /** The scoring, as a tag coloured by kind, so matchpoint and IMP games are told apart at a glance. */
@@ -2051,7 +2050,7 @@ function detailView(l: Listing): HTMLElement {
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
       h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
-        h('span.startline', when(l, true))),
+        h('span.startline', when(l))),
       h('dl.facts.pairs',
         /* How many are in and how many it holds is one fact, not two. */
         /* When it is not known, say that it is not known. The reason is the
