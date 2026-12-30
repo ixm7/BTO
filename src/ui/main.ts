@@ -1203,8 +1203,9 @@ const onPhone = (): boolean => {
 const soonEnough = (l: Listing, now: number): boolean =>
   !(l.status === 'upcoming' || l.status === 'starting') || Date.parse(l.meta.startUtc) - now <= PHONE_AHEAD_MS;
 
-/* Neither the director nor the result is here: both are on the tournament's
-   own page, which is where somebody who wants them is going anyway. A column
+/* Neither the director nor the result is here: the result is on the
+   tournament's own page, which is where somebody who wants it is going anyway,
+   and the director is not named there either, for the line it takes on a phone. A column
    that is a dash on every tournament still to be played is a column of
    dashes, and who created one says nothing about whether to enter it. */
 /* No status of its own: the list is grouped by it, and the one that changes
@@ -2052,7 +2053,6 @@ function detailView(l: Listing): HTMLElement {
       h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
         h('span.startline', when(l, true))),
       h('dl.facts.pairs',
-        h('dt', 'Director'), h('dd', isRelayed(l.initiatorLogin) ? l.meta.director : `${l.meta.director} (@${l.initiatorLogin})`),
         /* How many are in and how many it holds is one fact, not two. */
         /* When it is not known, say that it is not known. The reason is the
            one the service gave, and it goes below where there is room for it,
