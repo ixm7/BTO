@@ -1935,6 +1935,20 @@ function detailView(l: Listing): HTMLElement {
     : null;
 
   const actions = h('div.row');
+  /*
+   * On a phone the button that puts you in or takes you out stands beside the
+   * way back, at the top of the page, and the partners list beside the heading
+   * of the players it is about; on a wider screen both are with the other
+   * buttons. Each is drawn in both places and the style sheet shows one, so
+   * turning the phone needs no redraw.
+   */
+  const upTop: HTMLElement[] = [];
+  let besideList: HTMLElement | null = null;
+  const only = (cls: 'phone-only' | 'not-phone', el: HTMLElement): HTMLElement => { el.classList.add(cls); return el; };
+  const entryButton = (make: () => HTMLElement): void => {
+    actions.append(only('not-phone', make()));
+    upTop.push(only('phone-only', make()));
+  };
   /* A tournament set aside for particular levels of player. Saying so plainly
      is kinder than letting somebody register and be turned away later. */
   const welcome = amRegistered || welcomes(l.meta, settings.skill);
@@ -1948,8 +1962,8 @@ function detailView(l: Listing): HTMLElement {
   if (whyNot && !mayAsk) {
     /* The tooltip hangs on the wrapper: a disabled button receives no mouse
        events of its own, so a title on it is never shown. */
-    actions.append(h('span.tip', { title: whyNot }, h('button.primary', { disabled: true }, 'Register')),
-      h('span.muted', 'Not open to your level.'));
+    entryButton(() => h('span.tip', { title: whyNot }, h('button.primary', { disabled: true }, 'Register')));
+    actions.append(h('span.muted', 'Not open to your level.'));
   }
   if (open && welcome && myPartnerLogin && d.canAct) {
     actions.append(h('span.tip', { title: `End your partnership with ${who(l, myPartnerLogin)}. You both stay in the tournament, and either of you can find somebody else.` },
@@ -1957,14 +1971,14 @@ function detailView(l: Listing): HTMLElement {
   }
   if (open && (welcome || mayAsk)) {
     if (d.canAct) {
-      actions.append(amRegistered
-        ? waiting('withdraw', h('button.danger', { onclick: act(async () => {
+      entryButton(() => (amRegistered
+        ? waiting('withdraw', h('button.danger', { onclick: () => confirmLeave(l, myPartnerLogin ? who(l, myPartnerLogin) : null, () => void act(async () => {
             await d.withdraw(l.number);
             // Unregistering breaks the partnership too, so the ex-partner's own browser
             // stops treating us as accepted-and-should-auto-register, and sees we split up.
             if (myPartnerLogin) await d.unpair(l.number, myPartnerLogin);
             iJustLeft(l, myId());
-          }, 'You have unregistered.', { key: 'withdraw', label: 'Unregistering…' }) }, 'Unregister'))
+          }, 'You have unregistered.', { key: 'withdraw', label: 'Unregistering…' })()) }, 'Unregister'))
         : waiting('register', h('button.primary', { title: PARTNERING_NOTE, disabled: full, onclick: (e: Event) => {
           const btn = e.currentTarget;
           askWho(l, () => askAboutClash(l, () => {
@@ -1988,11 +2002,11 @@ function detailView(l: Listing): HTMLElement {
                asks for, and the relay is what makes an entry count. */
             if (l.meta.lock) askPassword(l, go); else go('');
           }), 'Register');
-        } }, full ? 'Full' : 'Register')));
+        } }, full ? 'Full' : 'Register'))));
     } else {
       /* It is asked for again every few seconds, and this gives way to the button. */
-      actions.append(h('button.primary', { disabled: true }, 'Register'),
-        h('span.muted', 'Registration is not answering just now. Trying again\u2026'));
+      entryButton(() => h('button.primary', { disabled: true }, 'Register'));
+      actions.append(h('span.muted', 'Registration is not answering just now. Trying again\u2026'));
     }
     /*
      * Only while there is a table to go to. Before the start this said
@@ -2012,7 +2026,7 @@ function detailView(l: Listing): HTMLElement {
   }
   if (open && welcome) {
     const seeking = l.partners?.seekers.length;
-    actions.append(h('button', {
+    const partnersButton = (): HTMLElement => h('button', {
       /* Finding a partner is something a player in the tournament does:
          inviting anybody from here needs an entry of your own first. */
       disabled: !amRegistered,
@@ -2020,7 +2034,9 @@ function detailView(l: Listing): HTMLElement {
       title: amRegistered
         ? 'Players looking for a partner for this tournament'
         : 'Register first — then you can look for a partner, and be found.',
-    }, seeking === undefined ? 'Partners List' : `Partners List [${seeking}]`));
+    }, seeking === undefined ? 'Partners List' : `Partners List [${seeking}]`);
+    actions.append(only('not-phone', partnersButton()));
+    besideList = only('phone-only', partnersButton());
   }
   /* Most tournaments are the last one again on another day. Cloning opens the
      same form filled in from this one, so a director who ran a club night on
@@ -2040,6 +2056,7 @@ function detailView(l: Listing): HTMLElement {
        link sits with the action it belongs to. */
     h('div.row.backrow',
       h('button.open.inline', { onclick: toList }, '← Tournaments'),
+      upTop,
       noticeTag()),
     whyNot ? h('div.note', { style: 'margin-top:10px' }, whyNot) : null,
     l.noPlayers ? h('div.note', { style: 'margin-top:10px' },
@@ -2087,7 +2104,7 @@ function detailView(l: Listing): HTMLElement {
        how strong they are, who still needs a partner. Once it has been played
        the results say who was there and what they did, and the same names
        underneath in entry order say nothing again. */
-    l.results ? null : h('div.panel', { style: 'margin-top:14px' }, h('h3', 'Registered Players'),
+    l.results ? null : h('div.panel', { style: 'margin-top:14px' }, h('div.row.listhead', h('h3', 'Registered Players'), besideList),
       regs && regs.length ? ((waiting: boolean) => h('div.table-scroll', h('table.list.gridded.entries',
         h('thead', h('tr', h('th.num', ''), h('th', 'Player'), h('th', 'Level'), h('th', 'Bidding'), h('th', 'Partner'),
           /* Only where somebody is on it: an empty column of its own reads as
@@ -2110,6 +2127,15 @@ function detailView(l: Listing): HTMLElement {
         : h('p.muted', regs ? 'Nobody yet.'
           : l.skimmed ? 'Reading the entry list\u2026'
           : l.readError ?? 'Could not load registrations.')));
+}
+
+/** Asked before anybody is taken out: the button is easily touched by mistake, and it undoes a partnership too. */
+function confirmLeave(l: Listing, partner: string | null, go: () => void): void {
+  dialog('Unregister?', (close) => h('div',
+    h('p', { style: 'margin-top:0' }, 'You will be taken out of ', h('b', l.meta.name), '.',
+      partner ? ` Your partnership with ${partner} will end too.` : ''),
+    h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Stay Registered'),
+      h('button.danger', { type: 'button', onclick: () => { close(); go(); } }, 'Unregister'))));
 }
 
 /** The results of a tournament read back from its page, measured against its hands where it kept them. */

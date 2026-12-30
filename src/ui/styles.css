@@ -1459,3 +1459,12 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .mailpart { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
 .mailtext { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 8px 10px; border: 1px solid #c9d3cc; border-radius: 6px; background: #fff; color: #1d2b24; }
 .mailcopy .mailwith { align-items: center; }
+
+/* A tournament's page on a phone: Register across from the way back, at the far
+   edge so neither is touched for the other, with any note on a line below. */
+.listhead { justify-content: space-between; align-items: center; }
+@media (max-width: 640px) {
+  .backrow > .phone-only, .listhead > .phone-only { display: inline-block; margin-left: auto; }
+  .backrow .note { flex-basis: 100%; }
+  .listhead { margin-bottom: 8px; }
+}
