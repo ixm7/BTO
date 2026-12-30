@@ -1460,12 +1460,15 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
 .mailtext { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 8px 10px; border: 1px solid #c9d3cc; border-radius: 6px; background: #fff; color: #1d2b24; }
 .mailcopy .mailwith { align-items: center; }
 
-/* A tournament's page on a phone: Register across from the way back, at the far
-   edge so neither is touched for the other, with any note on a line below. */
+/* A tournament's page: Register beside the way back. On a phone it is at the far
+   edge, with any note on a line below. */
+/* Register is far enough from the way back not to be pressed for it. */
+.backrow > .entry { margin-left: 40px; }
 .listhead { justify-content: space-between; align-items: center; }
 .row.listhead > .phone-only { display: none; }
 @media (max-width: 640px) {
-  .backrow > .phone-only, .row.listhead > .phone-only { display: inline-block; margin-left: auto; }
+  .backrow > .entry { margin-left: auto; }
+  .row.listhead > .phone-only { display: inline-block; margin-left: auto; }
   .backrow .note { flex-basis: 100%; }
   .listhead { margin-bottom: 8px; }
 }

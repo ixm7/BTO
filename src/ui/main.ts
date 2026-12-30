@@ -1938,19 +1938,16 @@ function detailView(l: Listing): HTMLElement {
 
   const actions = h('div.row');
   /*
-   * On a phone the button that puts you in or takes you out stands beside the
-   * way back, at the top of the page, and the partners list beside the heading
-   * of the players it is about; on a wider screen both are with the other
-   * buttons. Each is drawn in both places and the style sheet shows one, so
-   * turning the phone needs no redraw.
+   * The button that puts you in or takes you out stands beside the way back,
+   * at the top of the page: it is what most people came for. On a phone the
+   * partners list goes beside the heading of the players it is about; on a
+   * wider screen it is with the other buttons. That one is drawn in both
+   * places and the style sheet shows one, so turning the phone needs no redraw.
    */
   const upTop: HTMLElement[] = [];
   let besideList: HTMLElement | null = null;
   const only = (cls: 'phone-only' | 'not-phone', el: HTMLElement): HTMLElement => { el.classList.add(cls); return el; };
-  const entryButton = (make: () => HTMLElement): void => {
-    actions.append(only('not-phone', make()));
-    upTop.push(only('phone-only', make()));
-  };
+  const entryButton = (el: HTMLElement): void => { el.classList.add('entry'); upTop.push(el); };
   /* A tournament set aside for particular levels of player. Saying so plainly
      is kinder than letting somebody register and be turned away later. */
   const welcome = amRegistered || welcomes(l.meta, settings.skill);
@@ -1964,7 +1961,7 @@ function detailView(l: Listing): HTMLElement {
   if (whyNot && !mayAsk) {
     /* The tooltip hangs on the wrapper: a disabled button receives no mouse
        events of its own, so a title on it is never shown. */
-    entryButton(() => h('span.tip', { title: whyNot }, h('button.primary', { disabled: true }, 'Register')));
+    entryButton(h('span.tip', { title: whyNot }, h('button.primary', { disabled: true }, 'Register')));
     actions.append(h('span.muted', 'Not open to your level.'));
   }
   if (open && welcome && myPartnerLogin && d.canAct) {
@@ -1973,7 +1970,7 @@ function detailView(l: Listing): HTMLElement {
   }
   if (open && (welcome || mayAsk)) {
     if (d.canAct) {
-      entryButton(() => (amRegistered
+      entryButton((amRegistered
         ? waiting('withdraw', h('button.danger', { onclick: () => confirmLeave(l, myPartnerLogin ? who(l, myPartnerLogin) : null, () => void act(async () => {
             await d.withdraw(l.number);
             // Unregistering breaks the partnership too, so the ex-partner's own browser
@@ -2007,7 +2004,7 @@ function detailView(l: Listing): HTMLElement {
         } }, full ? 'Full' : 'Register'))));
     } else {
       /* It is asked for again every few seconds, and this gives way to the button. */
-      entryButton(() => h('button.primary', { disabled: true }, 'Register'));
+      entryButton(h('button.primary', { disabled: true }, 'Register'));
       actions.append(h('span.muted', 'Registration is not answering just now. Trying again\u2026'));
     }
     /*
