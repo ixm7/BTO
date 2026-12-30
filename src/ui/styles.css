@@ -86,7 +86,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  *   .primary — solid green. The one thing this panel is for: register, save,
  *              send, enter. One to a panel, so it stays worth noticing.
  *   .danger  — outlined red, filling in on hover. Giving something up:
- *              unregistering, deleting, declining, ending a partnership.
+ *              declining, ending a partnership.
  *   .open    — solid blue. Going somewhere rather than doing something.
  *
  * Hover darkens by about a tenth, which keeps every one of them above the
@@ -96,7 +96,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
 button.danger { border-color: var(--red); color: var(--red); background: var(--card); }
 button.danger:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
-/* Red throughout: for the one action that cannot be taken back. */
+/* Red throughout: for an action that cannot be taken back, and for Unregister,
+   which on a phone has no hover to fill it in. */
 button.danger.solid { background: var(--red); border-color: var(--red); color: #fff; }
 button.danger.solid:hover:not(:disabled) { background: var(--red-dark); border-color: var(--red-dark); }
 button.link { border: 0; background: none; padding: 0; color: var(--nav); text-decoration: underline; }

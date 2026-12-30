@@ -1968,7 +1968,7 @@ function detailView(l: Listing): HTMLElement {
   if (open && (welcome || mayAsk)) {
     if (d.canAct) {
       entryButton((amRegistered
-        ? waiting('withdraw', h('button.danger', { onclick: () => confirmLeave(l, myPartnerLogin ? who(l, myPartnerLogin) : null, () => void act(async () => {
+        ? waiting('withdraw', h('button.danger.solid', { onclick: () => confirmLeave(l, myPartnerLogin ? who(l, myPartnerLogin) : null, () => void act(async () => {
             await d.withdraw(l.number);
             // Unregistering breaks the partnership too, so the ex-partner's own browser
             // stops treating us as accepted-and-should-auto-register, and sees we split up.
@@ -2130,7 +2130,7 @@ function confirmLeave(l: Listing, partner: string | null, go: () => void): void 
     h('p', { style: 'margin-top:0' }, 'You will be taken out of ', h('b', l.meta.name), '.',
       partner ? ` Your partnership with ${partner} will end too.` : ''),
     h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Stay Registered'),
-      h('button.danger', { type: 'button', onclick: () => { close(); go(); } }, 'Unregister'))));
+      h('button.danger.solid', { type: 'button', onclick: () => { close(); go(); } }, 'Unregister'))));
 }
 
 /** The results of a tournament read back from its page, measured against its hands where it kept them. */
