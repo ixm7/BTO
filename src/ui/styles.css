@@ -166,9 +166,9 @@ table.list tr:last-child td { border-bottom: 0; }
 table.list.tournaments { width: auto; }
 /* Folded away rather than removed, so the name's cell, which reaches down
    beside it on a phone, still has a row to reach into. */
-table.list.tournaments tr.tags-row { visibility: collapse; }
+table.list.tournaments tr.tags-row { display: none; }
 table.list.tournaments tr.tags-row td { padding: 0; border: 0; }
-table.list.tournaments tbody tr.has-tags:nth-last-child(2) td { border-bottom: 0; }
+table.list.tournaments tbody:last-child tr.has-tags td { border-bottom: 0; }
 table.list.tournaments td, table.list.tournaments th { padding-left: 14px; padding-right: 14px; }
 table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* The players count reads with the boards line under it, both from the left. */
@@ -1183,12 +1183,12 @@ button .short, .phone-only, .menu-wrap { display: none; }
   details.acc.bare > summary { display: none; }
   .acc-inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   /* The tags' own line under each row, across the three columns beside the name. */
-  table.list.tournaments tr.tags-row { visibility: visible; }
+  table.list.tournaments tr.tags-row { display: table-row; }
   table.list.tournaments tr.tags-row td { padding: 0 5px 9px; border-bottom: 1px solid var(--line); }
   table.list.tournaments tr.has-tags td { border-bottom: 0; padding-bottom: 2px; }
   /* The name's cell reaches down beside the tags, so the row's line is its to draw. */
   table.list.tournaments tr.has-tags td:first-child { border-bottom: 1px solid var(--line); }
-  table.list.tournaments tbody tr.has-tags:nth-last-child(2) td:first-child { border-bottom: 0; }
+  table.list.tournaments tbody:last-child tr.has-tags td:first-child { border-bottom: 0; }
   table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   table.list.tournaments td.start .until { display: none; }
   /* "PM EST" smaller, so the date and time keep to one line. */
@@ -1473,4 +1473,22 @@ header.top .learn-menu .menu > button:hover, header.top .learn-menu .menu > butt
   .listhead { gap: 8px; }
   .listhead > button { margin-left: auto; }
   .backrow .note { flex-basis: 100%; }
+}
+
+/* The list in a narrower window: the countdown and the tags have a line of
+   their own under the date, as on a phone, across the columns beside the
+   name, which leaves the width to the name. */
+table.list.tournaments .pair { white-space: nowrap; }
+@media (min-width: 641px) and (max-width: 1100px) {
+  table.list.tournaments td, table.list.tournaments th { padding-left: 9px; padding-right: 9px; }
+  table.list.tournaments td.start > div:first-child { white-space: nowrap; }
+  /* Room for a name on one line, before the levels have theirs. */
+  table.list.tournaments th:first-child { width: 330px; }
+  table.list.tournaments td.start .until, table.list.tournaments td.start .under { display: none; }
+  table.list.tournaments tr.tags-row { display: table-row; }
+  table.list.tournaments tr.tags-row td { padding: 0 9px 9px; border-bottom: 1px solid var(--line); }
+  table.list.tournaments tr.has-tags td { border-bottom: 0; padding-bottom: 3px; }
+  table.list.tournaments tr.has-tags td:first-child { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+  table.list.tournaments tbody:last-child td, table.list.tournaments tbody:last-child tr.has-tags td:first-child { border-bottom: 0; }
+  table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 }

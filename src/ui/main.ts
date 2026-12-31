@@ -1433,8 +1433,11 @@ const isAwaited = (l: Listing): boolean => !!awaited && awaited.series === serie
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
-    h('thead', h('tr', LIST_COLUMNS.map((t) => h(t === 'Players' ? 'th.players' : t === 'Boards' ? 'th.num.not-phone' : 'th', t)))),
-    h('tbody', rows.map((l) => [h('tr.has-tags',
+    h('thead', h('tr', LIST_COLUMNS.map((t) => (t === 'Boards' ? h('th.num.not-phone', { 'data-tip': 'Boards', 'aria-label': 'Boards' }, 'Bds')
+      : h(t === 'Players' ? 'th.players' : 'th', t))))),
+    /* Each in a body of its own, so that the name's cell, two rows deep, ends
+       with it where the second row is not shown. */
+    rows.map((l) => h('tbody', h('tr.has-tags',
       /* Entered: a steady gold ring, beating once it is under way. Not entered:
          it beats only while it is going off, as before. */
       /* Down beside the tags' line too, so on a phone they come straight
@@ -1454,7 +1457,7 @@ function listTable(rows: Listing[]): HTMLElement {
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
-      h('td.start', h('div', when(l)), h('div.not-phone', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta),
+      h('td.start', h('div', when(l)), h('div.not-phone.under', h('span.pair', scoringTag(l.meta.scoring), ' ', robotsTag(l.meta)),
         amEntered(l) ? [' ', registeredTag(l)] : null)),
       h('td.players', l.registrations ? {} : { 'data-tip': PLAYERS_LATER, 'aria-label': PLAYERS_LATER }, playersCell(l),
         h('div.muted.phone-only.bds', `${boardCount(l.meta)} Bds`)),
@@ -1467,12 +1470,13 @@ function listTable(rows: Listing[]): HTMLElement {
         h('span.phone-only.levelnums', { title: levelText(l.meta) },
           SKILLS.map((x, i) => (l.meta.levels.includes(x) ? String(i + 1) : null)).filter((x) => x).join(','))]),
     ),
-    /* On a phone the start column is too narrow for its tags, which stacked
+    /* On a phone, or in a narrower window, the start column is too narrow for its tags, which stacked
        one above another: there the countdown and the tags take a line of
        their own under the date, across the columns beside the name. */
     h('tr.tags-row', h('td', { colspan: '3' }, h('div.tags',
-      untilTag(l.meta.startUtc, l), scoringTag(l.meta.scoring, true), robotsTag(l.meta, true),
-      amEntered(l) ? registeredTag(l) : null)))]))));
+      untilTag(l.meta.startUtc, l), h('span.phone-only', scoringTag(l.meta.scoring, true)), h('span.phone-only', robotsTag(l.meta, true)),
+      h('span.not-phone', scoringTag(l.meta.scoring)), h('span.not-phone', robotsTag(l.meta)),
+      amEntered(l) ? registeredTag(l) : null)), h('td.not-phone'))))));
 }
 
 function panel(key: string, title: string, fallback: boolean, body: Node, count: number, bare = false): HTMLElement {
