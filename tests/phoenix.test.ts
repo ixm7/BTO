@@ -290,3 +290,52 @@ describe('another director\'s', () => {
     expect((await w.relay(3)).status).toBe(403);
   });
 });
+
+describe('the coming one of a series, shown before it is put up', () => {
+  it('is what the relay then makes, on the same page or on a new one, and is taken for neither', async () => {
+    for (const entered of [false, true]) {
+      const w = world(); clock(T + 95 * MIN);
+      w.make('ixm7', 'Phoenix', issueBody(meta));
+      if (entered) w.enter(1);
+      const d = w.page(null, true);
+      const listed = await d.list();
+      expect(listed.some((l) => l.promised)).toBe(false);
+      expect(d.promised).toHaveLength(1);
+      const p = d.promised[0]!;
+      expect(p).toMatchObject({ promised: true, status: 'upcoming', number: entered ? -1 : 1, registrations: [] });
+      expect(await d.continueSeries()).toBe(1);
+      const real = (await d.list()).find((l) => l.status === 'upcoming')!;
+      expect(real.meta).toEqual(p.meta);
+      expect(real.number).toBe(entered ? 2 : 1);
+      expect(d.promised).toHaveLength(0);
+      vi.useRealTimers(); vi.unstubAllGlobals();
+    }
+  });
+
+  it('is not promised once the series is stopped or deleted', async () => {
+    const w = world(); clock(T + 95 * MIN);
+    const { repeat: _r, every: _e, ...once } = meta;
+    w.make('ixm7', 'Stopped', issueBody(once as never));
+    Object.assign(w.make('ixm7', 'Closed', issueBody(meta)), { state: 'closed', state_reason: 'not_planned' });
+    const d = w.page(null, true);
+    await d.list();
+    expect(d.promised).toHaveLength(0);
+  });
+
+  it('is on the list of the last visit, brought up to now without asking anybody', async () => {
+    const w = world(); clock(T - 10 * MIN);
+    w.make('ixm7', 'Phoenix', issueBody(meta));
+    const { repeat: _r, every: _e, ...once } = meta;
+    w.make('ixm7', 'Later', issueBody({ ...once, name: 'Later', startUtc: at(3000) } as never));
+    w.make('ixm7', 'Soon', issueBody({ ...once, name: 'Soon', startUtc: at(5) } as never));
+    const d = w.page(null, true);
+    const seen = await d.list();
+    const kept = JSON.parse(JSON.stringify(d.keepsake(new Set(seen.map((l) => l.number)))));
+    expect((await d.recall(kept)).map((l) => [l.meta.name, l.meta.startUtc, !!l.promised])).toEqual([
+      ['Phoenix', at(0), false], ['Soon', at(5), false], ['Later', at(3000), false]]);
+    clock(T + 95 * MIN); // "Soon" has begun: what became of it is not known
+    expect((await d.recall(kept)).map((l) => [l.meta.name, l.meta.startUtc, !!l.promised])).toEqual([
+      ['Phoenix', at(120), true], ['Later', at(3000), false]]);
+    expect(await d.recall([])).toEqual([]);
+  });
+});

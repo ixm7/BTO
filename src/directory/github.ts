@@ -229,8 +229,13 @@ export interface PartnersData {
   notes: Record<string, string>;
 }
 
+/** What is kept of a tournament's page between visits: enough to draw the list from. */
+export type KeptIssue = Pick<RawIssue, 'number' | 'title' | 'body' | 'html_url' | 'state' | 'state_reason' | 'comments' | 'user'>;
+
 export interface Listing {
   number: number;
+  /** The coming one of a series, worked out here and not yet put up: `number` is not its own. */
+  promised?: true;
   url: string;
   meta: TournamentMeta;
   /** GitHub login of the issue author. */
@@ -1633,6 +1638,8 @@ export class Directory {
      * list redrawn as they come in.
      */
     const out = await Promise.all(unique.map(({ issue, meta }) => this.toListing(issue, meta, now, false)));
+    this.pages = issues;
+    this.promised = await this.promise(unique, due, now);
     const show = (): void => onPartial?.(out.filter((l) => visibleInList(l, now)).sort(byStart));
     show();
     /*
@@ -1697,6 +1704,12 @@ export class Directory {
   /** Abandoned tournaments found by the last `list()`, ready to be removed. */
   abandoned: Listing[] = [];
 
+  /** The issues the last `list()` read. */
+  private pages: RawIssue[] = [];
+
+  /** The coming ones of the series that are `due`, as they will be once put up. */
+  promised: Listing[] = [];
+
   /** Repeating tournaments the last `list()` found in need of their next one. */
   due: number[] = [];
 
@@ -1720,15 +1733,58 @@ export class Directory {
   private keepFresh(from: RawIssue, number: number, now: number): void {
     const meta = parseMeta(from.body);
     if (!meta) return;
+    Directory.fresh.set(this.freshKey(number), { issue: this.nextIssue(from, meta, number, now), at: now });
+  }
+
+  /** The page of the next in a series, as whoever puts it up will write it. */
+  private nextIssue(from: RawIssue, meta: TournamentMeta, number: number, now: number): RawIssue {
     const next = nextInSeries(meta, from.number, now);
     const director = creatorOf(from.user?.login ?? '', meta, this.repo.owner);
     const { by: _by, ...rest } = next;
     const own = director.toLowerCase() === this.repo.owner.toLowerCase();
-    const issue: RawIssue = number === from.number ? { ...from, body: issueBody(next) } : {
+    return number === from.number ? { ...from, body: issueBody(next) } : {
       number, title: from.title, body: issueBody(own ? rest as TournamentMeta : { ...next, by: director }), state: 'open', comments: 0,
       html_url: from.html_url.replace(/\d+$/, String(number)), user: { login: this.repo.owner }, created_at: new Date(now).toISOString(),
     };
-    Directory.fresh.set(this.freshKey(number), { issue, at: now });
+  }
+
+  /**
+   * What the list will hold once the series that are due have moved on: the
+   * same rule the relay goes by, so a visitor after a quiet night need not
+   * wait for it. One nobody wrote on keeps its page and so its number; for
+   * the others the number is not known yet, and a negative one stands in.
+   */
+  private promise(found: readonly { issue: RawIssue; meta: TournamentMeta }[], due: readonly number[], now: number): Promise<Listing[]> {
+    return Promise.all(found.filter((f) => due.includes(f.issue.number)
+      /* Only the owner's repeat within the day. */
+      && (f.meta.repeat !== 'minutes' || creatorOf(f.issue.user?.login ?? '', f.meta, this.repo.owner).toLowerCase() === this.repo.owner.toLowerCase()))
+      .map(async ({ issue, meta }) => {
+        const number = issue.state === 'open' && issue.comments === 0 ? issue.number : -issue.number;
+        const next = this.nextIssue(issue, meta, number, now);
+        return { ...await this.toListing(next, parseMeta(next.body)!, now, false), promised: true as const };
+      }));
+  }
+
+  /** The pages behind the last `list()`, for the ones given, cut down to what `recall` needs. */
+  keepsake(numbers: ReadonlySet<number>): KeptIssue[] {
+    return this.pages.filter((x) => numbers.has(x.number)).map((x) => ({
+      number: x.number, title: x.title, body: META_RE.exec(x.body ?? '')?.[0] ?? '', html_url: x.html_url, state: x.state,
+      state_reason: x.state_reason ?? null, comments: x.comments, user: x.user ? { login: x.user.login } : null,
+    }));
+  }
+
+  /**
+   * The list as it stood on the last visit, brought up to now without asking
+   * anybody: what is still to come, the next of each series, and what was
+   * over. One that was to come then and has begun since is left out, since
+   * what became of it is not known here.
+   */
+  async recall(kept: readonly KeptIssue[], now: number = Date.now()): Promise<Listing[]> {
+    const found = kept.flatMap((issue) => { const meta = parseMeta(issue.body); return meta ? [{ issue: issue as RawIssue, meta }] : []; })
+      .sort((a, b) => a.issue.number - b.issue.number); // as the list has those that start together
+    const known = found.filter((f) => f.issue.state === 'closed' || Date.parse(f.meta.startUtc) > now);
+    const out = await Promise.all(known.map((f) => this.toListing(f.issue, f.meta, now, false)));
+    return [...out, ...await this.promise(found, seriesDue(found, now), now)].filter((l) => visibleInList(l, now)).sort(byStart);
   }
 
   private addFresh(issues: RawIssue[], now: number): void {

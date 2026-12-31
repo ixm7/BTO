@@ -2,7 +2,7 @@ import { SECTIONS, isReady } from '../learn/sections';
 import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
 import { EVERY, allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../directory/repeat';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, byStart, type KeptIssue, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, countdownWords, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -148,6 +148,18 @@ interface RoomInfo {
 }
 
 let listings: Listing[] | null = null;
+/*
+ * Only ever drawn, never acted on: `listings` stays what the directory said.
+ * `remembered` is the list of the last visit, shown until this one's arrives;
+ * `promised` is the coming ones of series that have to be put up first.
+ */
+let remembered: Listing[] | null = null;
+let promised: Listing[] = [];
+/** How many were in each at last sight, said until they have been counted again. */
+let lastCounts: Record<number, number> = {};
+let counting = true;
+/** A promised one somebody has pressed: opened as soon as it is there. */
+let awaited: { series: number; startUtc: string; name: string } | null = null;
 let loading = false;
 let errorMsg: string | null = null;
 let notice: string | null = null;
@@ -883,7 +895,9 @@ function noteRefusal(d: Directory): void {
 async function refresh(expect?: number): Promise<void> {
   const d = directory();
   if (!d) { listings = null; render(); return; }
-  loading = true; errorMsg = null; render();
+  loading = true; errorMsg = null; counting = true; render();
+  /* Two of these can overlap: only the one that promised takes it back. */
+  let promising = false;
   lastRefresh = Date.now();
   try {
     /* Drawn as soon as the tournaments themselves are known, then again as
@@ -897,12 +911,25 @@ async function refresh(expect?: number): Promise<void> {
       for (const n of d.due) continued.set(d.timeOf(n), Date.now());
       return d.continueSeries();
     };
-    const drawn = (partial: Listing[]): void => { listings = partial; loading = false; render(); };
-    listings = await d.list(Date.now(), (partial) => { drawn(partial); next ??= goOn(); });
+    const drawn = (partial: Listing[]): void => { listings = partial; remembered = null; loading = false; openAwaited(); render(); };
+    listings = await d.list(Date.now(), (partial) => {
+      if (!next) {
+        /* Shown at once, while they are being put up; not one that was asked
+           for a moment ago to no effect. */
+        const coming = d.canAct ? d.promised.filter((l) => Date.now() - (continued.get(d.timeOf(Math.abs(l.number))) ?? 0) > ASK_AGAIN_MS) : [];
+        if (coming.length) { promised = coming; promising = true; }
+      }
+      drawn(partial);
+      next ??= goOn();
+    });
     if (await (next ?? goOn())) {
-      listings = await d.list(Date.now(), drawn);
+      listings = await d.list(Date.now(), (partial) => { if (promising) promised = []; drawn(partial); });
       d.due = [];
     }
+    if (promising) promised = [];
+    remembered = null;
+    openAwaited(true);
+    remember(d);
     /* Before anything in this refresh asks who I am: a refusal found by that
        read changes the answer, and auto-registering is right below. */
     noteRefusal(d);
@@ -940,12 +967,69 @@ async function refresh(expect?: number): Promise<void> {
     if (until) quietUntil = until.getTime() + 2000;
   }
   noteRefusal(d);
+  if (promising) promised = [];
+  counting = false;
+  if (errorMsg) openAwaited(true);
   loading = false; render();
   notePartnershipChanges();
   bookStartLooks();
   autoSeat();
   /* The connection is back, and a page is still waiting on it. */
   if (openAgain && !node) void route();
+}
+
+const LIST_KEY = 'bridgebreak.list';
+type KeptList = { repo: string; issues: KeptIssue[]; counts: Record<number, number> };
+
+/** Keep this list for the next visit, which then opens on it rather than on nothing. */
+function remember(d: Directory): void {
+  if (!listings) return;
+  const counts: Record<number, number> = {};
+  for (const l of listings) {
+    const n = l.results ? l.results.rankings.length * 2 : l.registrations?.length ?? lastCounts[l.number];
+    if (n !== undefined) counts[l.number] = n;
+  }
+  lastCounts = counts;
+  const kept: KeptList = { repo: settings.repo, issues: d.keepsake(new Set(listings.map((l) => l.number))), counts };
+  try { localStorage.setItem(LIST_KEY, JSON.stringify(kept)); } catch { /* it will load as it always did */ }
+}
+
+/** Put the last visit's list on screen, if there is one and nothing newer has come. */
+async function recallList(): Promise<void> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as KeptList | null;
+    const d = directory();
+    if (!d || !kept || kept.repo !== settings.repo || !Array.isArray(kept.issues)) return;
+    const was = await d.recall(kept.issues);
+    if (listings || !was.length) return;
+    lastCounts = kept.counts ?? {};
+    remembered = was;
+    render();
+  } catch { /* nothing kept, or not readable: it loads as it always did */ }
+}
+
+const seriesKey = (l: Listing): number => l.meta.seriesId ?? l.number;
+
+/** Open the one that was pressed before it was there. `last`: if it is not there now, it is not coming. */
+function openAwaited(last = false): void {
+  if (!awaited) return;
+  const want = awaited;
+  const is = (l: Listing): boolean => seriesKey(l) === want.series && l.meta.startUtc === want.startUtc;
+  const l = listings?.find(is);
+  if (!l && !last) return;
+  awaited = null;
+  if (l) openTournament(l.number);
+  else notice = `${want.name} could not be opened. It may have been stopped or deleted.`;
+}
+
+/** What the list shows: what the directory said, and what is on its way. */
+function listShown(): Listing[] | null {
+  const from = listings ?? remembered;
+  if (!from || !promised.length) return from;
+  const have = new Set(from.map((l) => `${seriesKey(l)}@${l.meta.startUtc}`));
+  const coming = promised.filter((l) => !have.has(`${seriesKey(l)}@${l.meta.startUtc}`));
+  const moved = new Set(coming.map((l) => l.number));
+  return [...from.filter((l) => !moved.has(l.number)), ...coming].sort(byStart);
 }
 
 /** Repeating tournaments this page has asked to continue, and when: it asks again only if nothing came of it. */
@@ -1164,7 +1248,7 @@ const playersCell = (l: Listing): string => {
   /* Once it is over, the result says who played it, which is the truer
      number: somebody may have entered and never sat down. */
   const played = l.results ? l.results.rankings.length * 2 : null;
-  const entered = l.registrations ? l.registrations.length : null;
+  const entered = l.registrations ? l.registrations.length : counting ? lastCounts[l.number] ?? null : null;
   const n = done ? played ?? entered : entered;
   return done ? `${n ?? '?'}` : `${n ?? '?'}/${l.meta.capacity}`;
 };
@@ -1338,6 +1422,8 @@ function askUnregister(l: Listing): void {
 const repeatMark = (m: Repeat): HTMLElement | null =>
   (m.repeat ? h('span', { 'aria-hidden': 'true' }, m.repeat === 'minutes' ? '\u{1F552} ' : '\u{1F4C5} ') : null);
 
+const isAwaited = (l: Listing): boolean => !!awaited && awaited.series === seriesKey(l) && awaited.startUtc === l.meta.startUtc;
+
 function listTable(rows: Listing[]): HTMLElement {
   return h('div.table-scroll', h('table.list.tournaments',
     /* On a phone the boards are told under the players, and their column goes. */
@@ -1352,8 +1438,13 @@ function listTable(rows: Listing[]): HTMLElement {
         : l.status === 'starting' ? '.starting' : '')(amEntered(l))}${l.meta.lock ? '.locked' : ''}`, {
         title: `${l.status === 'starting' ? 'Starting now — go to this tournament' : 'Go to this tournament'}${l.meta.lock ? ' [Password-Protected]' : ''}`
           + (l.meta.repeat ? `. Repeats ${repeatText(l.meta)}.` : ''),
-        onclick: () => { openTournament(l.number); },
-      }, l.meta.lock ? '\u{1F512} ' : null, repeatMark(l.meta), l.meta.name)),
+        disabled: isAwaited(l),
+        onclick: () => {
+          if (!l.promised) { openTournament(l.number); return; }
+          awaited = { series: seriesKey(l), startUtc: l.meta.startUtc, name: l.meta.name };
+          render();
+        },
+      }, isAwaited(l) ? 'Opening\u2026' : null, isAwaited(l) ? null : [l.meta.lock ? '\u{1F512} ' : null, repeatMark(l.meta), l.meta.name])),
       /* Two lines in the width of one: the name button has made the row tall
          enough to hold them, and what a tournament is matters less than when
          it starts. */
@@ -1392,14 +1483,15 @@ function directoryView(): HTMLElement {
   const body = h('div.panel');
   /* On a phone, the first panel's name and count go beside the page heading. */
   let pendingCount: number | null = null;
+  const all = listShown();
   if (!d) {
     body.append(h('p', 'No tournament directory is configured. You can still try a demo table against robots.'));
-  } else if (loading && !listings) {
+  } else if (loading && !all) {
     body.append(h('p.muted', 'Loading tournaments\u2026'));
-  } else if (listings) {
+  } else if (all) {
     const phone = onPhone();
     const now = Date.now();
-    const shown = phone ? listings.filter((l) => soonEnough(l, now)) : listings;
+    const shown = phone ? all.filter((l) => soonEnough(l, now)) : all;
     for (const p of PANELS) {
       const rows = shown.filter((l) => p.holds(l.status));
       /* Pending is always there, so the page never looks empty and the
@@ -1408,7 +1500,7 @@ function directoryView(): HTMLElement {
       const inside: Node = rows.length
         ? listTable(rows)
         : h('p.muted', { style: 'margin:10px 2px' },
-          listings.length === 0 ? 'No tournaments yet. Be the first to create one.'
+          all.length === 0 ? 'No tournaments yet. Be the first to create one.'
             : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
       const bare = phone && p.key === 'pending';
       if (bare) pendingCount = rows.length;
@@ -1420,6 +1512,8 @@ function directoryView(): HTMLElement {
       h('h2', 'Tournaments'),
       pendingCount === null ? null
         : h('span.acc-inline', h('span.acc-title', 'Pending'), h('span.acc-count', String(pendingCount))),
+      /* This is the last visit's list, until the one just asked for comes. */
+      d && !listings && remembered ? h('span.muted', { role: 'status' }, 'Updating\u2026') : null,
       h('span.spacer'),
       /* On a phone these are in the menu by the title. */
       h('button.not-phone', { onclick: joinByCode, title: 'Play with specific people using a shared room code, instead of an open tournament from the list above — good for a private game with friends or a quick test with nothing to sign up for.' }, 'Join Private Room'),
@@ -5670,6 +5764,7 @@ function staleBanner(): HTMLElement | null {
  * by hand then, or the press is simply lost.
  */
 function openTournament(number: number): void {
+  awaited = null;
   if (location.hash === `#t=${number}`) { if (!node) void route(); }
   else location.hash = `t=${number}`;
 }
@@ -5810,6 +5905,7 @@ setInterval(() => {
 const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
 watchOnline(() => render(), settings.transport !== 'local');
+void recallList();
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
 /* A phone on a slow connection may miss the first answer, and without the
    relay nobody can register: ask again until it is there. */
