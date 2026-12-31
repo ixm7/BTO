@@ -1705,12 +1705,14 @@ const TELLING = /^Blackwood|^(Game f|F)orcing|may be only|topper in|^My minor|^W
 
 /**
  * Whether an explanation says only what the call looks like, as "Raise: three
- * or more hearts" does of two hearts, and "Stayman" does not of two clubs.
+ * or more hearts" does of two hearts, and "Transfer" does not of two diamonds.
+ * Two clubs, Stayman, counts as obvious too: every player knows it.
  * Undefined where the words are not the system's: somebody typed them.
  */
 export function isObvious(before: AuctionState, seat: Seat, call: Call, says: string, sys: System = 'sayc'): boolean | undefined {
   const read = readAuction(before, sys);
   const found = rulesFor(makeCtx(before, seat, read.know, read.told, sys)).filter((r) => same(r.call, call) && r.says === says);
   if (found.length === 0) return undefined;
+  if (call.type === 'bid' && call.level === 2 && call.strain === 'C' && found.every((r) => r.tag === 'stayman')) return true;
   return !found.some((r) => r.alert) && !TELLING.test(says);
 }

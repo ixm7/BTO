@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyCall, currentBidder, newAuction, parseCall, type AuctionState, type Call } from '../src/engine/bidding';
-import { isObvious } from '../src/engine/sayc';
+import { isObvious, readAuction } from '../src/engine/sayc';
 import { MemoryHub } from '../src/net/transport';
 import { TournamentNode, type RobotBrain } from '../src/tournament/node';
 import * as simple from '../src/engine/bot';
 import { alertSaid, shortSaid, textSaid, voiceAlertsOf, voicePlan } from '../src/ui/spoken';
 
 const bid = (s: string): Call => parseCall(s)!;
+/** What the system says of a call made next. */
+const rulesSaid = (a: AuctionState, call: string): string => readAuction(applyCall(a, currentBidder(a)!, bid(call))).says.at(-1) ?? '';
 const auction = (...calls: string[]): AuctionState => calls.reduce((a, c) => applyCall(a, currentBidder(a)!, bid(c)), newAuction('N'));
 
 describe('an alert, spoken', () => {
@@ -45,7 +47,12 @@ describe('an alert, spoken', () => {
 describe('what is obvious', () => {
   it('is what the bid looks like, and not a convention, nor anything a person typed', () => {
     const nt = auction('1N', 'P');
-    expect(isObvious(nt, 'S', bid('2C'), 'Stayman: asks for a four-card major')).toBe(false);
+    /* Stayman is one, but everybody knows it. A transfer is still said, and so is Stayman by a double. */
+    expect(isObvious(nt, 'S', bid('2C'), 'Stayman: asks for a four-card major')).toBe(true);
+    const transfer = rulesSaid(nt, '2H');
+    expect(transfer).toMatch(/transfer/i);
+    expect(isObvious(nt, 'S', bid('2H'), transfer)).toBe(false);
+    expect(isObvious(auction('1N', '2C'), 'S', bid('X'), 'Stayman: asks for a four-card major, made by doubling their bid')).toBe(false);
     expect(isObvious(nt, 'S', bid('3N'), 'To play: game in no-trump')).toBe(true);
     expect(isObvious(auction(), 'N', bid('1C'), 'Can be short: two or more clubs, 12\u201321 points')).toBe(false);
     expect(isObvious(nt, 'S', bid('2C'), 'We play this as natural')).toBeUndefined();
