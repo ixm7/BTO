@@ -55,7 +55,8 @@ function world(owner = 'ixm7') {
   const page = (token: string | null, viaRelay: boolean): Directory => new Directory('ixm7/BTO', token, fetcher as unknown as FetchLike,
     viaRelay ? { url: 'https://api.bridgebreak.org', login: 'ixm7', key: 'k'.repeat(40), name: 'P' } : null);
   const enter = (n: number): void => { said.set(n, [{ id: 1, user: { login: 'ann' }, body: '/register Ann', created_at: new Date(T - 5 * MIN).toISOString() }]); issues[n - 1]!.comments = 1; };
-  return { issues, log, make, relay, page, enter, fetcher };
+  const say = (n: number, body: string, when: number): void => { said.set(n, [...(said.get(n) ?? []), { id: 500 + n, user: { login: 'ann' }, body, created_at: new Date(when).toISOString() }]); issues[n - 1]!.comments++; };
+  return { issues, log, make, relay, page, enter, fetcher, say };
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const clock = (t: number): void => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(t); };
@@ -337,5 +338,21 @@ describe('the coming one of a series, shown before it is put up', () => {
     expect((await d.recall(kept)).map((l) => [l.meta.name, l.meta.startUtc, !!l.promised])).toEqual([
       ['Phoenix', at(120), true], ['Later', at(3000), false]]);
     expect(await d.recall([])).toEqual([]);
+  });
+});
+
+describe('the list, while its entries are still being read', () => {
+  it('does not put up a tournament that was given up on, however often it is read, and keeps one being played', async () => {
+    const w = world(); clock(T + 5 * MIN);
+    const { repeat: _r, every: _e, ...once } = meta;
+    for (const name of ['Given Up', 'Playing']) { w.make('ixm7', name, issueBody({ ...once, name } as never)); }
+    w.enter(1); w.enter(2);
+    w.say(1, '/abandoned', T + 2 * MIN);
+    const seen: string[][] = [];
+    const running = (ls: { status: string; meta: { name: string } }[]): string[] => ls.filter((l) => l.status === 'in progress').map((l) => l.meta.name);
+    for (let k = 0; k < 3; k++) expect(running(await w.page(null, true).list(Date.now(), (ls) => { seen.push(running(ls)); }))).toEqual(['Playing']);
+    expect(seen.flat()).not.toContain('Given Up');
+    /* The first read of all does not know yet; after that it never leaves the page. */
+    expect(seen.filter((x) => !x.length)).toHaveLength(1);
   });
 });

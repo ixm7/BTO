@@ -1640,7 +1640,20 @@ export class Directory {
     const out = await Promise.all(unique.map(({ issue, meta }) => this.toListing(issue, meta, now, false)));
     this.pages = issues;
     this.promised = await this.promise(unique, due, now);
-    const show = (): void => onPartial?.(out.filter((l) => visibleInList(l, now)).sort(byStart));
+    /*
+     * One that has begun is told apart from one called off or given up on only
+     * by its comments, so until they are read here it is shown as it was last
+     * known, and not at all if it never was: otherwise every read of the list
+     * put a dead tournament up as running for a moment.
+     */
+    const settled = (l: Listing, k: number): Listing[] => {
+      const { issue, meta } = unique[k]!;
+      if (!l.skimmed || issue.state !== 'open' || Date.parse(meta.startUtc) > now) return [l];
+      const was = Directory.known.get(this.freshKey(l.number));
+      if (!was || was.startUtc !== meta.startUtc) return [];
+      return was.status === 'upcoming' ? (was.players ? [l] : []) : [{ ...l, status: was.status }];
+    };
+    const show = (): void => onPartial?.(out.flatMap(settled).filter((l) => visibleInList(l, now)).sort(byStart));
     show();
     /*
      * The ones near enough to matter, and the last few that are over: a
@@ -1687,6 +1700,9 @@ export class Directory {
       batch.forEach((b, k) => { out[b.at] = done[k] as Listing; });
       show();
     }
+    for (const l of out) {
+      if (!l.skimmed && l.registrations) Directory.known.set(this.freshKey(l.number), { startUtc: l.meta.startUtc, status: l.status, players: l.registrations.length });
+    }
     /* Remember what was left off the list so it can be swept away later; the
        caller decides whether to, and the next listing recomputes this anyway. */
     /* Whatever is over and left no result to keep — called off for want of
@@ -1703,6 +1719,9 @@ export class Directory {
 
   /** Abandoned tournaments found by the last `list()`, ready to be removed. */
   abandoned: Listing[] = [];
+
+  /** What each was when its comments were last read, for the moment before they are read again. */
+  private static known = new Map<string, { startUtc: string; status: Status; players: number }>();
 
   /** The issues the last `list()` read. */
   private pages: RawIssue[] = [];

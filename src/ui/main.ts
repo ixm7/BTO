@@ -922,6 +922,7 @@ async function refresh(expect?: number): Promise<void> {
       drawn(partial);
       next ??= goOn();
     });
+    noteCounts();
     if (await (next ?? goOn())) {
       listings = await d.list(Date.now(), (partial) => { if (promising) promised = []; drawn(partial); });
       d.due = [];
@@ -981,16 +982,21 @@ async function refresh(expect?: number): Promise<void> {
 const LIST_KEY = 'bridgebreak.list';
 type KeptList = { repo: string; issues: KeptIssue[]; counts: Record<number, number> };
 
-/** Keep this list for the next visit, which then opens on it rather than on nothing. */
-function remember(d: Directory): void {
-  if (!listings) return;
+/** Remember how many are in each, to say while they are being counted again. */
+function noteCounts(): void {
   const counts: Record<number, number> = {};
-  for (const l of listings) {
+  for (const l of listings ?? []) {
     const n = l.results ? l.results.rankings.length * 2 : l.registrations?.length ?? lastCounts[l.number];
     if (n !== undefined) counts[l.number] = n;
   }
   lastCounts = counts;
-  const kept: KeptList = { repo: settings.repo, issues: d.keepsake(new Set(listings.map((l) => l.number))), counts };
+}
+
+/** Keep this list for the next visit, which then opens on it rather than on nothing. */
+function remember(d: Directory): void {
+  if (!listings) return;
+  noteCounts();
+  const kept: KeptList = { repo: settings.repo, issues: d.keepsake(new Set(listings.map((l) => l.number))), counts: lastCounts };
   try { localStorage.setItem(LIST_KEY, JSON.stringify(kept)); } catch { /* it will load as it always did */ }
 }
 
