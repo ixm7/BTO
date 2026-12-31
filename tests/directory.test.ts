@@ -31,6 +31,11 @@ describe('levels of player', () => {
     expect(levelPhrase(meta)).toBe('Advanced and Expert players');
     expect(levelPhrase({ levels: ['Beginner'] })).toBe('Beginner players');
     expect(levelPhrase(open)).toBe('players of any level');
+    /* All but one: the one left out is said instead. */
+    expect(SKILLS.map((x) => levelText({ levels: SKILLS.filter((y) => y !== x) }))).toEqual(
+      ['No Beginners', 'No Intermediates', 'No Advanced', 'No Experts', 'No World Class']);
+    expect(levelPhrase({ levels: SKILLS.slice(1) })).toBe('players of any level except Beginner');
+    expect(levelText({ levels: SKILLS.slice(2) })).toBe('Advanced, Expert, World Class');
     expect(welcomes(meta, 'Expert')).toBe(true);
     expect(welcomes(meta, 'Beginner')).toBe(false);
     /* Somebody who has not said is not turned away from an open tournament,

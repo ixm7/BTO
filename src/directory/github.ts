@@ -82,8 +82,20 @@ export function skillList(levels: readonly Skill[]): Skill[] {
   return SKILLS.filter((x) => levels.includes(x));
 }
 
-/** How the welcome reads on a card: 'All levels', or the ones named. */
+/** The one level left out, where every other is welcome: shorter to say than the four. */
+export function levelMissing(meta: { levels: readonly Skill[] }): Skill | null {
+  const out = SKILLS.filter((x) => !meta.levels.includes(x));
+  return out.length === 1 ? out[0] as Skill : null;
+}
+/** Several of them, as people say it. */
+const PLURAL: Record<Skill, string> = {
+  Beginner: 'Beginners', Intermediate: 'Intermediates', Advanced: 'Advanced', Expert: 'Experts', 'World Class': 'World Class',
+};
+
+/** How the welcome reads on a card: 'All levels', the ones named, or 'No Beginners' where only they are left out. */
 export function levelText(meta: { levels: readonly Skill[] }): string {
+  const missing = levelMissing(meta);
+  if (missing) return `No ${PLURAL[missing]}`;
   return meta.levels.length >= SKILLS.length ? 'All levels' : meta.levels.join(', ');
 }
 
@@ -91,6 +103,8 @@ export function levelText(meta: { levels: readonly Skill[] }): string {
 export function levelPhrase(meta: { levels: readonly Skill[] }): string {
   const list = skillList(meta.levels);
   if (list.length >= SKILLS.length) return 'players of any level';
+  const missing = levelMissing(meta);
+  if (missing) return `players of any level except ${missing}`;
   if (list.length === 1) return `${list[0] as string} players`;
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1] as string} players`;
 }

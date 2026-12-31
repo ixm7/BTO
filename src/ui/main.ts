@@ -2,7 +2,7 @@ import { SECTIONS, isReady } from '../learn/sections';
 import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
 import { EVERY, allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../directory/repeat';
-import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, byStart, type KeptIssue, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
+import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, levelMissing, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, byStart, type KeptIssue, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, countdownWords, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
 import { MemoryHub, localTransport, type Transport } from '../net/transport';
 import { TournamentSession, type SessionMemory } from './session';
@@ -1468,7 +1468,8 @@ function listTable(rows: Listing[]): HTMLElement {
          is still "All levels". */
       h('td', l.meta.levels.length >= SKILLS.length ? levelText(l.meta) : [h('span.not-phone', levelText(l.meta)),
         h('span.phone-only.levelnums', { title: levelText(l.meta) },
-          SKILLS.map((x, i) => (l.meta.levels.includes(x) ? String(i + 1) : null)).filter((x) => x).join(','))]),
+          levelMissing(l.meta) ? `Not ${SKILLS.indexOf(levelMissing(l.meta)!) + 1}`
+            : SKILLS.map((x, i) => (l.meta.levels.includes(x) ? String(i + 1) : null)).filter((x) => x).join(','))]),
     ),
     /* On a phone, or in a narrower window, the start column is too narrow for its tags, which stacked
        one above another: there the countdown and the tags take a line of
