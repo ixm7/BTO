@@ -15,5 +15,6 @@ export const _test: {
   command(action: string, input: Record<string, unknown>, name: string): string;
   newMeta(input: unknown, director: string, tag: string, now: number): Record<string, unknown>;
   issueBody(meta: Record<string, unknown>): string;
+  recordsBody(records: unknown): string;
   Refusal: new (message: string, status?: number) => Error & { status: number };
 };

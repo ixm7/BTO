@@ -48,7 +48,7 @@ export default {
       if (request.method === 'GET' && url.pathname.startsWith('/repos/')) res = await read(url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/act') res = await act(request, url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/lock') res = await makeLock(request, env);
-      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, repo: env.REPO, creators: true });
+      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, version: VERSION, repo: env.REPO, creators: true });
       else res = json({ error: 'Not found' }, 404);
       return withHeaders(res, cors);
     } catch (e) {
@@ -57,6 +57,9 @@ export default {
     }
   },
 };
+
+/** Said at the service's own address, so that anybody can tell which copy is running. Changed with every change here. */
+const VERSION = '2026-12-31';
 
 class Refusal extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -824,7 +827,7 @@ const ABANDONED_BODY = ['/abandoned', '', 'Every table was left without a player
  */
 const DEAL_RE = /^[NESW]:[AKQJT2-9]*\.[AKQJT2-9]*\.[AKQJT2-9]*\.[AKQJT2-9]*(?: [AKQJT2-9]*\.[AKQJT2-9]*\.[AKQJT2-9]*\.[AKQJT2-9]*){3}$/;
 /* "Pass" as the app writes it, and the short forms a file might use. */
-const CALL_RE = /^(?:[1-7](?:[SHDCN]|NT)|P|PASS|X|DBL|XX|RDBL)(?:![^,]{0,80})?$/i;
+const CALL_RE = /^(?:[1-7](?:[SHDCN]|NT)|P|PASS|X|DBL|XX|RDBL)(?:![^,]{0,200})?$/i;
 
 function recordsBody(input) {
   if (!input || typeof input !== 'object') throw new Refusal('Those hand records could not be read.');
@@ -852,7 +855,7 @@ function recordsBody(input) {
       s: int(l && l.s, -10000, 10000, 'score'),
       r: clean(l && l.r, 40),
     };
-    const auction = String((l && l.a) || '').slice(0, 600);
+    const auction = String((l && l.a) || '').slice(0, 6000);
     if (auction) {
       const calls = auction.split(',');
       if (calls.length > 80 || !calls.every((c) => CALL_RE.test(c))) throw new Refusal('That bidding could not be read.');
@@ -1011,4 +1014,4 @@ function json(body, status = 200) {
 }
 
 /* Exposed for the app's own tests; the Worker runtime ignores named exports. */
-export const _test = { clean, command, Refusal, newMeta, issueBody };
+export const _test = { clean, command, Refusal, newMeta, issueBody, recordsBody };

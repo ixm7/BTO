@@ -12,7 +12,7 @@
 import { zonedToUtc } from './time';
 import { nextTime, readRepeat, repeatText, type Repeat } from './repeat';
 import { readable } from '../engine/boards';
-import { fitRecords, readRecords, type HandRecords } from '../tournament/records';
+import { readRecords, recordsToOffer, type HandRecords } from '../tournament/records';
 
 /**
  * How a player describes their own game, from the Settings dialog, and the
@@ -555,6 +555,8 @@ export const STREAM_DAYS = 14;
 export const STREAM_PAGES = 10;
 /** Asked back this far from the newest comment held, and on the minute, so players share the question. */
 const STREAM_STEP_MS = 60_000;
+/** Before the hands are offered again after a request that failed. */
+const RECORDS_AGAIN_MS = 2500;
 /** Read in full again this often, whatever else: a cheap guard against anything missed. */
 const STREAM_FULL_MS = 6 * 3600 * 1000;
 /** Where the stream cannot be read (a relay that does not serve it yet), try again after this. */
@@ -2466,8 +2468,19 @@ export class Directory {
    * are a convenience, not the outcome.
    */
   async publishRecords(number: number, records: HandRecords): Promise<unknown> {
-    const fitted = fitRecords(records);
-    return this.playerAct(number, recordsBody(fitted), 'records', { records: fitted });
+    let last: unknown = new Error('This tournament played more boards than its page will hold.');
+    for (const offer of recordsToOffer(records)) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { return await this.playerAct(number, recordsBody(offer), 'records', { records: offer }); } catch (e) {
+          last = e;
+          /* Refused as it is: offer less. Anything else may just have been a bad moment. */
+          if (e instanceof GitHubError && e.status === 400) break;
+          if (attempt === 0) await new Promise((r) => setTimeout(r, RECORDS_AGAIN_MS));
+        }
+      }
+      if (!(last instanceof GitHubError && last.status === 400)) break;
+    }
+    throw last;
   }
 
   /**

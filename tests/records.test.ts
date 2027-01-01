@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { auctionOf, auctionText, fitRecords, pairOfName, readRecords, recordsOf, stateOfRecords } from '../src/tournament/records';
-import { parseRecords, recordsBody } from '../src/directory/github';
+import { recordsToOffer, auctionOf, auctionText, fitRecords, pairOfName, readRecords, recordsOf, stateOfRecords } from '../src/tournament/records';
+import { Directory, parseRecords, recordsBody } from '../src/directory/github';
+import { _test } from '../relay/worker.js';
 import { _test as relayTest } from '../relay/worker.js';
 import { boardComplete, reviewBoard, scorecard } from '../src/tournament/review';
 import { dealText } from '../src/engine/boards';
@@ -223,5 +224,42 @@ describe('robot pairs by number', () => {
     expect(pairName({ id: 2, players: [{ id: 'a', name: 'Robot SAYC Ada' }, { id: 'b', name: 'Robot SAYC Ely' }] }))
       .toBe('Robot SAYC Ada & Robot SAYC Ely');
     expect(pairName({ id: 2, players: [{ id: 'a', name: 'Tom' }, { id: 'b', name: 'Robot' }] })).toBe('Tom & Robot');
+  });
+});
+
+describe('hands whose bidding was explained at length', () => {
+  const LONG = 'Game forcing raise: four or more hearts and 13 or more points and asks opener for a singleton or a void somewhere';
+  const r = { ...recordsOf(reduce(null, { t: 'start', config: buildConfig({ id: 'r', name: 'R', seed: 's', players: roster(1), boardsPerRound: 1, rounds: 1, minTables: 2 }) })),
+    lines: [{ b: 1, t: 0, n: 0, e: 1, s: 420, r: '4\u2665 N =', a: `1H!Five or more,Pass,2NT!${LONG},Pass,4H,Pass,Pass,Pass` }] };
+
+  it('are taken whole by the relay, and read back whole', () => {
+    expect(LONG.length).toBeGreaterThan(80);
+    const back = parseRecords([{ id: 1, body: _test.recordsBody(r), user: { login: 'x' }, created_at: '' } as never])!;
+    expect(back.lines[0]!.a).toBe(r.lines[0]!.a);
+    /* Every call of a long auction explained. */
+    const all = Array.from({ length: 30 }, () => `Pass!${LONG}`).join(',');
+    const long = { ...r, lines: [{ ...r.lines[0]!, a: all }] };
+    expect(parseRecords([{ id: 1, body: _test.recordsBody(long), user: { login: 'x' }, created_at: '' } as never])!.lines[0]!.a).toBe(all);
+  });
+
+  it('are offered shorter until the page takes them, and never lost for one explanation', async () => {
+    const [whole, short, bare, none] = recordsToOffer(r);
+    expect(whole).toBe(r);
+    expect(short!.lines[0]!.a!.split(',').every((x) => (x.split('!')[1] ?? '').length <= 80)).toBe(true);
+    expect(bare!.lines[0]!.a).toBe('1H,Pass,2NT,Pass,4H,Pass,Pass,Pass');
+    expect(none!.lines[0]).not.toHaveProperty('a');
+    /* The relay as it was: nothing over 80, and 600 to an auction. */
+    const posted: string[] = []; let tries = 0;
+    const was = async (_u: string, init?: { body?: string }) => {
+      tries++;
+      const a = String(JSON.parse(init?.body ?? '{}').records.lines[0].a ?? '');
+      const ok = a.length <= 600 && a.split(',').every((x) => (x.split('!')[1] ?? '').length <= 80);
+      if (ok) posted.push(a);
+      return { ok, status: ok ? 200 : 400, json: async () => (ok ? { ok: true } : { error: 'That bidding could not be read.' }), headers: { get: () => null }, text: async () => '' };
+    };
+    const d = new Directory({ owner: 'o', repo: 'r' }, null, was as never, { url: 'https://relay', login: 'o', key: 'k'.repeat(40), name: 'Ann' } as never);
+    await d.publishRecords(1, r);
+    expect(tries).toBe(2);
+    expect(posted).toEqual([short!.lines[0]!.a]);
   });
 });

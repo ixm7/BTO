@@ -109,6 +109,33 @@ export function fitRecords(r: HandRecords, max = RECORDS_MAX): HandRecords {
 }
 
 /**
+ * What to offer a page, best first: all of it; the explanations of the bids
+ * cut short; no explanations; no bidding. Whoever keeps the page has limits of
+ * their own, and one long explanation once cost a whole tournament its hands.
+ */
+export function recordsToOffer(r: HandRecords): HandRecords[] {
+  const withCalls = (change: (piece: string) => string): HandRecords => ({
+    ...r, lines: r.lines.map((l) => (l.a ? { ...l, a: l.a.split(',').map(change).join(',') } : l)),
+  });
+  const bare = (piece: string): string => piece.split('!')[0] as string;
+  const short = (piece: string): string => {
+    const cut = piece.indexOf('!');
+    return cut < 0 || piece.length - cut - 1 <= ALERT_KEPT ? piece : `${piece.slice(0, cut + ALERT_KEPT)}\u2026`;
+  };
+  const all = [r, withCalls(short), withCalls(bare), { ...r, lines: r.lines.map(({ a, ...rest }) => rest) }].map((x) => {
+    try { return fitRecords(x); } catch { return null; }
+  });
+  /* Those that come to the same thing are offered once. */
+  const seen = new Set<string>();
+  return all.filter((x): x is HandRecords => {
+    const key = JSON.stringify(x);
+    return x !== null && !seen.has(key) && !!seen.add(key);
+  });
+}
+/** As long an explanation as the relay took before it was made to take them whole. */
+const ALERT_KEPT = 80;
+
+/**
  * The records as a state the review can read.
  *
  * Everything the records view asks of a tournament is the config it was dealt
@@ -151,6 +178,9 @@ export function pairOfName(r: HandRecords, name: string): number | null {
   return null;
 }
 
+/** An auction with every call explained at length. */
+const AUCTION_MAX = 6000;
+
 /**
  * Is this something we can show? Records come off a page anyone may comment
  * on, so they are checked before they are drawn rather than trusted.
@@ -177,7 +207,7 @@ export function readRecords(value: unknown): HandRecords | null {
     const s = typeof raw?.s === 'number' && Number.isFinite(raw.s) && Math.abs(raw.s) <= 10000 ? Math.round(raw.s) : null;
     if (b === null || t === null || ns === null || ew === null || s === null) return null;
     const text = String(raw?.r ?? '').slice(0, 40);
-    const a = typeof raw?.a === 'string' ? raw.a.slice(0, 600) : undefined;
+    const a = typeof raw?.a === 'string' ? raw.a.slice(0, AUCTION_MAX) : undefined;
     lines.push({ b, t, n: ns, e: ew, s, r: text, ...(a ? { a } : {}) });
   }
   const deals = Array.isArray(r.deals) && r.deals.every((d) => typeof d === 'string' && readable(d))
