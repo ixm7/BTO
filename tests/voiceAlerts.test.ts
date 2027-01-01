@@ -25,6 +25,8 @@ describe('an alert, spoken', () => {
     expect(nameSaid('IMP 6 Boards')).toBe('I M P 6 Boards');
     expect(nameSaid('MP 4 Boards')).toBe('Match Points 4 Boards');
     expect(nameSaid('\u00BD Hourly IMP 4 Boards')).toBe('\u00BD Hourly I M P 4 Boards');
+    expect(nameSaid('Beginner-Interm. 4 Bds')).toBe('Beginner-Intermediate 4 Boards');
+    expect(nameSaid('Intermediate IMP 8 Bds')).toBe('Intermediate I M P 8 Boards');
     expect(nameSaid('Improvers, Champs and IMPs')).toBe("Improvers, Champs and I M P's");
   });
   it('is short for a robot: what the bid does not say itself', () => {
