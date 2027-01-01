@@ -1103,7 +1103,7 @@ async function sweepAbandoned(d: Directory): Promise<void> {
 const untilTag = (startUtc: string, l?: Listing): HTMLElement | null => {
   const t = countdown(startUtc);
   if (!t) return null;
-  const el = h(`span.until${startsSoon(startUtc) ? '.near' : ''}`, { 'data-tip': countdownWords(t), 'aria-label': countdownWords(t) }, t);
+  const el = h(`span.until${startsSoon(startUtc) ? '.near' : ''}`, { 'data-tip-tap': '', 'data-tip': countdownWords(t), 'aria-label': countdownWords(t) }, t);
   /*
    * It keeps its own time, so the last minute can count in seconds. Only its
    * own text changes: nothing is asked of the tournament list and the page is
@@ -1162,7 +1162,7 @@ const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLEle
 const robotsTag = (meta: Listing['meta'], short = false): HTMLElement => {
   const sys = meta.robots === '2/1' ? '2/1' : 'SAYC';
   return h(`span.scoring.${sys === '2/1' ? 'robots-21' : 'robots-sayc'}`,
-    { 'data-tip-tap': '', 'data-tip': `The robots here use the ${sys === '2/1' ? '2/1 bidding system (Two-over-One game forcing)' : 'SAYC bidding system (Standard American)'}.` },
+    { 'data-tip-tap': '', 'data-tip': `The robots use the ${sys} bidding system.` },
     /* On a phone's own line, the robot says it in one character. */
     short ? `${sys} \u{1F916}` : `${sys} Robots`);
 };
