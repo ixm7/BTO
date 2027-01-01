@@ -1499,3 +1499,6 @@ table.list.tournaments .pair { white-space: nowrap; }
 
 /* An iPhone reports a tap on a plain word only where it looks pressable. */
 @media (hover: none) { [data-tip-tap] { cursor: pointer; } }
+
+/* A few words over the page for a moment. */
+.toast { position: fixed; z-index: 60; left: 50%; top: 38%; transform: translate(-50%, -50%); max-width: calc(100vw - 32px); padding: 14px 22px; border-radius: 10px; background: #1d2b24; color: #fff; font-weight: 600; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); pointer-events: none; }

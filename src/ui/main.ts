@@ -1430,6 +1430,29 @@ function askUnregister(l: Listing): void {
 const repeatMark = (m: Repeat): HTMLElement | null =>
   (m.repeat ? h('span', { 'aria-hidden': 'true' }, m.repeat === 'minutes' ? '\u{1F552} ' : '\u{1F4C5} ') : null);
 
+/**
+ * Still on the list as coming, when its time has passed with nobody entered:
+ * it was called off, or has moved on to its next time, and this list is old.
+ * One that somebody had entered is being played, and opens as ever.
+ */
+const expired = (l: Listing): boolean => !l.promised && (l.status === 'upcoming' || l.status === 'starting')
+  && Date.parse(l.meta.startUtc) <= Date.now() && !l.pinned && l.registrations?.length === 0;
+
+/** Say so, and read the list again. */
+function refreshStale(): void {
+  toast('Refreshing Tournament List\u2026');
+  if (!loading && Date.now() >= quietUntil) void refresh();
+}
+
+/** A few words over the page, gone by themselves: outside what is redrawn, and moving nothing. */
+function toast(text: string): void {
+  document.querySelector('.toast')?.remove();
+  const el = h('div.toast', { role: 'status' }, text);
+  document.body.append(el);
+  setTimeout(() => el.remove(), TOAST_MS);
+}
+const TOAST_MS = 2500;
+
 const isAwaited = (l: Listing): boolean => !!awaited && awaited.series === seriesKey(l) && awaited.startUtc === l.meta.startUtc;
 
 function listTable(rows: Listing[]): HTMLElement {
@@ -1451,6 +1474,7 @@ function listTable(rows: Listing[]): HTMLElement {
           + (l.meta.repeat ? `. Repeats ${repeatText(l.meta)}.` : ''),
         disabled: isAwaited(l),
         onclick: () => {
+          if (expired(l)) { refreshStale(); return; }
           if (!l.promised) { openTournament(l.number); return; }
           awaited = { series: seriesKey(l), startUtc: l.meta.startUtc, name: l.meta.name };
           render();
@@ -5598,7 +5622,40 @@ function frozenRoom(info: RoomInfo): HTMLElement {
   return h('div', head, h('div.room', main, side));
 }
 
+/*
+ * A press is a pointer going down and coming up on the same button. The page
+ * is redrawn whenever news comes, and a redraw between the two puts a new
+ * button under the pointer, for which the browser reports no click at all: it
+ * looked pressed, and nothing happened. Most likely just after coming back to
+ * the tab, when everything is asked for at once. So while a button is held
+ * down, the redraw waits for it to be let go.
+ */
+let pressing = false;
+let redrawDue = false;
+let pressTimer: ReturnType<typeof setTimeout> | undefined;
+/** As long as a redraw will wait for anybody. */
+const PRESS_MAX_MS = 1200;
+
+function letGo(): void {
+  clearTimeout(pressTimer);
+  pressing = false;
+  if (redrawDue) render();
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!(e.target instanceof Element) || !root.contains(e.target) || !e.target.closest('button, a, summary, [role=button], tr.pick')) return;
+  pressing = true;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(letGo, PRESS_MAX_MS);
+}, { capture: true, passive: true });
+/* What the press does may draw the page itself, so it is free to from here. */
+document.addEventListener('click', () => { pressing = false; clearTimeout(pressTimer); pressTimer = setTimeout(letGo, 0); }, { capture: true, passive: true });
+/* On a phone the click comes a moment after the finger has gone. */
+document.addEventListener('pointerup', () => { if (pressing) { clearTimeout(pressTimer); pressTimer = setTimeout(letGo, 60); } }, { capture: true, passive: true });
+document.addEventListener('pointercancel', letGo, { capture: true, passive: true });
+
 function render(): void {
+  if (pressing) { redrawDue = true; return; }
+  redrawDue = false;
   /* The reveal outlives the room it happened in, so it comes first. */
   const frozen = !!(room && reveal && revealCtx && !node);
   const onDetail = !frozen && !(room && (awaitingStart || session) && !node) && !(node && room) && !!detail;
