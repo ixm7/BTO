@@ -4,7 +4,7 @@ import { isObvious, readAuction } from '../src/engine/sayc';
 import { MemoryHub } from '../src/net/transport';
 import { TournamentNode, type RobotBrain } from '../src/tournament/node';
 import * as simple from '../src/engine/bot';
-import { alertSaid, shortSaid, textSaid, voiceAlertsOf, voicePlan } from '../src/ui/spoken';
+import { alertSaid, nameSaid, shortSaid, textSaid, voiceAlertsOf, voicePlan } from '../src/ui/spoken';
 
 const bid = (s: string): Call => parseCall(s)!;
 /** What the system says of a call made next. */
@@ -20,6 +20,12 @@ describe('an alert, spoken', () => {
   it('puts signs into words', () => {
     expect(textSaid('6\u201310 points, bids 3\u2663 over 1NT')).toBe('6 to 10 points, bids three clubs over one no-trump');
     expect(textSaid('5+ \u2665\uFE0F, 2/1')).toBe('5 or more hearts, two over one');
+  });
+  it('spells IMP and says MP in full in the name of a tournament', () => {
+    expect(nameSaid('IMP 6 Boards')).toBe('I M P 6 Boards');
+    expect(nameSaid('MP 4 Boards')).toBe('Match Points 4 Boards');
+    expect(nameSaid('\u00BD Hourly IMP 4 Boards')).toBe('\u00BD Hourly I M P 4 Boards');
+    expect(nameSaid('Improvers, Champs and IMPs')).toBe("Improvers, Champs and I M P's");
   });
   it('is short for a robot: what the bid does not say itself', () => {
     const cut = (c: string, t: string): string => shortSaid(bid(c), t);

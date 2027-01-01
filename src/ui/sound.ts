@@ -8,6 +8,7 @@
  * that is simply dropped. Everything here fails quietly: a browser without
  * Web Audio, or with it refused, should cost the table nothing.
  */
+import { nameSaid } from './spoken';
 import { wakeIn } from './ticker';
 
 type Ctor = typeof AudioContext;
@@ -198,5 +199,5 @@ export function startFanfare(name: string): void {
     });
   }
   /* After the fanfare has had its moment. */
-  say(`${name} is starting. Your table is ready.`, 900);
+  say(`${nameSaid(name)} is starting. Your table is ready.`, 900);
 }

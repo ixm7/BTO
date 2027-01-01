@@ -48,6 +48,13 @@ export function textSaid(text: string): string {
     .replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').trim();
 }
 
+/** A tournament's name for the ear: "IMP" letter by letter, not the little devil, and "MP" in full. */
+export function nameSaid(name: string): string {
+  return name
+    .replace(/\bIMP(s?)\b/gi, (_, s: string) => (s ? "I M P's" : 'I M P'))
+    .replace(/\bMPs?\b/gi, 'Match Points');
+}
+
 /**
  * A robot's explanation, cut to what the bid itself does not say. The whole
  * of it is there to read; an ear wants the name of a convention, not its

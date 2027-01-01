@@ -23,7 +23,7 @@ import { installHoverTips, retip } from './hoverTip';
 import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
 import { makeRobot } from './robot';
-import { alertSaid, shortSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
+import { alertSaid, nameSaid, shortSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
 import { isObvious } from '../engine/sayc';
 import { announce, armSound, cardSwoosh, dropAnnouncements, say, watchVoice, setSound, startFanfare, turnChime } from './sound';
 import { TEST_USERS, h, loadSettings, markBusy, saveSettings, testMode, testUser, type Settings } from './dom';
@@ -792,7 +792,7 @@ function sayInvite(from: string, tournament: string): void {
   const now = Date.now();
   if (now - last < INVITE_VOICE_GAP_MS) return;
   try { localStorage.setItem(INVITE_VOICE_KEY, String(now)); } catch { /* no storage */ }
-  say(`${from} has invited you to play as partners in ${tournament}.`);
+  say(`${from} has invited you to play as partners in ${nameSaid(tournament)}.`);
 }
 
 /** A chime, a word, and a flag in the tab's title for a player looking elsewhere. */
