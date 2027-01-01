@@ -1282,9 +1282,11 @@ const panelOpen: Record<string, boolean> = {};
 /**
  * On a phone the list is a long scroll for little use: what is coming up
  * shows only as far as the next twelve hours. Tournaments being played, and
- * those just played, are shown as anywhere else.
+ * those just played, are shown as anywhere else. A line under them says how
+ * many were left out, and shows them.
  */
 const PHONE_AHEAD_MS = 12 * 3600 * 1000;
+let phoneAll = false;
 const onPhone = (): boolean => {
   try { return matchMedia('(hover: none) and (pointer: coarse)').matches || matchMedia('(max-width: 640px)').matches; }
   catch { return false; }
@@ -1502,7 +1504,9 @@ function directoryView(): HTMLElement {
   } else if (all) {
     const phone = onPhone();
     const now = Date.now();
-    const shown = phone ? all.filter((l) => soonEnough(l, now)) : all;
+    const soon = all.filter((l) => soonEnough(l, now));
+    const later = phone ? all.length - soon.length : 0;
+    const shown = phone && !phoneAll ? soon : all;
     for (const p of PANELS) {
       const rows = shown.filter((l) => p.holds(l.status));
       /* Pending is always there, so the page never looks empty and the
@@ -1515,7 +1519,9 @@ function directoryView(): HTMLElement {
             : phone ? 'Nothing in the next 12 hours.' : 'Nothing coming up.');
       const bare = phone && p.key === 'pending';
       if (bare) pendingCount = rows.length;
-      body.append(panel(p.key, p.title, p.open, inside, rows.length, bare));
+      body.append(panel(p.key, p.title, p.open, !(bare && later) ? inside : h('div', inside,
+        h('p.later', phoneAll ? null : `${later} more start${later === 1 ? 's' : ''} later. `,
+          h('button.link', { onclick: () => { phoneAll = !phoneAll; render(); } }, phoneAll ? 'Show only the next 12 hours' : 'Show all'))), rows.length, bare));
     }
   }
   return h('div',

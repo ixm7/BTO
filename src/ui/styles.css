@@ -1492,3 +1492,7 @@ table.list.tournaments .pair { white-space: nowrap; }
   table.list.tournaments tbody:last-child td, table.list.tournaments tbody:last-child tr.has-tags td:first-child { border-bottom: 0; }
   table.list.tournaments tr.tags-row .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 }
+
+/* Under a phone's list: how many start later, and the way to see them. */
+.later { margin: 10px 2px 4px; }
+.later button.link { padding: 8px 4px; }
