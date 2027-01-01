@@ -1496,3 +1496,6 @@ table.list.tournaments .pair { white-space: nowrap; }
 /* Under a phone's list: how many start later, and the way to see them. */
 .later { margin: 10px 2px 4px; }
 .later button.link { padding: 8px 4px; }
+
+/* An iPhone reports a tap on a plain word only where it looks pressable. */
+@media (hover: none) { [data-tip-tap] { cursor: pointer; } }

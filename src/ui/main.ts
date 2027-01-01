@@ -1162,7 +1162,7 @@ const scoringTag = (scoring: Listing['meta']['scoring'], short = false): HTMLEle
 const robotsTag = (meta: Listing['meta'], short = false): HTMLElement => {
   const sys = meta.robots === '2/1' ? '2/1' : 'SAYC';
   return h(`span.scoring.${sys === '2/1' ? 'robots-21' : 'robots-sayc'}`,
-    { title: sys === '2/1' ? 'Robots bid 2/1 (Two-over-One game forcing)' : 'Robots bid SAYC (Standard American)' },
+    { 'data-tip-tap': '', 'data-tip': `The robots here use the ${sys === '2/1' ? '2/1 bidding system (Two-over-One game forcing)' : 'SAYC bidding system (Standard American)'}.` },
     /* On a phone's own line, the robot says it in one character. */
     short ? `${sys} \u{1F916}` : `${sys} Robots`);
 };
