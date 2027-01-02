@@ -1,6 +1,7 @@
 import { SECTIONS, isReady } from '../learn/sections';
 import { lessonSearch } from './learnSearch';
 import { BoardError, readBoards } from '../engine/boards';
+import { repeatMark, repeatPill } from './repeatIcon';
 import { EVERY, allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../directory/repeat';
 import { CHAT_MAX, PAIR_NOTE_MAX, pairKey, systemBetween, type ChatMessage, type PairCard, BOARD_MINUTES, BETWEEN_ROUNDS_MINUTES, expectedLength, clashing, SYSTEM_PREFS, systemPref, systemToken, type SystemPref, NEW_IDLE_SEC, WEEKDAYS, randomSeed, MAX_NAME, MIN_PLAYERS, MIN_TABLES, impsText, scoringName, Directory, EntrantsError, type Status, GitHubError, isRelayed, playerTag, MAX_IDLE_SEC, MIN_IDLE_SEC, SKILLS, idleSecOf, inviteCode, levelPhrase, levelText, levelMissing, pinnedRoster, makeMeta, toSkill, SETTLE_MS, welcomes, byLevelThenSystem, byStart, type KeptIssue, type Invitation, type Listing, type Registration, type Skill, type TournamentResults } from '../directory/github';
 import { ago, allTimeZones, countdown, countdownWords, startsSoon, formatInZone, formatLocal, localTimeZone } from '../directory/time';
@@ -57,6 +58,8 @@ let myTag = '';
 let relayUp = false;
 /** Whether the relay can create tournaments. Taken to until it has answered, since Settings opens at once on a first visit; one from before it could does not say so. */
 let relayCreates = !!RELAY_URL;
+/** Whether it knows of repeating every few hours: a copy from before that would take it for every half hour. */
+let relayHours = false;
 
 /**
  * True once this repository has refused the saved token (see `directory()`).
@@ -81,9 +84,10 @@ async function probeRelay(): Promise<void> {
   if (!RELAY_URL) return;
   try {
     const res = await fetch(`${RELAY_URL.replace(/\/+$/, '')}/`, { cache: 'no-store', signal: AbortSignal.timeout(2500) });
-    const said = (await res.json()) as { ok?: unknown; creators?: unknown };
+    const said = (await res.json()) as { ok?: unknown; creators?: unknown; hours?: unknown };
     relayUp = res.ok && said.ok === true;
     relayCreates = relayUp && said.creators === true;
+    relayHours = relayUp && said.hours === true;
   } catch { relayUp = false; }
   if (relayCreates) void checkCreator();
 }
@@ -1426,10 +1430,6 @@ function askUnregister(l: Listing): void {
       } }, 'Unregister'))));
 }
 
-/** Beside its name, how often it comes round: a clock within the day, a calendar by the day or week. The tooltip has it in words. */
-const repeatMark = (m: Repeat): HTMLElement | null =>
-  (m.repeat ? h('span', { 'aria-hidden': 'true' }, m.repeat === 'minutes' ? '\u{1F552} ' : '\u{1F4C5} ') : null);
-
 /**
  * Still on the list as coming, when its time has passed with nobody entered:
  * it was called off, or has moved on to its next time, and this list is old.
@@ -2196,7 +2196,7 @@ function detailView(l: Listing): HTMLElement {
          read first: a page whose facts run down a column in ones pushes the
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
-      h('div.row.titlerow', h('h2', l.meta.name), statusBadge(l),
+      h('div.row.titlerow', h('h2', l.meta.name), repeatPill(l.meta), statusBadge(l),
         h('span.startline', when(l))),
       h('dl.facts.pairs',
         /* How many are in and how many it holds is one fact, not two. */
@@ -3979,7 +3979,10 @@ function repeatChanged(f: HTMLFormElement, chosen = false, moved = false): void 
   const own = start.dataset.own ?? start.defaultValue;
   if (minutes) {
     if (!chosen && !moved && start.dataset.own && allowed(rule, own)) { start.value = own; return; }
-    const minute = chosen || !start.value ? (rule.every === 60 ? 0 : 15) : Number(start.value.slice(14, 16));
+    const past = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    /* Every few hours counts from the first start of the day. */
+    const minute = (rule.every ?? 30) > 60 ? past(rule.from ?? '00:00')
+      : chosen || !start.value ? (rule.every === 60 ? 0 : 15) : past(start.value.slice(11));
     start.value = firstStart(rule, val(f, 'tz'), Date.now(), minute);
     delete start.dataset.own;
   } else start.value = kind === 'daily' && own ? onAllowedDay(rule, own) : own;
@@ -4005,7 +4008,7 @@ function openCreate(from?: Listing, replace = false): void {
     const tomorrow = m
       ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(soon)
       : `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}`;
-    const defaultStart = was.repeat === 'minutes' ? firstStart(was, tz, Date.now(), Number(m!.start.slice(14, 16))) : old ? (these[0]?.meta.start ?? old.meta.start).slice(0, 16) : m
+    const defaultStart = was.repeat === 'minutes' ? firstStart(was, tz, Date.now(), Number(m!.start.slice(11, 13)) * 60 + Number(m!.start.slice(14, 16))) : old ? (these[0]?.meta.start ?? old.meta.start).slice(0, 16) : m
       ? `${tomorrow}T${(m.start.split('T')[1] ?? '19:30').slice(0, 5)}`
       : `${tomorrow}T19:30`;
     const form = h('form.grid', { onsubmit: async (e: Event) => {
@@ -4143,7 +4146,7 @@ function openCreate(from?: Listing, replace = false): void {
           : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
       tipped('Repeat', h('select', { name: 'repeat', onchange: (e: Event) => repeatChanged((e.currentTarget as HTMLSelectElement).form!, true) },
         h('option', { value: '' }, 'Does not repeat'),
-        isOwner() ? EVERY.map((x) => h('option', { value: String(x), selected: was.repeat === 'minutes' && was.every === x }, `Every ${x} minutes`)) : null,
+        isOwner() ? EVERY.filter((x) => x <= 60 || relayHours || was.every === x).map((x) => h('option', { value: String(x), selected: was.repeat === 'minutes' && was.every === x }, x < 60 ? `Every ${x} minutes` : x === 60 ? 'Every hour' : `Every ${x / 60} hours`)) : null,
         h('option', { value: 'daily', selected: was.repeat === 'daily' }, 'Every day'),
         h('option', { value: 'weekly', selected: was.repeat === 'weekly' }, 'Every week, on the same day')),
         'Only the next one is on the list at any time: as each one starts, the one after it appears.'

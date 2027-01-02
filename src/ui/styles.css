@@ -216,6 +216,11 @@ dl.facts.pairs dt::after { content: ":"; }
 /* The title line carries the start time, so it wraps rather than pushing the
    status badge off the end on a narrow window. */
 .titlerow { flex-wrap: wrap; row-gap: 4px; }
+/* How often it repeats: an arrow going round. Before the name in the list, and
+   in a pill beside it on its own page. */
+.round-arrow { vertical-align: middle; overflow: visible; flex: none; font-family: Arial, Helvetica, sans-serif; }
+button.open .round-arrow { margin: -3px 6px -3px -4px; }
+.repeat-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 11px 2px 8px; border: 1px solid var(--nav); border-radius: 99px; color: var(--nav); font-size: .95rem; font-weight: 600; white-space: nowrap; }
 .titlerow .startline { display: flex; align-items: baseline; gap: 6px; }
 .titlerow .startline > div { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 

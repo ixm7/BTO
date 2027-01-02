@@ -6,7 +6,7 @@
 import { zonedToUtc, zoneOffsetMinutes } from './time';
 
 /** Every so many minutes, for the list's owner alone; every day and every week, for anybody. */
-export const EVERY = [15, 30, 60] as const;
+export const EVERY = [15, 30, 60, 120, 180, 240] as const;
 export type Every = (typeof EVERY)[number];
 
 export interface Repeat {
@@ -49,11 +49,15 @@ export function allowed(r: Repeat, wall: string): boolean {
 /** The next time after `now`, however long ago the last one was: a quiet spell leaves no string of old ones. */
 export function nextTime(m: Held, now: number): { start: string; startUtc: string } {
   if (m.repeat === 'minutes') {
-    const last = Date.parse(m.startUtc), step = (m.every ?? 30) * MINUTE;
+    /* Every few hours goes by the clock on the wall, as daily does: 6, 8 and
+       10 PM stay so when the clocks change, and keep within the hours asked for. */
+    const every = m.every ?? 30, slots = every > 60;
+    const last = Date.parse(m.startUtc), step = (slots ? 30 : every) * MINUTE;
     const first = Math.max(1, Math.floor((now + NOTICE_MS - last) / step) + 1);
     for (let k = first; k < first + 9 * 96; k++) {
       const at = last + k * step;
       const wall = wallAt(at, m.timeZone);
+      if (slots && (minutesOf(wall.slice(11)) - minutesOf(m.start.slice(11))) % every !== 0) continue;
       if (allowed(m, wall)) return { start: wall, startUtc: new Date(at).toISOString() };
     }
     throw new Error('No next time');
@@ -70,7 +74,7 @@ export function nextTime(m: Held, now: number): { start: string; startUtc: strin
   }
 }
 
-/** Where the form starts one that repeats by the minute: the coming start at `minute` past, or a whole step from it. */
+/** Where the form starts one that repeats by the minute: the coming start at `minute` past midnight, or a whole number of steps from it. */
 export function firstStart(r: Repeat, timeZone: string, now: number, minute: number): string {
   const every = r.every ?? 30;
   const soon = Math.ceil((now + FIRST_NOTICE_MS) / MINUTE) * MINUTE;
@@ -128,5 +132,15 @@ export function repeatText(r: Repeat & { start: string }): string {
   const on = r.days?.length ? daysText(r.days) : '';
   if (r.repeat === 'daily') return `${on || 'every day'} at the same time`;
   if (r.repeat !== 'minutes') return '';
-  return `every ${r.every === 60 ? 'hour' : `${r.every ?? 30} minutes`}${r.from && r.to ? ` from ${clock(r.from)} to ${clock(r.to)}` : ''}${on ? `, ${on}` : ''}`;
+  const every = r.every ?? 30;
+  return `every ${every === 60 ? 'hour' : every > 60 ? `${every / 60} hours` : `${every} minutes`}${r.from && r.to ? ` from ${clock(r.from)} to ${clock(r.to)}` : ''}${on ? `, ${on}` : ''}`;
+}
+
+/** In no more than a word: "2H" for the mark in the list, where a bare number is minutes, and "2 hours" for the pill on its page. */
+export function repeatShort(r: Repeat): { mark: string; words: string } {
+  if (r.repeat === 'weekly') return { mark: 'W', words: 'Weekly' };
+  if (r.repeat === 'daily') return { mark: 'D', words: 'Daily' };
+  const every = r.every ?? 30;
+  if (every < 60) return { mark: String(every), words: `${every} min` };
+  return every === 60 ? { mark: 'H', words: 'Hourly' } : { mark: `${every / 60}H`, words: `${every / 60} hours` };
 }

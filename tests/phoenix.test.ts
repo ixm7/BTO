@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { nextTime as relayNext } from '../relay/worker.js';
-import { allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatText, type Repeat } from '../src/directory/repeat';
+import { allowed, firstStart, nextTime, onAllowedDay, readRepeat, repeatShort, repeatText, type Repeat } from '../src/directory/repeat';
 import { Directory, issueBody, makeMeta, nextInSeries, parseMeta, seriesDue, staleTournaments, visibleInList, type FetchLike } from '../src/directory/github';
 
 const meta = makeMeta({
@@ -210,6 +210,23 @@ describe('hours and days', () => {
     expect(run({ repeat: 'minutes', every: 15 }, '2027-01-05T23:30', 3)).toEqual(['2027-01-05T23:45', '2027-01-06T00:00', '2027-01-06T00:15']);
   });
 
+  it('every few hours keeps to the clock on the wall when the clocks change', () => {
+    expect(run({ repeat: 'minutes', every: 120, from: '18:00', to: '23:00' }, '2027-01-05T18:00', 4)).toEqual(['2027-01-05T20:00', '2027-01-05T22:00', '2027-01-06T18:00', '2027-01-06T20:00']);
+    expect(run({ repeat: 'minutes', every: 180, from: '18:00', to: '02:00' }, '2027-01-05T18:15', 3)).toEqual(['2027-01-05T21:15', '2027-01-06T00:15', '2027-01-06T18:15']);
+    for (const start of ['2027-03-13T22:00', '2027-11-06T22:00']) {
+      const got = run({ repeat: 'minutes', every: 240 }, start, 8);
+      expect(got.map((x) => x.slice(11))).toEqual([2, 6, 10, 14, 18, 22, 2, 6].map((x) => `${String(x).padStart(2, '0')}:00`).filter((x, i) => !(start.includes('-03-') && i === 0)).concat(start.includes('-03-') ? ['10:00'] : []));
+    }
+    expect(run({ repeat: 'minutes', every: 120 }, '2027-04-03T22:30', 2).length).toBe(2);
+  });
+
+  it('has a mark for the list and a word for the page', () => {
+    const f = (r: Repeat): string => Object.values(repeatShort(r)).join(' ');
+    expect([15, 30, 60, 120, 180, 240].map((every) => f({ repeat: 'minutes', every } as Repeat))).toEqual(['15 15 min', '30 30 min', 'H Hourly', '2H 2 hours', '3H 3 hours', '4H 4 hours']);
+    expect([f({ repeat: 'daily' }), f({ repeat: 'weekly' })]).toEqual(['D Daily', 'W Weekly']);
+    expect(repeatText({ repeat: 'minutes', every: 120, from: '18:00', to: '23:00', start: '2027-01-08T19:30' })).toBe('every 2 hours from 6 PM to 11 PM');
+  });
+
   it('runs past midnight as part of the evening it began', () => {
     /* Fridays (Jan 8), 10 PM to 1 AM. */
     expect(run({ repeat: 'minutes', every: 60, from: '22:00', to: '01:00', days: [5] }, '2027-01-08T22:00', 5))
@@ -226,9 +243,9 @@ describe('hours and days', () => {
 
   it('agrees between the site and the relay whatever is asked for', () => {
     let seed = 7; const rnd = (n: number): number => { seed = (seed * 48271) % 2147483647; return seed % n; };
-    for (let k = 0; k < 400; k++) {
+    for (let k = 0; k < 800; k++) {
       const hh = (): string => `${String(rnd(24)).padStart(2, '0')}:00`;
-      const r = readRepeat({ repeat: ['minutes', 'daily', 'weekly'][rnd(3)], every: [15, 30, 60][rnd(3)], days: [0, 1, 2, 3, 4, 5, 6].filter(() => rnd(2)), ...(rnd(2) ? { from: hh(), to: hh() } : {}) });
+      const r = readRepeat({ repeat: ['minutes', 'daily', 'weekly'][rnd(3)], every: [15, 30, 60, 120, 180, 240][rnd(6)], days: [0, 1, 2, 3, 4, 5, 6].filter(() => rnd(2)), ...(rnd(2) ? { from: hh(), to: hh() } : {}) });
       const m = make(r, `2027-0${1 + rnd(9)}-1${rnd(10)}T${hh().slice(0, 2)}:${['00', '15', '30', '45'][rnd(4)]}`, ['America/New_York', 'Asia/Kathmandu', 'Australia/Sydney', 'UTC'][rnd(4)]);
       const now = Date.parse(m.startUtc) + rnd(20 * 24 * 3600) * 1000;
       const next = nextTime(m, now);

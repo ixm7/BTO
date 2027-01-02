@@ -48,7 +48,7 @@ export default {
       if (request.method === 'GET' && url.pathname.startsWith('/repos/')) res = await read(url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/act') res = await act(request, url, env, ctx);
       else if (request.method === 'POST' && url.pathname === '/lock') res = await makeLock(request, env);
-      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, version: VERSION, repo: env.REPO, creators: true });
+      else if (request.method === 'GET' && url.pathname === '/') res = json({ ok: true, version: VERSION, repo: env.REPO, creators: true, hours: true });
       else res = json({ error: 'Not found' }, 404);
       return withHeaders(res, cors);
     } catch (e) {
@@ -59,7 +59,7 @@ export default {
 };
 
 /** Said at the service's own address, so that anybody can tell which copy is running. Changed with every change here. */
-const VERSION = '2026-12-31';
+const VERSION = '2027-01-02';
 
 class Refusal extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -711,11 +711,14 @@ function allowed(m, wall) {
 export function nextTime(meta, now) {
   const zone = String(meta.timeZone || 'UTC');
   if (meta.repeat === 'minutes' || meta.repeat === 'phoenix') {
-    const last = Date.parse(meta.startUtc), step = ([15, 30, 60].includes(meta.every) ? meta.every : 30) * 60000;
+    /* Every few hours goes by the clock on the wall, whatever the clocks do. */
+    const every = [15, 30, 60, 120, 180, 240].includes(meta.every) ? meta.every : 30, slots = every > 60;
+    const last = Date.parse(meta.startUtc), step = (slots ? 30 : every) * 60000;
     const first = Math.max(1, Math.floor((now + NOTICE_MS - last) / step) + 1);
     for (let k = first; k < first + 9 * 96; k++) {
       const at = new Date(last + k * step);
       const wall = new Date(at.getTime() + zoneOffsetMinutes(at, zone) * 60000).toISOString().slice(0, 16);
+      if (slots && (minutesOf(wall.slice(11)) - minutesOf(String(meta.start).slice(11))) % every !== 0) continue;
       if (allowed(meta, wall)) return { start: wall, startUtc: at.toISOString() };
     }
     throw new Refusal('No next time.', 409);

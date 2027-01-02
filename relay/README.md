@@ -83,7 +83,7 @@ next is not there yet) and puts it up. If nobody entered, the same page is
 moved to its next time; otherwise a copy is made. No schedule to set up.
 
 Anybody who can make tournaments can repeat one daily or weekly. Repeating
-every 15, 30 or 60 minutes is for the repository's owner alone.
+every 15 or 30 minutes, or every 1 to 4 hours, is for the repository's owner alone.
 
 Copies belong to the account of the relay's token, and say in `by` who the
 director is. A director who cannot change such a page stops it by commenting
