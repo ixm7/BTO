@@ -23,6 +23,7 @@ import { SEATS } from '../engine/cards';
 import { installHoverTips, retip } from './hoverTip';
 import { every, wakeIn } from './ticker';
 import { LIMIT, online, watchOnline } from './presence';
+import { arrivals, canNotify, mayNotify, notifyArrival, notifying, setNotifying } from './arrivals';
 import { makeRobot } from './robot';
 import { alertSaid, nameSaid, shortSaid, VOICE_ALERTS, VOICE_WORDS, voiceAlertsOf, voicePlan } from './spoken';
 import { isObvious } from '../engine/sayc';
@@ -3374,6 +3375,8 @@ function openSettings(creator = false): void {
       }
       saveSettings(settings);
       setSound(settings.sound);
+      const tell = f.elements.namedItem('arrivals') as HTMLInputElement | null;
+      if (tell) setNotifying(tell.checked);
       close();
       /* A code that is not approved, new or not: the next thing is to ask for
          it, every time, since whether the email was ever sent is not known.
@@ -3447,12 +3450,34 @@ function openSettings(creator = false): void {
               : [])),
               ],
           relayCreates && isOwner() ? h('div.row', h('button', { type: 'button', onclick: openCreators, title: 'Who may create tournaments. Only you can see this.' }, 'Tournament Creators\u2026')) : null,
+          isOwner() && canNotify() ? arrivalBox() : null,
           helpPanel)),
 
       h('div.dlg-foot', err,
         h('div.row', h('span.spacer'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Save'))));
     return form;
   }, undefined, undefined, 'Save');
+}
+
+/** For the owner alone: to be told when somebody comes. The browser is asked for leave as it is ticked, and Save keeps it. */
+function arrivalBox(): HTMLElement {
+  const box = h('input', { type: 'checkbox', name: 'arrivals', checked: notifying() }) as HTMLInputElement;
+  const said = h('small.warn', { role: 'status', hidden: true });
+  const blocked = (): void => {
+    box.checked = false;
+    said.textContent = 'This browser is blocking notifications from Bridge Break. Allow them with the button to the left of the site\u2019s address, then try again.';
+    said.hidden = false;
+  };
+  const ask = async (): Promise<boolean> => {
+    said.hidden = true;
+    if (await mayNotify()) return true;
+    blocked();
+    return false;
+  };
+  box.onchange = () => { if (box.checked) void ask(); };
+  return h('div', h('div.row',
+    h('label.check', { title: 'When you are the only one online and somebody else comes. Only you can see this.' }, box, 'Notify me when somebody comes online'),
+    h('button', { type: 'button', onclick: () => void ask().then((ok) => { if (ok && !notifyArrival('This is a test.')) blocked(); }) }, 'Test')), said);
 }
 
 /**
@@ -5973,7 +5998,11 @@ setInterval(() => {
    it ticks on the worker clock rather than on a timer the browser throttles. */
 const tickClock = (): void => { watchMyClock(); wakeIn(tickClock, 1000); };
 tickClock();
-watchOnline(() => render(), settings.transport !== 'local');
+const arrived = arrivals(Date.now());
+watchOnline((n) => {
+  if (arrived(n, Date.now()) && isOwner() && notifying()) notifyArrival();
+  render();
+}, settings.transport !== 'local');
 void recallList();
 void probeRelay().then(() => refresh()).then(route).then(startPolling);
 /* A phone on a slow connection may miss the first answer, and without the

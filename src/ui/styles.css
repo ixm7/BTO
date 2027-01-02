@@ -269,6 +269,7 @@ details.device-section summary, details.director-section summary { cursor: point
 details.device-section summary::marker, details.director-section summary::marker { color: var(--muted); }
 details.device-section > .grid, details.director-section > .grid { display: grid; gap: 10px; margin-top: 8px; }
 details.device-section > .grid label, details.director-section > .grid label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+details.director-section > .grid label.check { display: flex; align-items: center; gap: 8px; }
 details.director-section > .grid input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); width: 100%; }
 details.director-section > .grid small { color: var(--muted); }
 /* A token the list will not take: the one thing in this form that is wrong. */
