@@ -688,6 +688,6 @@ function claimBox(table: TableState, mySeat: Seat | null, o: TableViewOptions): 
   }
   return h('div.claimbox', { role: 'alertdialog', 'aria-label': 'Claim' },
     h('b', claimWords(table)),
-    h('div.claim-result', `If accepted, declarer ends with ${p.declarerTricks + c.toDeclarer} tricks: ${outcome}`),
+    h('div.claim-result', `If accepted, declarer ends with ${p.declarerTricks + c.toDeclarer} trick${p.declarerTricks + c.toDeclarer === 1 ? '' : 's'}: ${outcome}`),
     foot);
 }

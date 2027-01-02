@@ -5288,32 +5288,17 @@ function openClaim(n: TournamentNode): void {
   if (!at || !p) return;
   const left = tricksLeft(p);
   const declaring = at.seat === p.contract.declarer;
-  const pick = h('select', { 'aria-label': 'Tricks for your side' }, Array.from({ length: left + 1 }, (_, i) => left - i)
+  const pick = h('select', {}, Array.from({ length: left + 1 }, (_, i) => left - i)
     .map((k) => h('option', { value: String(k) }, String(k)))) as HTMLSelectElement;
-  const toDeclarer = (): number => declaring ? Number(pick.value) : left - Number(pick.value);
-  const preview = h('p.muted');
-  const show = (): void => {
-    const rest = left - Number(pick.value);
-    const total = p.declarerTricks + toDeclarer();
-    preview.textContent = `${rest === 0 ? '' : `You concede ${rest === left ? 'them all' : `the other ${rest}`} to ${declaring ? 'the defenders' : 'declarer'}. `}`
-      + `Declarer would end with ${total} trick${total === 1 ? '' : 's'}: ${resultToString(p.contract, total)}.`;
-  };
-  pick.onchange = show;
-  show();
-  const who = declaring ? 'the two defenders' : 'declarer and your partner';
-  dialog('Claim Tricks', (close) => h('div',
-    h('p', 'How many of the ', h('b', `${left} remaining trick${left === 1 ? '' : 's'}`), ' will your side take?'),
-    h('div.row', pick, h('span', 'for your side')),
-    preview,
-    h('p.muted', `Your hand is shown to the table while ${who} decide. Play stops until they both accept; if either rejects, play carries on.`),
-    claimParties(p).some((s) => s !== at.seat && at.table.seats[s].bot)
-      ? h('p.muted', 'A robot accepts a claim that holds on any sensible line of play, with the suits taken in any order. '
-        + 'It takes it that you would cash your winners before giving up a trick or leaving a hand you cannot get back to, but a claim that needs '
-        + 'more care than that \u2014 saving an entry or overtaking a winner, say \u2014 is refused.')
-      : null,
-    h('div.row', h('span.spacer'),
-      h('button', { onclick: close }, 'Cancel'),
-      h('button.primary', { onclick: () => { n.claim(toDeclarer()); close(); } }, 'Claim'))));
+  dialog('Claim', (close) => h('form', { onsubmit: (e: Event) => {
+    e.preventDefault();
+    n.claim(declaring ? Number(pick.value) : left - Number(pick.value));
+    close();
+  } },
+    h('label.row', 'Our side takes', pick, `of ${left} trick${left === 1 ? '' : 's'}`),
+    h('div.row', { style: 'margin-top:16px' }, h('span.spacer'),
+      h('button', { type: 'button', onclick: close }, 'Cancel'),
+      h('button.primary', { type: 'submit' }, 'Claim'))));
 }
 
 /**
