@@ -3462,9 +3462,10 @@ function openSettings(creator = false): void {
 /** For the owner alone: to be told when somebody comes. The browser is asked for leave as it is ticked, and Save keeps it. */
 function arrivalBox(): HTMLElement {
   const box = h('input', { type: 'checkbox', name: 'arrivals', checked: notifying() }) as HTMLInputElement;
-  const said = h('small.warn', { role: 'status', hidden: true });
+  const said = h('small', { role: 'status', hidden: true });
   const blocked = (): void => {
     box.checked = false;
+    said.className = 'warn';
     said.textContent = 'This browser is blocking notifications from Bridge Break. Allow them with the button to the left of the site\u2019s address, then try again.';
     said.hidden = false;
   };
@@ -3477,7 +3478,13 @@ function arrivalBox(): HTMLElement {
   box.onchange = () => { if (box.checked) void ask(); };
   return h('div', h('div.row',
     h('label.check', { title: 'When you are the only one online and somebody else comes. Only you can see this.' }, box, 'Notify me when somebody comes online'),
-    h('button', { type: 'button', onclick: () => void ask().then((ok) => { if (ok && !notifyArrival('This is a test.')) blocked(); }) }, 'Test')), said);
+    h('button', { type: 'button', onclick: () => void ask().then((ok) => {
+      if (!ok) return;
+      if (!notifyArrival('This is a test.')) { blocked(); return; }
+      said.className = '';
+      said.textContent = 'Sent. If nothing appeared, turn on notifications for this browser in Windows Settings, under System, Notifications, and turn off Do Not Disturb.';
+      said.hidden = false;
+    }) }, 'Test')), said);
 }
 
 /**
