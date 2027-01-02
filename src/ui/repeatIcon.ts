@@ -28,11 +28,14 @@ function roundArrow(size: number, text = ''): SVGSVGElement {
 /** Before its name in the list: how often it comes round, in a letter or two. The button's tooltip has it in words. */
 export const repeatMark = (r: Repeat): SVGSVGElement | null => (r.repeat ? roundArrow(28, repeatShort(r).mark) : null);
 
-/** After its name on its own page, where there is room for the word. */
-export function repeatPill(r: Repeat): HTMLElement | null {
+/** After its name on its own page, where there is room for the word. `all`: the hours and days too, for the tooltip. */
+export function repeatPill(r: Repeat, all: string): HTMLElement | null {
   if (!r.repeat) return null;
   const pill = document.createElement('span');
   pill.className = 'repeat-pill';
+  pill.dataset.tip = all;
+  pill.dataset.tipTap = '';
+  pill.setAttribute('aria-label', all);
   pill.append(roundArrow(18), repeatShort(r).words);
   return pill;
 }

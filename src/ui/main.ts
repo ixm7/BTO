@@ -2177,6 +2177,8 @@ function detailView(l: Listing): HTMLElement {
       title: 'Make another tournament like this one. You can change anything before it is made.',
     }, 'Clone'));
   }
+  if (l.meta.repeat && canStop(l)) actions.append(h('button', { onclick: () => void stopSeries(l),
+    title: 'This one is still played, and no more come after it.' }, 'Stop Repeating'));
   /* Beside Clone: the other thing a director does with the tournament as a whole. */
   if (canDelete(l) && !l.results) actions.append(deleteButton(l));
 
@@ -2196,7 +2198,7 @@ function detailView(l: Listing): HTMLElement {
          read first: a page whose facts run down a column in ones pushes the
          players who have entered off the bottom of the window, and they are
          what somebody comes here to see. */
-      h('div.row.titlerow', h('h2', l.meta.name), repeatPill(l.meta), statusBadge(l),
+      h('div.row.titlerow', h('h2', l.meta.name), repeatPill(l.meta, `Repeats ${repeatText(l.meta)}${l.meta.from && l.meta.timeZone !== localTimeZone() ? ` (${l.meta.timeZone.replace(/_/g, ' ')} time)` : ''}.`), statusBadge(l),
         h('span.startline', when(l))),
       h('dl.facts.pairs',
         /* How many are in and how many it holds is one fact, not two. */
@@ -2211,9 +2213,7 @@ function detailView(l: Listing): HTMLElement {
           l.meta.lock ? h('span', ` \u00b7 \u{1F512} password needed${rememberedPassword(l.number) ? ' (you have it)' : ' \u2014 ask the director'}`) : null),
         h('dt', 'Boards'), ((controls) => h('dd', `${boardCount(l.meta)}:  ${boardsText(l.meta)}`,
           l.boards ? h('span.muted', ` \u00b7 from the director's own file${controls ? ', and can still be changed' : ''}`) : null,
-          controls))(boardControls(l)),
-        l.meta.repeat ? [h('dt', 'Repeats'), h('dd', repeatText(l.meta).replace(/^./, (x) => x.toUpperCase()), l.meta.from && l.meta.timeZone !== localTimeZone() ? ` (${l.meta.timeZone.replace(/_/g, ' ')} time)` : '',
-          canStop(l) ? [' ', h('button.link.danger', { onclick: () => void stopSeries(l) }, 'Stop Repeating')] : null)] : null,),
+          controls))(boardControls(l))),
       /* How the tournament gets going sits beside the button that puts you in
          it rather than on a line of its own above the panel: it is about
          that button, and a line to itself was a line of the page spent. */

@@ -204,7 +204,9 @@ dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; }
    single facts is mostly empty on the right and spends the height that the
    list of players underneath needs. */
 @media (min-width: 720px) {
-  dl.facts.pairs { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); column-gap: 26px; }
+/* The second pair stands off from the first by what reads well, not at the
+     middle of the page; a long value takes that room before it wraps. */
+  dl.facts.pairs { grid-template-columns: max-content minmax(min(24vw, 255px), max-content) max-content minmax(250px, 1fr); column-gap: 26px; }
 }
 dl.facts.pairs { margin: 10px 0; }
 /* A colon after each, so a label reads as the name of the thing beside it
