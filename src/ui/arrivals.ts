@@ -36,10 +36,10 @@ export async function mayNotify(): Promise<boolean> {
   return (await Notification.requestPermission()) === 'granted';
 }
 
-/** One at a time: a second takes the place of the first, but pops up all the same (`renotify`). Pressing it brings this page forward. */
+/** Each has a tag of its own: one that shares a tag with an earlier one can take its place without popping up. Pressing it brings this page forward. */
 export function notifyArrival(text = 'Somebody is online at Bridge Break'): boolean {
   try {
-    const n = new Notification('Bridge Break', { body: text, tag: 'bridgebreak-arrival', renotify: true } as NotificationOptions);
+    const n = new Notification('Bridge Break', { body: text, tag: `bridgebreak-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });
     n.onclick = () => { window.focus(); n.close(); };
     return true;
   } catch { return false; }
