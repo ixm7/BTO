@@ -48,12 +48,12 @@ describe('levels of player', () => {
     expect(() => makeMeta({ ...base, levels: [] })).toThrow(/at least one/i);
   });
 
-  it('takes a name of forty-five characters and refuses the forty-sixth', () => {
+  it('takes a name of twenty-six characters and refuses the twenty-seventh', () => {
     const name = 'x'.repeat(MAX_NAME);
     expect(makeMeta({ ...base, name }).name).toBe(name);
     /* The trim comes first, so trailing spaces are not counted against it. */
     expect(makeMeta({ ...base, name: `  ${name}  ` }).name).toBe(name);
-    expect(() => makeMeta({ ...base, name: `${name}x` })).toThrow(/45 characters/);
+    expect(() => makeMeta({ ...base, name: `${name}x` })).toThrow(/26 characters/);
   });
 
   it('treats a tournament made before levels existed as open to everyone', () => {

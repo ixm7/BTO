@@ -310,8 +310,10 @@ const RECORDS_RE = /<!--\s*bridge-records\s*([\s\S]*?)-->/;
 const RECORDS_MARK = '<!-- bridge-records';
 /* A tournament's name is read in a row of a list, on a button, and in the
    heading of its own page. Past this it is not a name, it is a sentence, and
-   it pushes the facts beside it off the line. */
-export const MAX_NAME = 45;
+   it pushes the facts beside it off the line. This many fit in three lines of
+   a phone's list, which its date and tags need anyway. Only a new one is held
+   to it: those already made keep the names they have. */
+export const MAX_NAME = 26;
 
 export function makeMeta(input: Omit<TournamentMeta, 'v' | 'scoring' | 'startUtc' | 'levels'> & { levels: readonly Skill[]; scoring?: TournamentMeta['scoring'] }): TournamentMeta {
   const name = input.name.trim();

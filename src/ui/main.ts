@@ -2495,6 +2495,7 @@ const field = (label: string, input: HTMLElement, hint?: string): HTMLElement =>
 /** The same, with the explanation on hover rather than under the box. */
 const tipped = (label: string, input: HTMLElement, tip: string, shown: string | Node = label): HTMLElement =>
   h('label', { 'data-tip': tip, 'aria-label': `${label}. ${tip}` }, shown, input);
+const hiddenIf = (hide: boolean, el: HTMLElement): HTMLElement => { el.hidden = hide; return el; };
 const val = (f: HTMLFormElement, name: string): string => String(new FormData(f).get(name) ?? '').trim();
 
 function tokenHelpSteps(): HTMLElement {
@@ -3932,9 +3933,9 @@ const REFUSED_NOTE = 'Your token cannot post to this tournament list. Open Setti
  *
  * A clone is the same form with this tournament's answers in it, moved to
  * tomorrow at the same hour: the director reads it over, changes what they
- * want and makes it. A password cannot come across — the page keeps only a
- * signature of one, which cannot be read back — so a locked tournament's
- * clone is open until its director sets a new one.
+ * want and makes it. Its password comes too, unless they say otherwise: the
+ * signature of it on the page is good for the new one as it stands, though
+ * nobody can read the password back from it.
  */
 /**
  * The form for a new tournament, empty or filled in from another. With
@@ -4000,6 +4001,8 @@ function openCreate(from?: Listing, replace = false): void {
     const changed = (e: Event): void => repeatChanged((e.currentTarget as HTMLInputElement).form!);
     /* How the one it is made from repeats, as far as whoever is asking may repeat one. */
     const was: Repeat = m?.repeat === 'minutes' && !isOwner() ? {} : m ?? {};
+    /* Somebody else's password would be one this director could not give out. */
+    const keeps = !!m?.lock && (canDelete(from!) || !!rememberedPassword(from!.number));
     const tz = m?.timeZone ?? localTimeZone();
     const soon = new Date(Date.now() + 24 * 3600 * 1000);
     const pad = (n: number): string => String(n).padStart(2, '0');
@@ -4046,7 +4049,7 @@ function openCreate(from?: Listing, replace = false): void {
         if (password) {
           const lock = await d.lockFor(password);
           meta.lock = lock;
-        }
+        } else if (keeps && (f.elements.namedItem('samepw') as HTMLInputElement).checked) meta.lock = m!.lock!;
         close();
         /* Held only while the old one is deleted. */
         if (old) release = holdPage();
@@ -4094,7 +4097,8 @@ function openCreate(from?: Listing, replace = false): void {
           render();
           number = await d.create(meta);
           /* The director does not have to type their own password back. */
-          if (password) rememberPassword(password, number);
+          const known = password || (meta.lock ? rememberedPassword(from!.number) : '');
+          if (known) rememberPassword(known, number);
           openTournament(number);
         } catch (x) {
           /* The dialog has gone, so this has to be said on the page itself. */
@@ -4138,12 +4142,15 @@ function openCreate(from?: Listing, replace = false): void {
           h('option', { value: 'sayc', selected: m?.robots !== '2/1' }, 'SAYC (Standard American)'),
           h('option', { value: '2/1', selected: m?.robots === '2/1' }, '2/1 (Two-over-One game forcing)')),
         'The system robots use when they fill a seat. They explain every bid they make.'),
-      tipped('Password (Optional)',
+      keeps ? h('label.check', h('input', { type: 'checkbox', name: 'samepw', checked: true, onchange: (e: Event) => {
+        const x = e.currentTarget as HTMLInputElement, box = x.form!.elements.namedItem('password') as HTMLInputElement;
+        box.closest('label')!.hidden = x.checked;
+        if (x.checked) box.value = ''; else box.focus();
+      } }), 'Same password as before') : null,
+      hiddenIf(keeps, tipped('Password (Optional)',
         h('input', { name: 'password', type: 'text', autocomplete: 'off', maxLength: 128,
           placeholder: 'Leave empty for a tournament anybody may enter' }),
-        m?.lock
-          ? 'The tournament this came from has a password, and it cannot be carried over: only a signature of it is kept, and that cannot be read back. Set one here to lock this one too.'
-          : 'Set one and only the players you give it to can register \u2014 for a club night or a class.'),
+        'Set one and only the players you give it to can register \u2014 for a club night or a class.')),
       tipped('Repeat', h('select', { name: 'repeat', onchange: (e: Event) => repeatChanged((e.currentTarget as HTMLSelectElement).form!, true) },
         h('option', { value: '' }, 'Does not repeat'),
         isOwner() ? EVERY.filter((x) => x <= 60 || relayHours || was.every === x).map((x) => h('option', { value: String(x), selected: was.repeat === 'minutes' && was.every === x }, x < 60 ? `Every ${x} minutes` : x === 60 ? 'Every hour' : `Every ${x / 60} hours`)) : null,
